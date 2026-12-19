@@ -1,6 +1,20 @@
-module Api exposing (fetchHealth, fetchSeedDetail, fetchSeeds, fetchToolchains)
+module Api exposing
+    ( createApiToken
+    , fetchHealth
+    , fetchMe
+    , fetchSeedDetail
+    , fetchSeeds
+    , fetchTokens
+    , fetchToolchains
+    , loginUser
+    , logoutUser
+    , registerUser
+    , revokeApiToken
+    )
 
 import Http
+import Json.Decode as Decode
+import Json.Encode as Encode
 import Types exposing (..)
 import Url.Builder as UB
 
@@ -8,6 +22,42 @@ import Url.Builder as UB
 apiUrl : List String -> List UB.QueryParameter -> String
 apiUrl path query =
     UB.absolute ("api" :: "v1" :: path) query
+
+
+expectJsonWithError : (Result String a -> msg) -> Decode.Decoder a -> Http.Expect msg
+expectJsonWithError toMsg decoder =
+    Http.expectStringResponse toMsg <|
+        \response ->
+            case response of
+                Http.BadUrl_ url ->
+                    Err ("Bad URL: " ++ url)
+
+                Http.Timeout_ ->
+                    Err "Request timed out."
+
+                Http.NetworkError_ ->
+                    Err "Network error. Please try again."
+
+                Http.BadStatus_ meta body ->
+                    case Decode.decodeString (Decode.field "error" Decode.string) body of
+                        Ok msg ->
+                            Err msg
+
+                        Err _ ->
+                            Err ("Request failed (HTTP " ++ String.fromInt meta.statusCode ++ ").")
+
+                Http.GoodStatus_ _ body ->
+                    case Decode.decodeString decoder body of
+                        Ok val ->
+                            Ok val
+
+                        Err e ->
+                            Err ("Invalid response: " ++ Decode.errorToString e)
+
+
+authHeader : String -> Http.Header
+authHeader token =
+    Http.header "Authorization" ("Bearer " ++ token)
 
 
 searchQuery : String -> Bool -> Maybe String -> Maybe String -> SortKey -> List UB.QueryParameter
@@ -86,4 +136,100 @@ fetchToolchains toMsg =
     Http.get
         { url = apiUrl [ "toolchains" ] []
         , expect = Http.expectJson toMsg toolchainResponseDecoder
+        }
+
+
+registerUser : String -> String -> String -> (Result String AuthResponse -> msg) -> Cmd msg
+registerUser username email password toMsg =
+    Http.post
+        { url = apiUrl [ "auth", "register" ] []
+        , body =
+            Http.jsonBody
+                (Encode.object
+                    [ ( "username", Encode.string username )
+                    , ( "email", Encode.string email )
+                    , ( "password", Encode.string password )
+                    ]
+                )
+        , expect = expectJsonWithError toMsg authResponseDecoder
+        }
+
+
+loginUser : String -> String -> (Result String AuthResponse -> msg) -> Cmd msg
+loginUser identifier password toMsg =
+    Http.post
+        { url = apiUrl [ "auth", "login" ] []
+        , body =
+            Http.jsonBody
+                (Encode.object
+                    [ ( "identifier", Encode.string identifier )
+                    , ( "password", Encode.string password )
+                    ]
+                )
+        , expect = expectJsonWithError toMsg authResponseDecoder
+        }
+
+
+logoutUser : String -> (Result Http.Error () -> msg) -> Cmd msg
+logoutUser sessionToken toMsg =
+    Http.request
+        { method = "POST"
+        , headers = [ authHeader sessionToken ]
+        , url = apiUrl [ "auth", "logout" ] []
+        , body = Http.emptyBody
+        , expect = Http.expectWhatever toMsg
+        , timeout = Nothing
+        , tracker = Nothing
+        }
+
+
+fetchMe : String -> (Result String UserProfile -> msg) -> Cmd msg
+fetchMe sessionToken toMsg =
+    Http.request
+        { method = "GET"
+        , headers = [ authHeader sessionToken ]
+        , url = apiUrl [ "me" ] []
+        , body = Http.emptyBody
+        , expect = expectJsonWithError toMsg userProfileDecoder
+        , timeout = Nothing
+        , tracker = Nothing
+        }
+
+
+fetchTokens : String -> (Result String (List ApiTokenInfo) -> msg) -> Cmd msg
+fetchTokens sessionToken toMsg =
+    Http.request
+        { method = "GET"
+        , headers = [ authHeader sessionToken ]
+        , url = apiUrl [ "tokens" ] []
+        , body = Http.emptyBody
+        , expect = expectJsonWithError toMsg (Decode.field "tokens" (Decode.list apiTokenInfoDecoder))
+        , timeout = Nothing
+        , tracker = Nothing
+        }
+
+
+createApiToken : String -> String -> (Result String CreatedApiToken -> msg) -> Cmd msg
+createApiToken sessionToken name toMsg =
+    Http.request
+        { method = "POST"
+        , headers = [ authHeader sessionToken ]
+        , url = apiUrl [ "tokens" ] []
+        , body = Http.jsonBody (Encode.object [ ( "name", Encode.string name ) ])
+        , expect = expectJsonWithError toMsg createdApiTokenDecoder
+        , timeout = Nothing
+        , tracker = Nothing
+        }
+
+
+revokeApiToken : String -> Int -> (Result String Int -> msg) -> Cmd msg
+revokeApiToken sessionToken id toMsg =
+    Http.request
+        { method = "DELETE"
+        , headers = [ authHeader sessionToken ]
+        , url = apiUrl [ "tokens", String.fromInt id ] []
+        , body = Http.emptyBody
+        , expect = expectJsonWithError toMsg (Decode.succeed id)
+        , timeout = Nothing
+        , tracker = Nothing
         }

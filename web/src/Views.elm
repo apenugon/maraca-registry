@@ -96,6 +96,9 @@ routeToHash r =
         QuickStart ->
             "#/quickstart"
 
+        Account ->
+            "#/tokens"
+
 
 installCmdFor : String -> String -> String
 installCmdFor kind name =
@@ -242,6 +245,22 @@ topHeader model =
                 , topLink model.route Toolchains "Toolchains"
                 , topLink model.route QuickStart "Docs"
                 , a [ class "topbar-link topbar-gh", href "https://github.com/apenugon/maraca", target "_blank" ] [ text "GitHub ↗" ]
+                , case model.currentUser of
+                    Just user ->
+                        a
+                            [ class ("topbar-account-btn" ++ (if model.route == Account then " topbar-account-active" else ""))
+                            , href "#/tokens"
+                            , onClick (NavigateTo Account)
+                            ]
+                            [ text ("@" ++ user.username) ]
+
+                    Nothing ->
+                        a
+                            [ class ("topbar-account-btn" ++ (if model.route == Account then " topbar-account-active" else ""))
+                            , href "#/tokens"
+                            , onClick (NavigateTo Account)
+                            ]
+                            [ text "Sign In" ]
                 ]
             ]
         ]
@@ -288,6 +307,9 @@ pageView model =
 
         QuickStart ->
             docsView model
+
+        Account ->
+            accountView model
 
 
 
@@ -823,6 +845,7 @@ detailView model d =
                     [ h3 [ class "side-title" ] [ text "Metadata" ]
                     , dl [ class "meta-dl" ]
                         [ metaRow "Version" d.latest_version
+                        , metaRow "Owner" ("@" ++ d.owner)
                         , metaRow "Kind" (if isRoot then "AnTT Root (proof library)" else "Rattle Seed (" ++ d.kind ++ ")")
                         , metaRow "License" d.license
                         , metaRow "Downloads" (formatCount d.downloads)
@@ -1342,9 +1365,309 @@ footerView model =
                 [ a [ href "#/seeds", onClick (NavigateTo SeedsList) ] [ text "Seeds" ]
                 , a [ href "#/roots", onClick (NavigateTo Roots) ] [ text "AnTT Roots" ]
                 , a [ href "#/toolchains", onClick (NavigateTo Toolchains) ] [ text "Toolchains" ]
+                , a [ href "#/tokens", onClick (NavigateTo Account) ] [ text "API Tokens" ]
                 , a [ href "https://github.com/apenugon/maraca", target "_blank" ] [ text "maraca CLI ↗" ]
                 , a [ href "https://github.com/apenugon/maraca-registry", target "_blank" ] [ text "Registry Source ↗" ]
                 , a [ href "https://github.com/anthropics/rattle", target "_blank" ] [ text "Rattle ↗" ]
                 ]
             ]
+        ]
+
+
+
+-- ACCOUNT & API TOKENS
+
+
+accountView : Data -> Html Msg
+accountView model =
+    case model.currentUser of
+        Nothing ->
+            authPageView model
+
+        Just user ->
+            accountDashboardView model user
+
+
+authPageView : Data -> Html Msg
+authPageView model =
+    let
+        isReg =
+            model.authTab == AuthRegister
+    in
+    div [ class "container account-page" ]
+        [ div [ class "auth-grid" ]
+            [ div [ class "auth-card" ]
+                [ div [ class "auth-tabs" ]
+                    [ button
+                        [ type_ "button"
+                        , class ("auth-tab" ++ (if not isReg then " auth-tab-active" else ""))
+                        , onClick (SelectAuthTab AuthLogin)
+                        ]
+                        [ text "Sign In" ]
+                    , button
+                        [ type_ "button"
+                        , class ("auth-tab" ++ (if isReg then " auth-tab-active" else ""))
+                        , onClick (SelectAuthTab AuthRegister)
+                        ]
+                        [ text "Create Account" ]
+                    ]
+                , h1 [ class "auth-title" ]
+                    [ text
+                        (if isReg then
+                            "Create a maraca.dev account"
+
+                         else
+                            "Sign in to maraca.dev"
+                        )
+                    ]
+                , p [ class "auth-sub" ]
+                    [ text "Generate scoped API tokens to publish formally verified Rattle seeds and AnTT roots." ]
+                , case model.authError of
+                    Just err ->
+                        div [ class "auth-alert auth-alert-err" ] [ text err ]
+
+                    Nothing ->
+                        text ""
+                , Html.form [ class "auth-form", onSubmit SubmitAuth ]
+                    [ div [ class "form-group" ]
+                        [ label [ class "form-label" ]
+                            [ text
+                                (if isReg then
+                                    "Username (lowercase letters, digits, - or _)"
+
+                                 else
+                                    "Username or email"
+                                )
+                            ]
+                        , input
+                            [ class "form-input"
+                            , type_ "text"
+                            , placeholder (if isReg then "e.g. alice" else "alice or alice@example.com")
+                            , value model.authUsername
+                            , onInput AuthUsernameChanged
+                            , required True
+                            ]
+                            []
+                        ]
+                    , if isReg then
+                        div [ class "form-group" ]
+                            [ label [ class "form-label" ] [ text "Email address" ]
+                            , input
+                                [ class "form-input"
+                                , type_ "email"
+                                , placeholder "alice@example.com"
+                                , value model.authEmail
+                                , onInput AuthEmailChanged
+                                , required True
+                                ]
+                                []
+                            ]
+
+                      else
+                        text ""
+                    , div [ class "form-group" ]
+                        [ label [ class "form-label" ]
+                            [ text (if isReg then "Password (at least 8 characters)" else "Password") ]
+                        , input
+                            [ class "form-input"
+                            , type_ "password"
+                            , placeholder "••••••••"
+                            , value model.authPassword
+                            , onInput AuthPasswordChanged
+                            , required True
+                            ]
+                            []
+                        ]
+                    , button
+                        [ class "btn-primary-full auth-submit"
+                        , type_ "submit"
+                        , disabled model.authBusy
+                        ]
+                        [ text
+                            (if model.authBusy then
+                                "Working…"
+
+                             else if isReg then
+                                "Create Account & Continue"
+
+                             else
+                                "Sign In"
+                            )
+                        ]
+                    ]
+                ]
+            , div [ class "auth-info-card" ]
+                [ h2 [ class "auth-info-title" ] [ text "How publishing works" ]
+                , ol [ class "auth-steps" ]
+                    [ li []
+                        [ strong [] [ text "Create an account" ]
+                        , p [] [ text "Your account owns every seed name you publish — nobody else can overwrite your packages." ]
+                        ]
+                    , li []
+                        [ strong [] [ text "Generate a scoped API token" ]
+                        , p [] [ text "Create a revocable " , code [] [ text "mrc_..." ] , text " token per machine or CI pipeline. Only its SHA-256 hash is stored in SQLite." ]
+                        ]
+                    , li []
+                        [ strong [] [ text "Authenticate the CLI & publish" ]
+                        , pre [ class "auth-code" ]
+                            [ text "maraca login --token mrc_...\nmaraca shake\nmaraca publish" ]
+                        ]
+                    ]
+                ]
+            ]
+        ]
+
+
+accountDashboardView : Data -> UserProfile -> Html Msg
+accountDashboardView model user =
+    div [ class "container account-page" ]
+        [ div [ class "account-header-card" ]
+            [ div [ class "account-identity" ]
+                [ h1 [ class "account-username" ]
+                    [ text ("@" ++ user.username)
+                    , if user.is_admin then
+                        span [ class "kind-pill kind-root", style "margin-left" "10px" ] [ text "admin" ]
+
+                      else
+                        text ""
+                    ]
+                , div [ class "account-meta" ]
+                    [ text (user.email ++ " · " ++ String.fromInt (List.length user.seeds) ++ " published seed(s) · " ++ String.fromInt user.active_tokens ++ " active token(s)") ]
+                ]
+            , button
+                [ class "btn-revoke"
+                , type_ "button"
+                , onClick ClickLogout
+                ]
+                [ text "Sign Out" ]
+            ]
+        , case model.createdToken of
+            Just created ->
+                div [ class "token-reveal-card" ]
+                    [ div [ class "token-reveal-head" ]
+                        [ span [ class "proof-inline proof-ok" ] [ text "New API Token Created" ]
+                        , strong [] [ text (" " ++ created.name) ]
+                        ]
+                    , p [ class "token-reveal-warn" ]
+                        [ text "Copy this token now — for your security, maraca.dev only stores its SHA-256 hash and will never show the full token again." ]
+                    , copySnippet model.copiedCmd created.token
+                    , p [ class "token-reveal-sub" ] [ text "Run this in your terminal to log in with maraca:" ]
+                    , copySnippet model.copiedCmd ("maraca login --token " ++ created.token)
+                    ]
+
+            Nothing ->
+                text ""
+        , div [ class "account-grid" ]
+            [ div [ class "panel-card" ]
+                [ h2 [ class "panel-title" ] [ text "API Tokens" ]
+                , p [ class "panel-sub" ]
+                    [ text "Use scoped API tokens with "
+                    , code [] [ text "maraca login" ]
+                    , text " and "
+                    , code [] [ text "maraca publish" ]
+                    , text "."
+                    ]
+                , case model.tokenError of
+                    Just err ->
+                        div [ class "auth-alert auth-alert-err" ] [ text err ]
+
+                    Nothing ->
+                        text ""
+                , Html.form [ class "token-create-row", onSubmit SubmitCreateToken ]
+                    [ input
+                        [ class "form-input"
+                        , type_ "text"
+                        , placeholder "Token label (e.g. laptop, nixos-dev, github-actions)"
+                        , value model.newTokenName
+                        , onInput NewTokenNameChanged
+                        , required True
+                        ]
+                        []
+                    , button
+                        [ class "btn-gold-sm"
+                        , type_ "submit"
+                        , disabled model.tokenBusy
+                        ]
+                        [ text (if model.tokenBusy then "Creating…" else "Generate Token") ]
+                    ]
+                , if List.isEmpty model.apiTokens then
+                    div [ class "empty-box" ] [ text "No API tokens yet. Generate one above to publish from the maraca CLI." ]
+
+                  else
+                    div [ class "tokens-table" ]
+                        (List.map tokenRowView model.apiTokens)
+                ]
+            , div [ class "panel-card" ]
+                [ h2 [ class "panel-title" ] [ text "Your Published Seeds" ]
+                , if List.isEmpty user.seeds then
+                    div [ class "empty-box" ]
+                        [ text "You haven't published any seeds yet. Create a token, run "
+                        , code [] [ text "maraca login" ]
+                        , text ", then "
+                        , code [] [ text "maraca publish" ]
+                        , text "."
+                        ]
+
+                  else
+                    ul [ class "owned-seeds-list" ]
+                        (List.map
+                            (\seedName ->
+                                li []
+                                    [ a
+                                        [ class "owned-seed-link"
+                                        , href ("#/seeds/" ++ seedName)
+                                        , onClick (NavigateTo (SeedDetail seedName))
+                                        ]
+                                        [ text seedName ]
+                                    ]
+                            )
+                            user.seeds
+                        )
+                ]
+            ]
+        ]
+
+
+tokenRowView : ApiTokenInfo -> Html Msg
+tokenRowView tok =
+    let
+        isRevoked =
+            tok.revoked_at /= Nothing
+    in
+    div [ class ("token-row" ++ (if isRevoked then " token-row-revoked" else "")) ]
+        [ div [ class "token-row-main" ]
+            [ div [ class "token-row-top" ]
+                [ strong [] [ text tok.name ]
+                , code [ class "token-prefix" ] [ text (tok.token_prefix ++ "…") ]
+                , span [ class "kind-pill kind-lib" ] [ text tok.scope ]
+                , if isRevoked then
+                    span [ class "proof-inline proof-warn" ] [ text "Revoked" ]
+
+                  else
+                    span [ class "proof-inline proof-ok" ] [ text "Active" ]
+                ]
+            , div [ class "token-row-meta" ]
+                [ text
+                    ("Created "
+                        ++ shortTimestamp tok.created_at
+                        ++ (case tok.last_used_at of
+                                Just lu ->
+                                    " · Last used " ++ shortTimestamp lu
+
+                                Nothing ->
+                                    " · Never used"
+                           )
+                    )
+                ]
+            ]
+        , if isRevoked then
+            text ""
+
+          else
+            button
+                [ class "btn-revoke"
+                , type_ "button"
+                , onClick (ClickRevokeToken tok.id)
+                ]
+                [ text "Revoke" ]
         ]

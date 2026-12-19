@@ -4,7 +4,7 @@ use std::sync::Arc;
 use axum::extract::DefaultBodyLimit;
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, put};
+use axum::routing::{delete, get, post, put};
 use axum::Router;
 use tower_http::cors::CorsLayer;
 use tower_http::services::{ServeDir, ServeFile};
@@ -13,6 +13,7 @@ pub mod handlers;
 pub mod models;
 pub mod storage;
 
+use models::AuthIdentity;
 use storage::Storage;
 
 /// Shared state carried by every route.
@@ -26,24 +27,91 @@ pub struct AppConfig {
     pub auth_token: Option<String>,
 }
 
-impl AppConfig {
-    /// Returns Some(response) when the request should be rejected.
-    pub fn check_auth(&self, headers: &HeaderMap) -> Option<Response> {
-        let Some(token) = &self.auth_token else {
-            return None; // auth disabled
+/// Extract raw bearer token from `Authorization: Bearer <token>`.
+pub fn extract_bearer(headers: &HeaderMap) -> Option<String> {
+    headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+}
+
+impl ApiState {
+    /// Authenticate a request using either the static admin `--auth-token`,
+    /// an active user `mrc_...` API token, or an active web session `mrs_...`.
+    pub fn authenticate(&self, headers: &HeaderMap) -> Result<Option<AuthIdentity>, Response> {
+        let Some(raw) = extract_bearer(headers) else {
+            return Ok(None);
         };
-        let provided = headers
-            .get(header::AUTHORIZATION)
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.strip_prefix("Bearer "))
-            .map(|v| v.to_string());
-        match provided {
-            Some(p) if p == *token => None,
-            _ => Some((
+        match self
+            .storage
+            .authenticate_bearer(&raw, self.config.auth_token.as_deref())
+        {
+            Ok(Some(id)) => Ok(Some(id)),
+            Ok(None) => Err((
                 StatusCode::UNAUTHORIZED,
-                axum::Json(serde_json::json!({ "error": "unauthorized" })),
+                axum::Json(serde_json::json!({ "error": "invalid or revoked token" })),
             )
                 .into_response()),
+            Err(e) => Err((
+                StatusCode::INTERNAL_SERVER_ERROR,
+                axum::Json(serde_json::json!({ "error": format!("auth error: {e}") })),
+            )
+                .into_response()),
+        }
+    }
+
+    /// Require authentication for user-facing endpoints (`/me`, `/tokens`).
+    pub fn require_user(&self, headers: &HeaderMap) -> Result<AuthIdentity, Response> {
+        match self.authenticate(headers)? {
+            Some(id) => Ok(id),
+            None => Err((
+                StatusCode::UNAUTHORIZED,
+                axum::Json(serde_json::json!({ "error": "authentication required" })),
+            )
+                .into_response()),
+        }
+    }
+
+    /// Require auth for seed publishing when server auth is enabled (or validate
+    /// token if one was supplied even in open-dev mode).
+    pub fn authorize_seed_publish(
+        &self,
+        headers: &HeaderMap,
+    ) -> Result<Option<AuthIdentity>, Response> {
+        let auth = self.authenticate(headers)?;
+        if self.config.auth_token.is_some() && auth.is_none() {
+            return Err((
+                StatusCode::UNAUTHORIZED,
+                axum::Json(serde_json::json!({
+                    "error": "unauthorized: run `maraca login` with an API token from https://maraca.dev/#/tokens"
+                })),
+            )
+                .into_response());
+        }
+        Ok(auth)
+    }
+
+    /// Require admin auth for toolchain publishing when server auth is enabled.
+    pub fn authorize_toolchain_publish(&self, headers: &HeaderMap) -> Result<(), Response> {
+        let auth = self.authenticate(headers)?;
+        if self.config.auth_token.is_some() {
+            match auth {
+                Some(id) if id.is_admin() => Ok(()),
+                Some(_) => Err((
+                    StatusCode::FORBIDDEN,
+                    axum::Json(serde_json::json!({ "error": "admin privileges required to publish toolchains" })),
+                )
+                    .into_response()),
+                None => Err((
+                    StatusCode::UNAUTHORIZED,
+                    axum::Json(serde_json::json!({ "error": "unauthorized" })),
+                )
+                    .into_response()),
+            }
+        } else {
+            Ok(())
         }
     }
 }
@@ -52,6 +120,17 @@ impl AppConfig {
 pub fn build_app(storage: Arc<Storage>, config: Arc<AppConfig>, web_dir: &str) -> Router {
     let api = Router::new()
         .route("/api/v1/health", get(handlers::health))
+        // Auth & self-service API tokens
+        .route("/api/v1/auth/register", post(handlers::register))
+        .route("/api/v1/auth/login", post(handlers::login))
+        .route("/api/v1/auth/logout", post(handlers::logout))
+        .route("/api/v1/me", get(handlers::me))
+        .route(
+            "/api/v1/tokens",
+            get(handlers::list_tokens).post(handlers::create_token),
+        )
+        .route("/api/v1/tokens/:id", delete(handlers::revoke_token))
+        // Seeds & Roots
         .route("/api/v1/seeds", get(handlers::list_seeds))
         .route(
             "/api/v1/seeds/publish",
@@ -62,27 +141,28 @@ pub fn build_app(storage: Arc<Storage>, config: Arc<AppConfig>, web_dir: &str) -
             "/api/v1/seeds/:name/:version/download",
             get(handlers::download_seed),
         )
+        // Toolchains
         .route("/api/v1/toolchains", get(handlers::list_toolchains))
         .route(
             "/api/v1/toolchains/:version/:target",
             put(handlers::publish_toolchain)
-                .layer(DefaultBodyLimit::max(512 * 1024 * 1024)),
+                .layer(DefaultBodyLimit::max(1024 * 1024 * 1024)),
         )
         .route(
             "/api/v1/toolchains/:version/:target/download",
             get(handlers::download_toolchain),
         )
-        // Cargo-compatible sparse index: /index/1/:name, /index/2/:name, /index/3/:p1/:name, /index/:p1/:p2/:name
+        // Cargo-compatible sparse index
         .route("/index/*rest", get(handlers::sparse_index));
 
     let spa = ServeDir::new(web_dir)
         .fallback(ServeFile::new(std::path::Path::new(web_dir).join("index.html")));
 
+    let state = Arc::new(ApiState { storage, config });
+
     Router::new()
         .merge(api)
         .fallback_service(spa)
         .layer(CorsLayer::permissive())
-        .layer(tower_http::trace::TraceLayer::new_for_http())
-        .layer(DefaultBodyLimit::max(512 * 1024 * 1024))
-        .with_state(Arc::new(ApiState { storage, config }))
+        .with_state(state)
 }

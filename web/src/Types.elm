@@ -14,6 +14,12 @@ type Route
     | SeedDetail String
     | Toolchains
     | QuickStart
+    | Account
+
+
+type AuthTab
+    = AuthLogin
+    | AuthRegister
 
 
 type DetailTab
@@ -58,6 +64,19 @@ type alias Data =
     , toolchains : List Toolchain
     , copiedCmd : Maybe String
     , seedRequest : Int
+    , sessionToken : Maybe String
+    , currentUser : Maybe UserProfile
+    , authTab : AuthTab
+    , authUsername : String
+    , authEmail : String
+    , authPassword : String
+    , authBusy : Bool
+    , authError : Maybe String
+    , apiTokens : List ApiTokenInfo
+    , newTokenName : String
+    , createdToken : Maybe CreatedApiToken
+    , tokenError : Maybe String
+    , tokenBusy : Bool
     }
 
 
@@ -123,6 +142,7 @@ type alias SeedDetailData =
     , reverse_dependencies : List String
     , versions : List SeedVersion
     , closure : ClosureVerification
+    , owner : String
     }
 
 
@@ -176,6 +196,53 @@ type alias ToolchainResponse =
     { toolchains : List Toolchain }
 
 
+type alias UserPublic =
+    { id : Int
+    , username : String
+    , email : String
+    , is_admin : Bool
+    , created_at : String
+    }
+
+
+type alias UserProfile =
+    { id : Int
+    , username : String
+    , email : String
+    , is_admin : Bool
+    , created_at : String
+    , seeds : List String
+    , active_tokens : Int
+    }
+
+
+type alias AuthResponse =
+    { user : UserPublic
+    , session_token : String
+    }
+
+
+type alias ApiTokenInfo =
+    { id : Int
+    , name : String
+    , token_prefix : String
+    , scope : String
+    , created_at : String
+    , last_used_at : Maybe String
+    , revoked_at : Maybe String
+    }
+
+
+type alias CreatedApiToken =
+    { id : Int
+    , name : String
+    , token : String
+    , token_prefix : String
+    , scope : String
+    , created_at : String
+    }
+
+
 type Msg
     = NoOp
     | GotHealth (Result Http.Error Health)
@@ -196,6 +263,21 @@ type Msg
     | CopyDone Bool
     | UrlChanged Url.Url
     | ClickedLink Browser.UrlRequest
+    | SelectAuthTab AuthTab
+    | AuthUsernameChanged String
+    | AuthEmailChanged String
+    | AuthPasswordChanged String
+    | SubmitAuth
+    | GotAuthResult (Result String AuthResponse)
+    | GotMe (Result String UserProfile)
+    | ClickLogout
+    | GotLogout (Result Http.Error ())
+    | GotTokens (Result String (List ApiTokenInfo))
+    | NewTokenNameChanged String
+    | SubmitCreateToken
+    | GotCreatedToken (Result String CreatedApiToken)
+    | ClickRevokeToken Int
+    | GotRevokeToken (Result String Int)
 
 
 
@@ -311,6 +393,7 @@ seedDetailDecoder =
         |> andMap (Json.field "reverse_dependencies" (Json.list Json.string))
         |> andMap (Json.field "versions" (Json.list seedVersionDecoder))
         |> andMap (Json.field "closure" closureDecoder)
+        |> andMap (Json.oneOf [ Json.field "owner" Json.string, Json.succeed "maraca-official" ])
 
 
 toolchainDecoder : Json.Decoder Toolchain
@@ -331,3 +414,55 @@ toolchainResponseDecoder : Json.Decoder ToolchainResponse
 toolchainResponseDecoder =
     Json.map ToolchainResponse
         (Json.field "toolchains" (Json.list toolchainDecoder))
+
+
+userPublicDecoder : Json.Decoder UserPublic
+userPublicDecoder =
+    Json.succeed UserPublic
+        |> andMap (Json.field "id" Json.int)
+        |> andMap (Json.field "username" Json.string)
+        |> andMap (Json.field "email" Json.string)
+        |> andMap (Json.field "is_admin" Json.bool)
+        |> andMap (Json.field "created_at" Json.string)
+
+
+userProfileDecoder : Json.Decoder UserProfile
+userProfileDecoder =
+    Json.succeed UserProfile
+        |> andMap (Json.field "id" Json.int)
+        |> andMap (Json.field "username" Json.string)
+        |> andMap (Json.field "email" Json.string)
+        |> andMap (Json.field "is_admin" Json.bool)
+        |> andMap (Json.field "created_at" Json.string)
+        |> andMap (Json.field "seeds" (Json.list Json.string))
+        |> andMap (Json.field "active_tokens" Json.int)
+
+
+authResponseDecoder : Json.Decoder AuthResponse
+authResponseDecoder =
+    Json.map2 AuthResponse
+        (Json.field "user" userPublicDecoder)
+        (Json.field "session_token" Json.string)
+
+
+apiTokenInfoDecoder : Json.Decoder ApiTokenInfo
+apiTokenInfoDecoder =
+    Json.succeed ApiTokenInfo
+        |> andMap (Json.field "id" Json.int)
+        |> andMap (Json.field "name" Json.string)
+        |> andMap (Json.field "token_prefix" Json.string)
+        |> andMap (Json.field "scope" Json.string)
+        |> andMap (Json.field "created_at" Json.string)
+        |> andMap (Json.field "last_used_at" (Json.nullable Json.string))
+        |> andMap (Json.field "revoked_at" (Json.nullable Json.string))
+
+
+createdApiTokenDecoder : Json.Decoder CreatedApiToken
+createdApiTokenDecoder =
+    Json.succeed CreatedApiToken
+        |> andMap (Json.field "id" Json.int)
+        |> andMap (Json.field "name" Json.string)
+        |> andMap (Json.field "token" Json.string)
+        |> andMap (Json.field "token_prefix" Json.string)
+        |> andMap (Json.field "scope" Json.string)
+        |> andMap (Json.field "created_at" Json.string)

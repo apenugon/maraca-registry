@@ -133,7 +133,7 @@ async fn publish_validates_sha_and_name() {
     // Blob on disk
     assert!(dir.path().join("blobs/seeds/fin_money-0.1.0.tar.gz").exists());
     // db.json persisted
-    assert!(dir.path().join("db.json").exists());
+    assert!(dir.path().join("maraca.db").exists());
 
     // Idempotent re-publish of same version
     let (status, _) = put_text(
@@ -504,4 +504,205 @@ async fn verified_together_closure_checks_compiler_and_deps() {
     let (_, skew_detail) = get_json(app, "/api/v1/seeds/top_skew").await;
     assert_eq!(skew_detail["closure"]["verified_together"], false);
     assert_eq!(skew_detail["closure"]["same_compiler"], false);
+}
+
+#[tokio::test]
+async fn user_register_tokens_publish_ownership_and_revoke() {
+    let dir = tempfile::tempdir().unwrap();
+    let storage = Storage::new(dir.path().to_path_buf());
+    storage.load().await.unwrap();
+    let app = build_app(
+        storage,
+        Arc::new(AppConfig {
+            auth_token: Some("admin-secret".to_string()),
+        }),
+        dir.path().to_str().unwrap(),
+    );
+
+    // 1. Register Alice
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::post("/api/v1/auth/register")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::json!({
+                        "username": "alice",
+                        "email": "alice@example.com",
+                        "password": "correcthorsebatterystaple"
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let reg_json: serde_json::Value = serde_json::from_str(&body_string(resp).await).unwrap();
+    let alice_session = reg_json["session_token"].as_str().unwrap().to_string();
+    assert!(alice_session.starts_with("mrs_"));
+
+    // 2. Duplicate registration -> 409 Conflict
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::post("/api/v1/auth/register")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::json!({
+                        "username": "alice",
+                        "email": "alice2@example.com",
+                        "password": "correcthorsebatterystaple"
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CONFLICT);
+
+    // 3. Alice creates an API token `mrc_...`
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::post("/api/v1/tokens")
+                .header("content-type", "application/json")
+                .header("authorization", format!("Bearer {alice_session}"))
+                .body(Body::from(serde_json::json!({"name": "laptop"}).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let tok_json: serde_json::Value = serde_json::from_str(&body_string(resp).await).unwrap();
+    let alice_api_token = tok_json["token"].as_str().unwrap().to_string();
+    let alice_token_id = tok_json["id"].as_i64().unwrap();
+    assert!(alice_api_token.starts_with("mrc_"));
+
+    // 4. Listing tokens never leaks the full secret
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::get("/api/v1/tokens")
+                .header("authorization", format!("Bearer {alice_session}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let list_text = body_string(resp).await;
+    assert!(!list_text.contains(&alice_api_token));
+
+    // 5. Alice calls /api/v1/me with her API token (like `maraca login` / `maraca whoami`)
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::get("/api/v1/me")
+                .header("authorization", format!("Bearer {alice_api_token}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let me_json: serde_json::Value = serde_json::from_str(&body_string(resp).await).unwrap();
+    assert_eq!(me_json["username"], "alice");
+
+    // 6. Alice publishes `alice_math` v0.1.0 using her API token -> 201 Created
+    let t1 = b"alice-tarball".to_vec();
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::put("/api/v1/seeds/publish")
+                .header("content-type", "application/json")
+                .header("authorization", format!("Bearer {alice_api_token}"))
+                .body(Body::from(publish_body("alice_math", "0.1.0", &t1, &sha256(&t1))))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+
+    // Verify detail reports owner = "alice"
+    let (_, detail) = get_json(app.clone(), "/api/v1/seeds/alice_math").await;
+    assert_eq!(detail["owner"], "alice");
+
+    // 7. Register Bob & try to overwrite Alice's seed -> 403 Forbidden
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::post("/api/v1/auth/register")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::json!({
+                        "username": "bob",
+                        "email": "bob@example.com",
+                        "password": "anotherstrongpassword"
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let bob_session = serde_json::from_str::<serde_json::Value>(&body_string(resp).await)
+        .unwrap()["session_token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::put("/api/v1/seeds/publish")
+                .header("content-type", "application/json")
+                .header("authorization", format!("Bearer {bob_session}"))
+                .body(Body::from(publish_body("alice_math", "0.2.0", &t1, &sha256(&t1))))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+
+    // 8. Non-admin user cannot publish a toolchain -> 403 Forbidden
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::put("/api/v1/toolchains/0.1.0/x86_64-linux")
+                .header("authorization", format!("Bearer {bob_session}"))
+                .body(Body::from(b"tc".to_vec()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+
+    // 9. Alice revokes her API token -> subsequent publish gets 401 Unauthorized
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::delete(format!("/api/v1/tokens/{alice_token_id}"))
+                .header("authorization", format!("Bearer {alice_session}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::put("/api/v1/seeds/publish")
+                .header("content-type", "application/json")
+                .header("authorization", format!("Bearer {alice_api_token}"))
+                .body(Body::from(publish_body("alice_math", "0.2.0", &t1, &sha256(&t1))))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
 }

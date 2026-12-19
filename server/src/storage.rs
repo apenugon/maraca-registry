@@ -1,27 +1,169 @@
-//! Atomic JSON storage plus blob management under the data directory.
+//! SQLite-backed persistence (WAL mode) + blob storage under `<data_dir>`.
+//!
+//! Stores users, sessions, scoped API tokens (SHA-256 hashed), seeds, versions,
+//! package ownership, toolchains, and download counters in `<data_dir>/maraca.db`.
+//! Automatically migrates legacy `<data_dir>/db.json` on first load if present.
+
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
-use anyhow::{Context, Result};
-use tokio::sync::RwLock;
+use anyhow::{anyhow, bail, Context, Result};
+use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
+use argon2::Argon2;
+use rand::RngCore;
+use rusqlite::{params, Connection, OptionalExtension};
+use subtle::ConstantTimeEq;
 
-use crate::models::Database;
+use crate::models::{
+    ApiTokenInfo, AuthIdentity, CreatedApiToken, Database, Dependency, Seed, SeedVersion,
+    ToolchainRelease, UserProfile, UserPublic, Verification,
+};
+
+#[derive(Debug)]
+pub enum PublishOwnerError {
+    OwnedByOther(String),
+    AdminOnlySeed,
+}
 
 pub struct Storage {
     data_dir: PathBuf,
-    db: RwLock<Database>,
+    conn: Mutex<Option<Connection>>,
 }
+
+fn now_rfc3339() -> String {
+    chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
+}
+
+fn expires_30d_rfc3339() -> String {
+    (chrono::Utc::now() + chrono::Duration::days(30))
+        .format("%Y-%m-%dT%H:%M:%SZ")
+        .to_string()
+}
+
+fn random_hex(num_bytes: usize) -> String {
+    let mut bytes = vec![0u8; num_bytes];
+    rand::rngs::OsRng.fill_bytes(&mut bytes);
+    hex::encode(bytes)
+}
+
+fn hash_password(password: &str) -> Result<String> {
+    let salt = SaltString::generate(&mut rand::rngs::OsRng);
+    let hash = Argon2::default()
+        .hash_password(password.as_bytes(), &salt)
+        .map_err(|e| anyhow!("password hashing failed: {e}"))?;
+    Ok(hash.to_string())
+}
+
+fn verify_password(password: &str, phc: &str) -> bool {
+    let Ok(parsed) = PasswordHash::new(phc) else {
+        return false;
+    };
+    Argon2::default()
+        .verify_password(password.as_bytes(), &parsed)
+        .is_ok()
+}
+
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    let mut hasher = Sha256::new();
+    hasher.update(bytes);
+    hex::encode(hasher.finalize())
+}
+
+const SCHEMA_SQL: &str = r#"
+PRAGMA journal_mode = WAL;
+PRAGMA foreign_keys = ON;
+PRAGMA busy_timeout = 5000;
+
+CREATE TABLE IF NOT EXISTS users (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    username      TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    email         TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    password_hash TEXT NOT NULL,
+    is_admin      INTEGER NOT NULL DEFAULT 0,
+    created_at    TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS api_tokens (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name         TEXT NOT NULL,
+    token_prefix TEXT NOT NULL,
+    token_hash   TEXT NOT NULL UNIQUE,
+    scope        TEXT NOT NULL DEFAULT 'publish-seeds',
+    created_at   TEXT NOT NULL,
+    last_used_at TEXT,
+    revoked_at   TEXT
+);
+
+CREATE TABLE IF NOT EXISTS seeds (
+    name          TEXT PRIMARY KEY,
+    kind          TEXT NOT NULL DEFAULT 'lib',
+    description   TEXT NOT NULL DEFAULT '',
+    license       TEXT NOT NULL DEFAULT 'Apache-2.0',
+    repository    TEXT NOT NULL DEFAULT '',
+    keywords_json TEXT NOT NULL DEFAULT '[]',
+    downloads     INTEGER NOT NULL DEFAULT 0,
+    readme        TEXT NOT NULL DEFAULT '',
+    owner_user_id INTEGER REFERENCES users(id),
+    updated_at    TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS seed_versions (
+    id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+    seed_name            TEXT NOT NULL REFERENCES seeds(name) ON DELETE CASCADE,
+    version              TEXT NOT NULL,
+    edition              TEXT NOT NULL DEFAULT '',
+    tarball_sha256       TEXT NOT NULL,
+    size_bytes           INTEGER NOT NULL,
+    downloads            INTEGER NOT NULL DEFAULT 0,
+    published_at         TEXT NOT NULL,
+    dependencies_json    TEXT NOT NULL DEFAULT '[]',
+    verification_json    TEXT NOT NULL DEFAULT '{}',
+    published_by_user_id INTEGER REFERENCES users(id),
+    UNIQUE(seed_name, version)
+);
+
+CREATE TABLE IF NOT EXISTS toolchains (
+    version        TEXT NOT NULL,
+    target         TEXT NOT NULL,
+    rattle_sha256  TEXT NOT NULL,
+    antt_sha256    TEXT NOT NULL DEFAULT '',
+    archive_sha256 TEXT NOT NULL,
+    size_bytes     INTEGER NOT NULL,
+    downloads      INTEGER NOT NULL DEFAULT 0,
+    published_at   TEXT NOT NULL,
+    download_url   TEXT NOT NULL,
+    PRIMARY KEY (version, target)
+);
+
+CREATE TABLE IF NOT EXISTS meta (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+"#;
 
 impl Storage {
     pub fn new(data_dir: PathBuf) -> Arc<Self> {
         Arc::new(Self {
             data_dir,
-            db: RwLock::new(Database::default()),
+            conn: Mutex::new(None),
         })
     }
 
     pub fn data_dir(&self) -> &Path {
         &self.data_dir
+    }
+
+    pub fn db_path(&self) -> PathBuf {
+        self.data_dir.join("maraca.db")
     }
 
     pub fn seed_blob_path(&self, name: &str, version: &str) -> PathBuf {
@@ -36,33 +178,133 @@ impl Storage {
             .join(format!("rattle-{version}-{target}.tar.zst"))
     }
 
-    /// Load db.json from disk if it exists (called once at startup).
+    fn with_conn<T>(&self, f: impl FnOnce(&mut Connection) -> Result<T>) -> Result<T> {
+        let mut guard = self
+            .conn
+            .lock()
+            .map_err(|_| anyhow!("database mutex poisoned"))?;
+        if guard.is_none() {
+            let _ = std::fs::create_dir_all(self.data_dir.join("blobs/seeds"));
+            let _ = std::fs::create_dir_all(self.data_dir.join("blobs/toolchains"));
+            let db_path = self.db_path();
+            let conn = Connection::open(&db_path)
+                .with_context(|| format!("opening SQLite DB at {}", db_path.display()))?;
+            conn.execute_batch(SCHEMA_SQL)
+                .context("initializing SQLite schema")?;
+            conn.execute(
+                "INSERT OR IGNORE INTO meta (key, value) VALUES ('total_downloads', '0')",
+                [],
+            )?;
+            *guard = Some(conn);
+        }
+        let conn = guard.as_mut().unwrap();
+        f(conn)
+    }
+
+    /// Initialize SQLite database and migrate legacy `db.json` if needed.
     pub async fn load(&self) -> Result<()> {
         tokio::fs::create_dir_all(self.data_dir.join("blobs/seeds")).await?;
         tokio::fs::create_dir_all(self.data_dir.join("blobs/toolchains")).await?;
-        let db_path = self.data_dir.join("db.json");
-        if db_path.exists() {
-            let bytes = tokio::fs::read(&db_path).await.context("reading db.json")?;
-            let db: Database =
-                serde_json::from_slice(&bytes).context("parsing db.json")?;
-            let mut guard = self.db.write().await;
-            *guard = db;
-        }
-        Ok(())
-    }
 
-    /// Write db.json atomically (temp file + rename) and return a clone.
-    pub async fn save(&self) -> Result<Database> {
-        let snapshot = {
-            let guard = self.db.read().await;
-            guard.clone()
-        };
-        let db_path = self.data_dir.join("db.json");
-        let tmp_path = self.data_dir.join(format!("db.json.tmp.{}", std::process::id()));
-        let bytes = serde_json::to_vec_pretty(&snapshot)?;
-        tokio::fs::write(&tmp_path, &bytes).await?;
-        tokio::fs::rename(&tmp_path, &db_path).await?;
-        Ok(snapshot)
+        let db_path = self.db_path();
+        let legacy_json = self.data_dir.join("db.json");
+
+        let mut conn = Connection::open(&db_path)
+            .with_context(|| format!("opening SQLite DB at {}", db_path.display()))?;
+        conn.execute_batch(SCHEMA_SQL)
+            .context("initializing SQLite schema")?;
+
+        let seed_count: i64 =
+            conn.query_row("SELECT COUNT(*) FROM seeds", [], |r| r.get(0))?;
+        let tc_count: i64 =
+            conn.query_row("SELECT COUNT(*) FROM toolchains", [], |r| r.get(0))?;
+
+        if seed_count == 0 && tc_count == 0 && legacy_json.exists() {
+            let bytes = tokio::fs::read(&legacy_json)
+                .await
+                .context("reading legacy db.json for migration")?;
+            let legacy: Database =
+                serde_json::from_slice(&bytes).context("parsing legacy db.json")?;
+            let tx = conn.transaction()?;
+            for s in &legacy.seeds {
+                tx.execute(
+                    "INSERT OR REPLACE INTO seeds
+                     (name, kind, description, license, repository, keywords_json, downloads, readme, owner_user_id, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, ?9)",
+                    params![
+                        s.name,
+                        s.kind,
+                        s.description,
+                        s.license,
+                        s.repository,
+                        serde_json::to_string(&s.keywords)?,
+                        s.downloads as i64,
+                        s.readme,
+                        s.updated_at,
+                    ],
+                )?;
+                for v in &s.versions {
+                    tx.execute(
+                        "INSERT OR REPLACE INTO seed_versions
+                         (seed_name, version, edition, tarball_sha256, size_bytes, downloads, published_at, dependencies_json, verification_json, published_by_user_id)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, NULL)",
+                        params![
+                            s.name,
+                            v.version,
+                            v.edition,
+                            v.tarball_sha256,
+                            v.size_bytes as i64,
+                            v.downloads as i64,
+                            v.published_at,
+                            serde_json::to_string(&v.dependencies)?,
+                            serde_json::to_string(&v.verification)?,
+                        ],
+                    )?;
+                }
+            }
+            for t in &legacy.toolchains {
+                tx.execute(
+                    "INSERT OR REPLACE INTO toolchains
+                     (version, target, rattle_sha256, antt_sha256, archive_sha256, size_bytes, downloads, published_at, download_url)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                    params![
+                        t.version,
+                        t.target,
+                        t.rattle_sha256,
+                        t.antt_sha256,
+                        t.archive_sha256,
+                        t.size_bytes as i64,
+                        t.downloads as i64,
+                        t.published_at,
+                        t.download_url,
+                    ],
+                )?;
+            }
+            tx.execute(
+                "INSERT OR REPLACE INTO meta (key, value) VALUES ('total_downloads', ?1)",
+                params![legacy.total_downloads.to_string()],
+            )?;
+            tx.commit()?;
+            eprintln!(
+                "maraca-registry: migrated {} seeds and {} toolchains from db.json into {}",
+                legacy.seeds.len(),
+                legacy.toolchains.len(),
+                db_path.display()
+            );
+        }
+
+        // Ensure total_downloads key exists.
+        conn.execute(
+            "INSERT OR IGNORE INTO meta (key, value) VALUES ('total_downloads', '0')",
+            [],
+        )?;
+
+        let mut guard = self
+            .conn
+            .lock()
+            .map_err(|_| anyhow!("database mutex poisoned"))?;
+        *guard = Some(conn);
+        Ok(())
     }
 
     pub async fn write_blob(&self, path: &Path, bytes: &[u8]) -> Result<()> {
@@ -79,18 +321,603 @@ impl Storage {
         Ok(tokio::fs::read(path).await?)
     }
 
-    pub async fn db(&self) -> tokio::sync::RwLockReadGuard<'_, Database> {
-        self.db.read().await
+    // ---------- Auth, Users, Sessions, API Tokens ----------
+
+    pub fn register_user(
+        &self,
+        username: &str,
+        email: &str,
+        password: &str,
+    ) -> Result<(UserPublic, String)> {
+        let username = username.trim().to_lowercase();
+        let email = email.trim().to_lowercase();
+        let pw_hash = hash_password(password)?;
+        let now = now_rfc3339();
+        let raw_session = format!("mrs_{}", random_hex(24));
+        let session_hash = sha256_hex(raw_session.as_bytes());
+        let expires = expires_30d_rfc3339();
+
+        self.with_conn(|conn| {
+            let tx = conn.transaction()?;
+            tx.execute(
+                "INSERT INTO users (username, email, password_hash, is_admin, created_at)
+                 VALUES (?1, ?2, ?3, 0, ?4)",
+                params![username, email, pw_hash, now],
+            )?;
+            let user_id = tx.last_insert_rowid();
+            tx.execute(
+                "INSERT INTO sessions (token_hash, user_id, created_at, expires_at)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![session_hash, user_id, now, expires],
+            )?;
+            tx.commit()?;
+            Ok((
+                UserPublic {
+                    id: user_id,
+                    username,
+                    email,
+                    is_admin: false,
+                    created_at: now,
+                },
+                raw_session,
+            ))
+        })
     }
 
-    pub async fn db_mut(&self) -> tokio::sync::RwLockWriteGuard<'_, Database> {
-        self.db.write().await
-    }
-}
+    pub fn login_user(&self, identifier: &str, password: &str) -> Result<Option<(UserPublic, String)>> {
+        let ident = identifier.trim().to_lowercase();
+        let now = now_rfc3339();
+        let raw_session = format!("mrs_{}", random_hex(24));
+        let session_hash = sha256_hex(raw_session.as_bytes());
+        let expires = expires_30d_rfc3339();
 
-pub fn sha256_hex(bytes: &[u8]) -> String {
-    use sha2::{Digest, Sha256};
-    let mut hasher = Sha256::new();
-    hasher.update(bytes);
-    hex::encode(hasher.finalize())
+        self.with_conn(|conn| {
+            let row: Option<(i64, String, String, String, i64, String)> = conn
+                .query_row(
+                    "SELECT id, username, email, password_hash, is_admin, created_at
+                     FROM users WHERE LOWER(username) = ?1 OR LOWER(email) = ?1",
+                    params![ident],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
+                )
+                .optional()?;
+            let Some((id, username, email, pw_hash, is_admin, created_at)) = row else {
+                return Ok(None);
+            };
+            if !verify_password(password, &pw_hash) {
+                return Ok(None);
+            }
+            conn.execute(
+                "INSERT INTO sessions (token_hash, user_id, created_at, expires_at)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![session_hash, id, now, expires],
+            )?;
+            Ok(Some((
+                UserPublic {
+                    id,
+                    username,
+                    email,
+                    is_admin: is_admin != 0,
+                    created_at,
+                },
+                raw_session,
+            )))
+        })
+    }
+
+    pub fn logout_session(&self, raw_token: &str) -> Result<()> {
+        let hash = sha256_hex(raw_token.as_bytes());
+        self.with_conn(|conn| {
+            conn.execute("DELETE FROM sessions WHERE token_hash = ?1", params![hash])?;
+            Ok(())
+        })
+    }
+
+    /// Authenticate a raw bearer token against:
+    /// 1) Static server `--auth-token` (constant-time compare)
+    /// 2) Active `api_tokens` (`mrc_...`, updates `last_used_at`)
+    /// 3) Active `sessions` (`mrs_...`, unexpired)
+    pub fn authenticate_bearer(
+        &self,
+        raw_token: &str,
+        static_admin_token: Option<&str>,
+    ) -> Result<Option<AuthIdentity>> {
+        if let Some(admin) = static_admin_token {
+            if !admin.is_empty()
+                && raw_token.len() == admin.len()
+                && bool::from(raw_token.as_bytes().ct_eq(admin.as_bytes()))
+            {
+                return Ok(Some(AuthIdentity::StaticAdmin));
+            }
+        }
+
+        let hash = sha256_hex(raw_token.as_bytes());
+        let now = now_rfc3339();
+
+        self.with_conn(|conn| {
+            // Check API tokens first.
+            let api_row: Option<(i64, i64, String, i64, String)> = conn
+                .query_row(
+                    "SELECT t.id, u.id, u.username, u.is_admin, t.scope
+                     FROM api_tokens t
+                     JOIN users u ON u.id = t.user_id
+                     WHERE t.token_hash = ?1 AND t.revoked_at IS NULL",
+                    params![hash],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+                )
+                .optional()?;
+            if let Some((token_id, user_id, username, is_admin, scope)) = api_row {
+                let _ = conn.execute(
+                    "UPDATE api_tokens SET last_used_at = ?1 WHERE id = ?2",
+                    params![now, token_id],
+                );
+                return Ok(Some(AuthIdentity::User {
+                    user_id,
+                    username,
+                    is_admin: is_admin != 0 || scope == "admin",
+                }));
+            }
+
+            // Check web sessions.
+            let sess_row: Option<(i64, String, i64)> = conn
+                .query_row(
+                    "SELECT u.id, u.username, u.is_admin
+                     FROM sessions s
+                     JOIN users u ON u.id = s.user_id
+                     WHERE s.token_hash = ?1 AND s.expires_at > ?2",
+                    params![hash, now],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )
+                .optional()?;
+            if let Some((user_id, username, is_admin)) = sess_row {
+                return Ok(Some(AuthIdentity::User {
+                    user_id,
+                    username,
+                    is_admin: is_admin != 0,
+                }));
+            }
+
+            Ok(None)
+        })
+    }
+
+    pub fn get_user_profile(&self, user_id: i64) -> Result<Option<UserProfile>> {
+        self.with_conn(|conn| {
+            let row: Option<(i64, String, String, i64, String)> = conn
+                .query_row(
+                    "SELECT id, username, email, is_admin, created_at FROM users WHERE id = ?1",
+                    params![user_id],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+                )
+                .optional()?;
+            let Some((id, username, email, is_admin, created_at)) = row else {
+                return Ok(None);
+            };
+            let mut stmt = conn.prepare(
+                "SELECT name FROM seeds WHERE owner_user_id = ?1 ORDER BY name ASC",
+            )?;
+            let seeds: Vec<String> = stmt
+                .query_map(params![id], |r| r.get(0))?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            let active_tokens: i64 = conn.query_row(
+                "SELECT COUNT(*) FROM api_tokens WHERE user_id = ?1 AND revoked_at IS NULL",
+                params![id],
+                |r| r.get(0),
+            )?;
+            Ok(Some(UserProfile {
+                id,
+                username,
+                email,
+                is_admin: is_admin != 0,
+                created_at,
+                seeds,
+                active_tokens: active_tokens as u64,
+            }))
+        })
+    }
+
+    pub fn list_api_tokens(&self, user_id: i64) -> Result<Vec<ApiTokenInfo>> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT id, name, token_prefix, scope, created_at, last_used_at, revoked_at
+                 FROM api_tokens
+                 WHERE user_id = ?1
+                 ORDER BY id DESC",
+            )?;
+            let rows = stmt
+                .query_map(params![user_id], |r| {
+                    Ok(ApiTokenInfo {
+                        id: r.get(0)?,
+                        name: r.get(1)?,
+                        token_prefix: r.get(2)?,
+                        scope: r.get(3)?,
+                        created_at: r.get(4)?,
+                        last_used_at: r.get(5)?,
+                        revoked_at: r.get(6)?,
+                    })
+                })?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            Ok(rows)
+        })
+    }
+
+    pub fn create_api_token(
+        &self,
+        user_id: i64,
+        name: &str,
+        scope: &str,
+    ) -> Result<CreatedApiToken> {
+        let name = name.trim();
+        if name.is_empty() || name.len() > 64 {
+            bail!("token name must be 1..64 characters");
+        }
+        let raw_token = format!("mrc_{}", random_hex(24));
+        let token_prefix = raw_token.chars().take(12).collect::<String>();
+        let token_hash = sha256_hex(raw_token.as_bytes());
+        let now = now_rfc3339();
+
+        self.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO api_tokens (user_id, name, token_prefix, token_hash, scope, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![user_id, name, token_prefix, token_hash, scope, now],
+            )?;
+            let id = conn.last_insert_rowid();
+            Ok(CreatedApiToken {
+                id,
+                name: name.to_string(),
+                token: raw_token,
+                token_prefix,
+                scope: scope.to_string(),
+                created_at: now,
+            })
+        })
+    }
+
+    pub fn revoke_api_token(&self, user_id: i64, token_id: i64) -> Result<bool> {
+        let now = now_rfc3339();
+        self.with_conn(|conn| {
+            let changed = conn.execute(
+                "UPDATE api_tokens SET revoked_at = ?1
+                 WHERE id = ?2 AND user_id = ?3 AND revoked_at IS NULL",
+                params![now, token_id, user_id],
+            )?;
+            Ok(changed > 0)
+        })
+    }
+
+    // ---------- Seeds & Versions ----------
+
+    pub fn list_all_seeds(&self) -> Result<Vec<Seed>> {
+        self.with_conn(|conn| {
+            let mut seed_stmt = conn.prepare(
+                "SELECT s.name, s.kind, s.description, s.license, s.repository,
+                        s.keywords_json, s.downloads, s.readme, s.updated_at,
+                        COALESCE(u.username, 'maraca-official')
+                 FROM seeds s
+                 LEFT JOIN users u ON u.id = s.owner_user_id
+                 ORDER BY s.name ASC",
+            )?;
+            let mut seeds: Vec<Seed> = seed_stmt
+                .query_map([], |r| {
+                    let kw_json: String = r.get(5)?;
+                    let keywords: Vec<String> =
+                        serde_json::from_str(&kw_json).unwrap_or_default();
+                    Ok(Seed {
+                        name: r.get(0)?,
+                        kind: r.get(1)?,
+                        description: r.get(2)?,
+                        license: r.get(3)?,
+                        repository: r.get(4)?,
+                        keywords,
+                        downloads: r.get::<_, i64>(6)? as u64,
+                        readme: r.get(7)?,
+                        reverse_dependencies: vec![],
+                        versions: vec![],
+                        updated_at: r.get(8)?,
+                        owner: r.get(9)?,
+                    })
+                })?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+
+            let mut ver_stmt = conn.prepare(
+                "SELECT seed_name, version, edition, tarball_sha256, size_bytes,
+                        downloads, published_at, dependencies_json, verification_json
+                 FROM seed_versions
+                 ORDER BY seed_name ASC, version ASC",
+            )?;
+            let mut versions_by_seed: std::collections::HashMap<String, Vec<SeedVersion>> =
+                std::collections::HashMap::new();
+            let ver_rows = ver_stmt.query_map([], |r| {
+                let seed_name: String = r.get(0)?;
+                let deps_json: String = r.get(7)?;
+                let ver_json: String = r.get(8)?;
+                let dependencies: Vec<Dependency> =
+                    serde_json::from_str(&deps_json).unwrap_or_default();
+                let verification: Verification =
+                    serde_json::from_str(&ver_json).unwrap_or_default();
+                Ok((
+                    seed_name,
+                    SeedVersion {
+                        version: r.get(1)?,
+                        edition: r.get(2)?,
+                        tarball_sha256: r.get(3)?,
+                        size_bytes: r.get::<_, i64>(4)? as u64,
+                        downloads: r.get::<_, i64>(5)? as u64,
+                        published_at: r.get(6)?,
+                        dependencies,
+                        verification,
+                    },
+                ))
+            })?;
+            for row in ver_rows {
+                let (seed_name, sv) = row?;
+                versions_by_seed.entry(seed_name).or_default().push(sv);
+            }
+            for s in &mut seeds {
+                if let Some(vs) = versions_by_seed.remove(&s.name) {
+                    s.versions = vs;
+                }
+            }
+            Ok(seeds)
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn publish_seed_version(
+        &self,
+        name: &str,
+        kind: &str,
+        description: &str,
+        license: &str,
+        repository: &str,
+        keywords: &[String],
+        readme: &str,
+        version: &SeedVersion,
+        publisher: Option<&AuthIdentity>,
+    ) -> Result<std::result::Result<(), PublishOwnerError>> {
+        let now = version.published_at.clone();
+        self.with_conn(|conn| {
+            let tx = conn.transaction()?;
+
+            // Check ownership if seed already exists.
+            let existing_owner: Option<(Option<i64>, Option<String>)> = tx
+                .query_row(
+                    "SELECT s.owner_user_id, u.username
+                     FROM seeds s
+                     LEFT JOIN users u ON u.id = s.owner_user_id
+                     WHERE s.name = ?1",
+                    params![name],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()?;
+
+            if let Some((owner_id, owner_name)) = existing_owner {
+                if let Some(auth) = publisher {
+                    if !auth.is_admin() {
+                        match owner_id {
+                            Some(oid) if Some(oid) == auth.user_id() => {}
+                            Some(_) => {
+                                return Ok(Err(PublishOwnerError::OwnedByOther(
+                                    owner_name.unwrap_or_else(|| "another user".to_string()),
+                                )));
+                            }
+                            None => {
+                                return Ok(Err(PublishOwnerError::AdminOnlySeed));
+                            }
+                        }
+                    }
+                }
+                tx.execute(
+                    "UPDATE seeds
+                     SET kind = ?2, description = ?3, license = ?4, repository = ?5,
+                         keywords_json = ?6, readme = ?7, updated_at = ?8
+                     WHERE name = ?1",
+                    params![
+                        name,
+                        kind,
+                        description,
+                        license,
+                        repository,
+                        serde_json::to_string(keywords)?,
+                        readme,
+                        now,
+                    ],
+                )?;
+            } else {
+                let owner_uid = publisher.and_then(|p| p.user_id());
+                tx.execute(
+                    "INSERT INTO seeds
+                     (name, kind, description, license, repository, keywords_json, downloads, readme, owner_user_id, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7, ?8, ?9)",
+                    params![
+                        name,
+                        kind,
+                        description,
+                        license,
+                        repository,
+                        serde_json::to_string(keywords)?,
+                        readme,
+                        owner_uid,
+                        now,
+                    ],
+                )?;
+            }
+
+            let prev_downloads: i64 = tx
+                .query_row(
+                    "SELECT downloads FROM seed_versions WHERE seed_name = ?1 AND version = ?2",
+                    params![name, version.version],
+                    |r| r.get(0),
+                )
+                .optional()?
+                .unwrap_or(0);
+
+            let pub_uid = publisher.and_then(|p| p.user_id());
+            tx.execute(
+                "INSERT INTO seed_versions
+                 (seed_name, version, edition, tarball_sha256, size_bytes, downloads, published_at, dependencies_json, verification_json, published_by_user_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                 ON CONFLICT(seed_name, version) DO UPDATE SET
+                   edition = excluded.edition,
+                   tarball_sha256 = excluded.tarball_sha256,
+                   size_bytes = excluded.size_bytes,
+                   published_at = excluded.published_at,
+                   dependencies_json = excluded.dependencies_json,
+                   verification_json = excluded.verification_json,
+                   published_by_user_id = excluded.published_by_user_id",
+                params![
+                    name,
+                    version.version,
+                    version.edition,
+                    version.tarball_sha256,
+                    version.size_bytes as i64,
+                    prev_downloads,
+                    version.published_at,
+                    serde_json::to_string(&version.dependencies)?,
+                    serde_json::to_string(&version.verification)?,
+                    pub_uid,
+                ],
+            )?;
+
+            tx.commit()?;
+            Ok(Ok(()))
+        })
+    }
+
+    pub fn bump_seed_download(&self, name: &str, version: &str) -> Result<Option<String>> {
+        self.with_conn(|conn| {
+            let tx = conn.transaction()?;
+            let sha: Option<String> = tx
+                .query_row(
+                    "SELECT tarball_sha256 FROM seed_versions WHERE seed_name = ?1 AND version = ?2",
+                    params![name, version],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            let Some(sha) = sha else {
+                return Ok(None);
+            };
+            tx.execute(
+                "UPDATE seed_versions SET downloads = downloads + 1 WHERE seed_name = ?1 AND version = ?2",
+                params![name, version],
+            )?;
+            tx.execute(
+                "UPDATE seeds SET downloads = downloads + 1 WHERE name = ?1",
+                params![name],
+            )?;
+            tx.execute(
+                "UPDATE meta SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT) WHERE key = 'total_downloads'",
+                [],
+            )?;
+            tx.commit()?;
+            Ok(Some(sha))
+        })
+    }
+
+    // ---------- Toolchains & Stats ----------
+
+    pub fn list_toolchains(&self) -> Result<Vec<ToolchainRelease>> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT version, target, rattle_sha256, antt_sha256, archive_sha256,
+                        size_bytes, downloads, published_at, download_url
+                 FROM toolchains
+                 ORDER BY version DESC, target ASC",
+            )?;
+            let rows = stmt
+                .query_map([], |r| {
+                    Ok(ToolchainRelease {
+                        version: r.get(0)?,
+                        target: r.get(1)?,
+                        rattle_sha256: r.get(2)?,
+                        antt_sha256: r.get(3)?,
+                        archive_sha256: r.get(4)?,
+                        size_bytes: r.get::<_, i64>(5)? as u64,
+                        downloads: r.get::<_, i64>(6)? as u64,
+                        published_at: r.get(7)?,
+                        download_url: r.get(8)?,
+                    })
+                })?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            Ok(rows)
+        })
+    }
+
+    pub fn upsert_toolchain(&self, tc: &ToolchainRelease) -> Result<()> {
+        self.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO toolchains
+                 (version, target, rattle_sha256, antt_sha256, archive_sha256, size_bytes, downloads, published_at, download_url)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7, ?8)
+                 ON CONFLICT(version, target) DO UPDATE SET
+                   rattle_sha256 = excluded.rattle_sha256,
+                   antt_sha256 = excluded.antt_sha256,
+                   archive_sha256 = excluded.archive_sha256,
+                   size_bytes = excluded.size_bytes,
+                   published_at = excluded.published_at,
+                   download_url = excluded.download_url",
+                params![
+                    tc.version,
+                    tc.target,
+                    tc.rattle_sha256,
+                    tc.antt_sha256,
+                    tc.archive_sha256,
+                    tc.size_bytes as i64,
+                    tc.published_at,
+                    tc.download_url,
+                ],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn bump_toolchain_download(
+        &self,
+        version: &str,
+        target: &str,
+    ) -> Result<Option<(String, String)>> {
+        self.with_conn(|conn| {
+            let tx = conn.transaction()?;
+            let row: Option<(String, String)> = tx
+                .query_row(
+                    "SELECT archive_sha256, rattle_sha256 FROM toolchains WHERE version = ?1 AND target = ?2",
+                    params![version, target],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()?;
+            let Some((a, r)) = row else {
+                return Ok(None);
+            };
+            tx.execute(
+                "UPDATE toolchains SET downloads = downloads + 1 WHERE version = ?1 AND target = ?2",
+                params![version, target],
+            )?;
+            tx.execute(
+                "UPDATE meta SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT) WHERE key = 'total_downloads'",
+                [],
+            )?;
+            tx.commit()?;
+            Ok(Some((a, r)))
+        })
+    }
+
+    pub fn total_downloads(&self) -> Result<u64> {
+        self.with_conn(|conn| {
+            let val: Option<String> = conn
+                .query_row(
+                    "SELECT value FROM meta WHERE key = 'total_downloads'",
+                    [],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            Ok(val.and_then(|s| s.parse::<u64>().ok()).unwrap_or(0))
+        })
+    }
+
+    pub fn user_count(&self) -> Result<u64> {
+        self.with_conn(|conn| {
+            let n: i64 = conn.query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0))?;
+            Ok(n as u64)
+        })
+    }
 }

@@ -71,6 +71,8 @@ pub struct Seed {
     pub versions: Vec<SeedVersion>,
     #[serde(default)]
     pub updated_at: String,
+    #[serde(default)]
+    pub owner: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -201,6 +203,8 @@ pub struct SeedSummary {
     pub verified_together: bool,
     pub closure_size: usize,
     pub transitive_axioms: u64,
+    #[serde(default)]
+    pub owner: String,
 }
 
 impl SeedSummary {
@@ -225,6 +229,7 @@ impl SeedSummary {
             verified_together: closure.verified_together,
             closure_size: closure.checked_packages.len(),
             transitive_axioms: closure.transitive_axioms,
+            owner: seed.owner.clone(),
         }
     }
 }
@@ -244,6 +249,8 @@ pub struct SeedDetail {
     pub versions: Vec<SeedVersion>,
     pub updated_at: String,
     pub closure: ClosureVerification,
+    #[serde(default)]
+    pub owner: String,
 }
 
 impl SeedDetail {
@@ -282,6 +289,85 @@ impl SeedDetail {
             versions: seed.versions.clone(),
             updated_at: seed.updated_at.clone(),
             closure,
+            owner: seed.owner.clone(),
+        }
+    }
+}
+
+// ---------- Users, Sessions & API Tokens ----------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UserPublic {
+    pub id: i64,
+    pub username: String,
+    pub email: String,
+    pub is_admin: bool,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UserProfile {
+    pub id: i64,
+    pub username: String,
+    pub email: String,
+    pub is_admin: bool,
+    pub created_at: String,
+    pub seeds: Vec<String>,
+    pub active_tokens: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ApiTokenInfo {
+    pub id: i64,
+    pub name: String,
+    pub token_prefix: String,
+    pub scope: String,
+    pub created_at: String,
+    pub last_used_at: Option<String>,
+    pub revoked_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CreatedApiToken {
+    pub id: i64,
+    pub name: String,
+    pub token: String,
+    pub token_prefix: String,
+    pub scope: String,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone)]
+pub enum AuthIdentity {
+    /// Authenticated with the server's static `--auth-token` (full admin).
+    StaticAdmin,
+    /// Authenticated with a registered user's API token or web session.
+    User {
+        user_id: i64,
+        username: String,
+        is_admin: bool,
+    },
+}
+
+impl AuthIdentity {
+    pub fn is_admin(&self) -> bool {
+        match self {
+            AuthIdentity::StaticAdmin => true,
+            AuthIdentity::User { is_admin, .. } => *is_admin,
+        }
+    }
+
+    pub fn user_id(&self) -> Option<i64> {
+        match self {
+            AuthIdentity::StaticAdmin => None,
+            AuthIdentity::User { user_id, .. } => Some(*user_id),
+        }
+    }
+
+    pub fn username(&self) -> &str {
+        match self {
+            AuthIdentity::StaticAdmin => "admin",
+            AuthIdentity::User { username, .. } => username.as_str(),
         }
     }
 }

@@ -1,16 +1,16 @@
-//! HTTP handlers for the maraca-registry API.
+//! HTTP handlers for the maraca-registry API (SQLite-backed).
 use std::sync::Arc;
 
 use axum::body::Body;
 use axum::extract::{Path, Query, State};
-use axum::http::{header, StatusCode};
+use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Deserialize;
 
 use crate::models::*;
-use crate::storage::sha256_hex;
-use crate::ApiState;
+use crate::storage::{sha256_hex, PublishOwnerError};
+use crate::{extract_bearer, ApiState};
 
 /// Convenience: all handlers receive `State<Arc<ApiState>>`.
 pub type S = Arc<ApiState>;
@@ -27,32 +27,254 @@ fn valid_name(name: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
 }
 
+fn valid_username(u: &str) -> bool {
+    let u = u.trim();
+    u.len() >= 2
+        && u.len() <= 32
+        && u.chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
+        && u.chars()
+            .next()
+            .map(|c| c.is_ascii_alphanumeric())
+            .unwrap_or(false)
+}
+
+fn valid_email(e: &str) -> bool {
+    let e = e.trim();
+    if e.len() < 5 || e.len() > 254 || e.contains(' ') {
+        return false;
+    }
+    match e.split_once('@') {
+        Some((local, domain)) => !local.is_empty() && domain.contains('.') && domain.len() >= 3,
+        None => false,
+    }
+}
+
+fn err_json(status: StatusCode, msg: impl Into<String>) -> Response {
+    (status, Json(serde_json::json!({ "error": msg.into() }))).into_response()
+}
+
 // ---------- health ----------
 
-pub async fn health(
-    State(state): State<S>,
-) -> impl IntoResponse {
-    let db = state.storage.db().await;
-    let total_roots = db.seeds.iter().filter(|s| s.kind == "root").count() as u64;
-    let total_code_seeds = db.seeds.iter().filter(|s| s.kind != "root").count() as u64;
-    let verified_together_seeds = db
-        .seeds
+pub async fn health(State(state): State<S>) -> Response {
+    let seeds = match state.storage.list_all_seeds() {
+        Ok(s) => s,
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
+    };
+    let toolchains = state.storage.list_toolchains().unwrap_or_default();
+    let total_downloads = state.storage.total_downloads().unwrap_or(0);
+    let total_users = state.storage.user_count().unwrap_or(0);
+
+    let total_roots = seeds.iter().filter(|s| s.kind == "root").count() as u64;
+    let total_code_seeds = seeds.iter().filter(|s| s.kind != "root").count() as u64;
+    let verified_together_seeds = seeds
         .iter()
-        .filter(|s| ClosureVerification::compute(s, &db.seeds).verified_together)
+        .filter(|s| ClosureVerification::compute(s, &seeds).verified_together)
         .count() as u64;
     Json(serde_json::json!({
         "status": "ok",
-        "total_seeds": db.seeds.len() as u64,
+        "storage": "sqlite",
+        "total_seeds": seeds.len() as u64,
         "total_code_seeds": total_code_seeds,
         "total_roots": total_roots,
-        "verified_seeds": db.seeds.iter().filter(|s| {
+        "verified_seeds": seeds.iter().filter(|s| {
             s.versions.last()
                 .map(|v| v.verification.proved).unwrap_or(false)
         }).count() as u64,
         "verified_together_seeds": verified_together_seeds,
-        "total_downloads": db.total_downloads,
-        "toolchains": db.toolchains.len() as u64,
+        "total_downloads": total_downloads,
+        "total_users": total_users,
+        "toolchains": toolchains.len() as u64,
     }))
+    .into_response()
+}
+
+// ---------- auth & accounts ----------
+
+#[derive(Debug, Deserialize)]
+pub struct RegisterRequest {
+    pub username: String,
+    pub email: String,
+    pub password: String,
+}
+
+pub async fn register(State(state): State<S>, Json(req): Json<RegisterRequest>) -> Response {
+    let username = req.username.trim().to_lowercase();
+    let email = req.email.trim().to_lowercase();
+    if !valid_username(&username) {
+        return err_json(
+            StatusCode::BAD_REQUEST,
+            "invalid username: use 2-32 lowercase letters, digits, '-' or '_'",
+        );
+    }
+    if username == "admin" || username == "maraca-official" || username == "root" {
+        return err_json(StatusCode::BAD_REQUEST, "that username is reserved");
+    }
+    if !valid_email(&email) {
+        return err_json(StatusCode::BAD_REQUEST, "please enter a valid email address");
+    }
+    if req.password.len() < 8 || req.password.len() > 256 {
+        return err_json(
+            StatusCode::BAD_REQUEST,
+            "password must be at least 8 characters",
+        );
+    }
+
+    match state.storage.register_user(&username, &email, &req.password) {
+        Ok((user, session_token)) => (
+            StatusCode::CREATED,
+            Json(serde_json::json!({
+                "user": user,
+                "session_token": session_token,
+            })),
+        )
+            .into_response(),
+        Err(e) => {
+            let msg = e.to_string();
+            if msg.contains("UNIQUE constraint failed") {
+                err_json(
+                    StatusCode::CONFLICT,
+                    "username or email is already registered",
+                )
+            } else {
+                err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("registration failed: {msg}"))
+            }
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct LoginRequest {
+    pub identifier: String,
+    pub password: String,
+}
+
+pub async fn login(State(state): State<S>, Json(req): Json<LoginRequest>) -> Response {
+    if req.identifier.trim().is_empty() || req.password.is_empty() {
+        return err_json(StatusCode::BAD_REQUEST, "username/email and password required");
+    }
+    match state.storage.login_user(&req.identifier, &req.password) {
+        Ok(Some((user, session_token))) => (
+            StatusCode::OK,
+            Json(serde_json::json!({
+                "user": user,
+                "session_token": session_token,
+            })),
+        )
+            .into_response(),
+        Ok(None) => err_json(StatusCode::UNAUTHORIZED, "invalid username/email or password"),
+        Err(e) => err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("login failed: {e}")),
+    }
+}
+
+pub async fn logout(State(state): State<S>, headers: HeaderMap) -> Response {
+    if let Some(raw) = extract_bearer(&headers) {
+        let _ = state.storage.logout_session(&raw);
+    }
+    (StatusCode::OK, Json(serde_json::json!({ "ok": true }))).into_response()
+}
+
+pub async fn me(State(state): State<S>, headers: HeaderMap) -> Response {
+    let auth = match state.require_user(&headers) {
+        Ok(a) => a,
+        Err(resp) => return resp,
+    };
+    match auth {
+        AuthIdentity::StaticAdmin => {
+            let seeds: Vec<String> = state
+                .storage
+                .list_all_seeds()
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|s| s.owner == "maraca-official")
+                .map(|s| s.name)
+                .collect();
+            (
+                StatusCode::OK,
+                Json(UserProfile {
+                    id: 0,
+                    username: "admin".to_string(),
+                    email: "admin@maraca.dev".to_string(),
+                    is_admin: true,
+                    created_at: String::new(),
+                    seeds,
+                    active_tokens: 0,
+                }),
+            )
+                .into_response()
+        }
+        AuthIdentity::User { user_id, .. } => match state.storage.get_user_profile(user_id) {
+            Ok(Some(profile)) => (StatusCode::OK, Json(profile)).into_response(),
+            Ok(None) => err_json(StatusCode::UNAUTHORIZED, "user no longer exists"),
+            Err(e) => err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
+        },
+    }
+}
+
+// ---------- API tokens ----------
+
+pub async fn list_tokens(State(state): State<S>, headers: HeaderMap) -> Response {
+    let auth = match state.require_user(&headers) {
+        Ok(a) => a,
+        Err(resp) => return resp,
+    };
+    let Some(user_id) = auth.user_id() else {
+        return (StatusCode::OK, Json(serde_json::json!({ "tokens": [] }))).into_response();
+    };
+    match state.storage.list_api_tokens(user_id) {
+        Ok(tokens) => (StatusCode::OK, Json(serde_json::json!({ "tokens": tokens }))).into_response(),
+        Err(e) => err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateTokenRequest {
+    pub name: String,
+}
+
+pub async fn create_token(
+    State(state): State<S>,
+    headers: HeaderMap,
+    Json(req): Json<CreateTokenRequest>,
+) -> Response {
+    let auth = match state.require_user(&headers) {
+        Ok(a) => a,
+        Err(resp) => return resp,
+    };
+    let Some(user_id) = auth.user_id() else {
+        return err_json(
+            StatusCode::BAD_REQUEST,
+            "register a user account to create scoped API tokens",
+        );
+    };
+    let scope = if auth.is_admin() {
+        "admin"
+    } else {
+        "publish-seeds"
+    };
+    match state.storage.create_api_token(user_id, &req.name, scope) {
+        Ok(created) => (StatusCode::CREATED, Json(created)).into_response(),
+        Err(e) => err_json(StatusCode::BAD_REQUEST, e.to_string()),
+    }
+}
+
+pub async fn revoke_token(
+    State(state): State<S>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> Response {
+    let auth = match state.require_user(&headers) {
+        Ok(a) => a,
+        Err(resp) => return resp,
+    };
+    let Some(user_id) = auth.user_id() else {
+        return err_json(StatusCode::FORBIDDEN, "no user tokens to revoke");
+    };
+    match state.storage.revoke_api_token(user_id, id) {
+        Ok(true) => (StatusCode::OK, Json(serde_json::json!({ "ok": true, "id": id }))).into_response(),
+        Ok(false) => err_json(StatusCode::NOT_FOUND, "token not found or already revoked"),
+        Err(e) => err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
+    }
 }
 
 // ---------- seeds list ----------
@@ -74,10 +296,12 @@ pub struct SearchQuery {
 pub async fn list_seeds(
     State(state): State<S>,
     Query(query): Query<SearchQuery>,
-) -> impl IntoResponse {
-    let db = state.storage.db().await;
-    let mut summaries: Vec<SeedSummary> = db
-        .seeds
+) -> Response {
+    let all_seeds = match state.storage.list_all_seeds() {
+        Ok(s) => s,
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
+    };
+    let mut summaries: Vec<SeedSummary> = all_seeds
         .iter()
         .filter(|s| {
             if let Some(q) = &query.q {
@@ -128,18 +352,17 @@ pub async fn list_seeds(
             }
             true
         })
-        .map(|s| SeedSummary::from_seed(s, &db.seeds))
+        .map(|s| SeedSummary::from_seed(s, &all_seeds))
         .collect();
 
     match query.sort.as_deref() {
         Some("downloads") => summaries.sort_by(|a, b| b.downloads.cmp(&a.downloads)),
         Some("updated") => summaries.sort_by(|a, b| b.updated_at.cmp(&a.updated_at)),
-        // default or "name"
         _ => summaries.sort_by(|a, b| a.name.cmp(&b.name)),
     }
 
     let total = summaries.len();
-    Json(serde_json::json!({ "seeds": summaries, "total": total }))
+    Json(serde_json::json!({ "seeds": summaries, "total": total })).into_response()
 }
 
 // ---------- seed detail ----------
@@ -148,11 +371,14 @@ pub async fn seed_detail(
     State(state): State<S>,
     Path(name): Path<String>,
 ) -> Response {
-    let db = state.storage.db().await;
-    match db.seeds.iter().find(|s| s.name == name) {
+    let all_seeds = match state.storage.list_all_seeds() {
+        Ok(s) => s,
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
+    };
+    match all_seeds.iter().find(|s| s.name == name) {
         Some(seed) => (
             StatusCode::OK,
-            Json(SeedDetail::from_seed(seed, &db.seeds)),
+            Json(SeedDetail::from_seed(seed, &all_seeds)),
         )
             .into_response(),
         None => (
@@ -169,37 +395,20 @@ pub async fn download_seed(
     State(state): State<S>,
     Path((name, version)): Path<(String, String)>,
 ) -> Response {
-    let storage = state.storage.clone();
-    // Find metadata and bump counters.
-    let (sha, blob_path) = {
-        let mut db = storage.db_mut().await;
-        let Some(seed) = db.seeds.iter_mut().find(|s| s.name == name) else {
+    let sha = match state.storage.bump_seed_download(&name, &version) {
+        Ok(Some(s)) => s,
+        Ok(None) => {
             return (
                 StatusCode::NOT_FOUND,
-                Json(serde_json::json!({ "error": "seed not found", "name": name })),
+                Json(serde_json::json!({ "error": "seed or version not found", "name": name, "version": version })),
             )
                 .into_response();
-        };
-        let Some(ver) = seed.versions.iter_mut().find(|v| v.version == version) else {
-            return (
-                StatusCode::NOT_FOUND,
-                Json(serde_json::json!({ "error": "version not found", "name": name, "version": version })),
-            )
-                .into_response();
-        };
-        ver.downloads += 1;
-        seed.downloads += 1;
-        let sha = ver.tarball_sha256.clone();
-        let path = storage.seed_blob_path(&name, &version);
-        (sha, path)
+        }
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
     };
-    { let mut db = storage.db_mut().await; db.total_downloads += 1; }
-    if let Err(resp) = storage.save().await {
-        return (StatusCode::INTERNAL_SERVER_ERROR, format!("save failed: {resp}"))
-            .into_response();
-    }
 
-    let bytes = match storage.read_blob(&blob_path).await {
+    let blob_path = state.storage.seed_blob_path(&name, &version);
+    let bytes = match state.storage.read_blob(&blob_path).await {
         Ok(b) => b,
         Err(e) => {
             return (
@@ -255,39 +464,27 @@ pub struct PublishRequest {
 
 pub async fn publish_seed(
     State(state): State<S>,
-    headers: axum::http::HeaderMap,
+    headers: HeaderMap,
     body: String,
 ) -> Response {
-    let storage = state.storage.clone();
-    if let Some(resp) = state.config.check_auth(&headers) {
-        return resp;
-    }
+    let auth = match state.authorize_seed_publish(&headers) {
+        Ok(a) => a,
+        Err(resp) => return resp,
+    };
+
     let req: PublishRequest = match serde_json::from_str(&body) {
         Ok(r) => r,
-        Err(e) => {
-            return (
-                StatusCode::BAD_REQUEST,
-                Json(serde_json::json!({ "error": format!("invalid JSON: {e}") })),
-            )
-                .into_response()
-        }
+        Err(e) => return err_json(StatusCode::BAD_REQUEST, format!("invalid JSON: {e}")),
     };
 
     if !valid_name(&req.name) {
-        return (
+        return err_json(
             StatusCode::BAD_REQUEST,
-            Json(serde_json::json!({
-                "error": "invalid seed name: must match [a-z0-9_-]+ and be 1..64 chars"
-            })),
-        )
-            .into_response();
+            "invalid seed name: must match [a-z0-9_-]+ and be 1..64 chars",
+        );
     }
     if req.version.is_empty() || req.version.len() > 64 {
-        return (
-            StatusCode::BAD_REQUEST,
-            Json(serde_json::json!({ "error": "invalid version" })),
-        )
-            .into_response();
+        return err_json(StatusCode::BAD_REQUEST, "invalid version");
     }
 
     let tarball = match base64::Engine::decode(
@@ -295,13 +492,7 @@ pub async fn publish_seed(
         &req.tarball_base64,
     ) {
         Ok(b) => b,
-        Err(e) => {
-            return (
-                StatusCode::BAD_REQUEST,
-                Json(serde_json::json!({ "error": format!("base64 decode failed: {e}") })),
-            )
-                .into_response()
-        }
+        Err(e) => return err_json(StatusCode::BAD_REQUEST, format!("base64 decode failed: {e}")),
     };
 
     let actual_sha = sha256_hex(&tarball);
@@ -317,74 +508,57 @@ pub async fn publish_seed(
             .into_response();
     }
 
-    let blob_path = storage.seed_blob_path(&req.name, &req.version);
-    if let Err(e) = storage.write_blob(&blob_path, &tarball).await {
-        return (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(serde_json::json!({ "error": format!("blob write failed: {e}") })),
-        )
-            .into_response();
-    }
-
     let now = now_rfc3339();
-    {
-        let mut db = storage.db_mut().await;
+    let new_version = SeedVersion {
+        version: req.version.clone(),
+        edition: req.edition.clone(),
+        tarball_sha256: actual_sha.clone(),
+        size_bytes: tarball.len() as u64,
+        downloads: 0,
+        published_at: now,
+        dependencies: req.dependencies.clone(),
+        verification: req.verification.clone(),
+    };
 
-        let new_version = SeedVersion {
-            version: req.version.clone(),
-            edition: req.edition.clone(),
-            tarball_sha256: actual_sha.clone(),
-            size_bytes: tarball.len() as u64,
-            downloads: 0,
-            published_at: now.clone(),
-            dependencies: req.dependencies.clone(),
-            verification: req.verification.clone(),
-        };
-
-        // Update or insert seed entry.
-        match db.seeds.iter_mut().position(|s| s.name == req.name) {
-            Some(idx) => {
-                let old = &mut db.seeds[idx];
-                old.kind = req.kind.clone();
-                old.description = req.description.clone();
-                old.license = req.license.clone();
-                old.repository = req.repository.clone();
-                old.keywords = req.keywords.clone();
-                old.readme = req.readme.clone();
-                old.updated_at = now.clone();
-                match old.versions.iter_mut().find(|v| v.version == req.version) {
-                    Some(existing) => {
-                        let prev_downloads = existing.downloads;
-                        *existing = new_version;
-                        existing.downloads = prev_downloads;
-                    }
-                    None => old.versions.push(new_version),
-                }
-                old.versions.sort_by(|a, b| a.version.cmp(&b.version));
-            }
-            None => db.seeds.push(Seed {
-                name: req.name.clone(),
-                kind: req.kind.clone(),
-                description: req.description.clone(),
-                license: req.license.clone(),
-                repository: req.repository.clone(),
-                keywords: req.keywords.clone(),
-                downloads: 0,
-                readme: req.readme.clone(),
-                reverse_dependencies: vec![],
-                versions: vec![new_version],
-                updated_at: now.clone(),
-            }),
+    match state.storage.publish_seed_version(
+        &req.name,
+        &req.kind,
+        &req.description,
+        &req.license,
+        &req.repository,
+        &req.keywords,
+        &req.readme,
+        &new_version,
+        auth.as_ref(),
+    ) {
+        Ok(Ok(())) => {}
+        Ok(Err(PublishOwnerError::OwnedByOther(owner))) => {
+            return err_json(
+                StatusCode::FORBIDDEN,
+                format!("seed `{}` is owned by @{}", req.name, owner),
+            );
         }
+        Ok(Err(PublishOwnerError::AdminOnlySeed)) => {
+            return err_json(
+                StatusCode::FORBIDDEN,
+                format!("seed `{}` is an official registry seed and can only be updated by an admin", req.name),
+            );
+        }
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
     }
 
-    if let Err(resp) = storage.save().await {
-        return (
+    let blob_path = state.storage.seed_blob_path(&req.name, &req.version);
+    if let Err(e) = state.storage.write_blob(&blob_path, &tarball).await {
+        return err_json(
             StatusCode::INTERNAL_SERVER_ERROR,
-            Json(serde_json::json!({ "error": format!("save failed: {resp}") })),
-        )
-            .into_response();
+            format!("blob write failed: {e}"),
+        );
     }
+
+    let owner_label = auth
+        .as_ref()
+        .map(|a| a.username().to_string())
+        .unwrap_or_else(|| "maraca-official".to_string());
 
     (
         StatusCode::CREATED,
@@ -393,6 +567,7 @@ pub async fn publish_seed(
             "name": req.name,
             "version": req.version,
             "sha256": actual_sha,
+            "owner": owner_label,
         })),
     )
         .into_response()
@@ -404,9 +579,6 @@ pub async fn sparse_index(
     State(state): State<S>,
     Path(rest): Path<String>,
 ) -> Response {
-    let storage = state.storage.clone();
-    // Cargo-compatible sparse index paths:
-    //   /index/1/{name}, /index/2/{name}, /index/3/{p1}/{name}, /index/{p1}/{p2}/{name}
     let name = rest
         .trim_matches('/')
         .rsplit('/')
@@ -417,8 +589,11 @@ pub async fn sparse_index(
         return (StatusCode::NOT_FOUND, "missing name").into_response();
     }
 
-    let db = storage.db().await;
-    let Some(seed) = db.seeds.iter().find(|s| s.name == name) else {
+    let all_seeds = match state.storage.list_all_seeds() {
+        Ok(s) => s,
+        Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")).into_response(),
+    };
+    let Some(seed) = all_seeds.iter().find(|s| s.name == name) else {
         return (StatusCode::NOT_FOUND, "seed not found".to_string()).into_response();
     };
 
@@ -466,11 +641,13 @@ pub async fn sparse_index(
 
 // ---------- toolchains ----------
 
-pub async fn list_toolchains(State(state): State<S>) -> impl IntoResponse {
-    let db = state.storage.db().await;
-    let mut toolchains: Vec<serde_json::Value> = db
-        .toolchains
-        .iter()
+pub async fn list_toolchains(State(state): State<S>) -> Response {
+    let tcs = match state.storage.list_toolchains() {
+        Ok(t) => t,
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
+    };
+    let toolchains: Vec<serde_json::Value> = tcs
+        .into_iter()
         .map(|t| {
             serde_json::json!({
                 "version": t.version,
@@ -481,39 +658,20 @@ pub async fn list_toolchains(State(state): State<S>) -> impl IntoResponse {
                 "size_bytes": t.size_bytes,
                 "downloads": t.downloads,
                 "published_at": t.published_at,
-                "download_url": format!("/api/v1/toolchains/{}/{}", t.version, t.target),
-                "download_url_full": format!(
-                    "/api/v1/toolchains/{}/{}/download", t.version, t.target
-                ),
+                "download_url": format!("/api/v1/toolchains/{}/{}/download", t.version, t.target),
             })
         })
         .collect();
-    toolchains.sort_by(|a, b| {
-        b["version"]
-            .as_str()
-            .cmp(&a["version"].as_str())
-    });
-    // Normalize download_url to the spec shape.
-    for t in &mut toolchains {
-        let url = format!(
-            "/api/v1/toolchains/{}/{}",
-            t["version"].as_str().unwrap_or(""),
-            t["target"].as_str().unwrap_or("")
-        );
-        t["download_url"] = serde_json::Value::String(format!("{url}/download"));
-        t.as_object_mut().map(|m| m.remove("download_url_full"));
-    }
-    Json(serde_json::json!({ "toolchains": toolchains }))
+    Json(serde_json::json!({ "toolchains": toolchains })).into_response()
 }
 
 pub async fn publish_toolchain(
     State(state): State<S>,
     Path((version, target)): Path<(String, String)>,
-    headers: axum::http::HeaderMap,
+    headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> Response {
-    let storage = Arc::clone(&state.storage);
-    if let Some(resp) = state.config.check_auth(&headers) {
+    if let Err(resp) = state.authorize_toolchain_publish(&headers) {
         return resp;
     }
     let body = body.to_vec();
@@ -547,49 +705,27 @@ pub async fn publish_toolchain(
         }
     }
 
-    let blob_path = storage.toolchain_blob_path(&version, &target);
-    if let Err(e) = storage.write_blob(&blob_path, &body).await {
-        return (
+    let blob_path = state.storage.toolchain_blob_path(&version, &target);
+    if let Err(e) = state.storage.write_blob(&blob_path, &body).await {
+        return err_json(
             StatusCode::INTERNAL_SERVER_ERROR,
-            Json(serde_json::json!({ "error": format!("blob write failed: {e}") })),
-        )
-            .into_response();
+            format!("blob write failed: {e}"),
+        );
     }
 
-    let now = now_rfc3339();
-    {
-        let mut db = storage.db_mut().await;
-        match db
-            .toolchains
-            .iter_mut()
-            .find(|t| t.version == version && t.target == target)
-        {
-            Some(existing) => {
-                existing.rattle_sha256 = rattle_sha;
-                existing.antt_sha256 = antt_sha;
-                existing.archive_sha256 = actual_sha.clone();
-                existing.size_bytes = body.len() as u64;
-                existing.published_at = now;
-            }
-            None => db.toolchains.push(ToolchainRelease {
-                version: version.clone(),
-                target: target.clone(),
-                rattle_sha256: rattle_sha,
-                antt_sha256: antt_sha,
-                archive_sha256: actual_sha.clone(),
-                size_bytes: body.len() as u64,
-                downloads: 0,
-                published_at: now,
-                download_url: format!("/api/v1/toolchains/{version}/{target}/download"),
-            }),
-        }
-    }
-    if let Err(resp) = storage.save().await {
-        return (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(serde_json::json!({ "error": format!("save failed: {resp}") })),
-        )
-            .into_response();
+    let tc = ToolchainRelease {
+        version: version.clone(),
+        target: target.clone(),
+        rattle_sha256: rattle_sha,
+        antt_sha256: antt_sha,
+        archive_sha256: actual_sha.clone(),
+        size_bytes: body.len() as u64,
+        downloads: 0,
+        published_at: now_rfc3339(),
+        download_url: format!("/api/v1/toolchains/{version}/{target}/download"),
+    };
+    if let Err(e) = state.storage.upsert_toolchain(&tc) {
+        return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}"));
     }
 
     (
@@ -609,14 +745,9 @@ pub async fn download_toolchain(
     State(state): State<S>,
     Path((version, target)): Path<(String, String)>,
 ) -> Response {
-    let storage = state.storage.clone();
-    let (archive_sha, rattle_sha, blob_path) = {
-        let mut db = storage.db_mut().await;
-        let Some(t) = db
-            .toolchains
-            .iter_mut()
-            .find(|t| t.version == version && t.target == target)
-        else {
+    let (archive_sha, rattle_sha) = match state.storage.bump_toolchain_download(&version, &target) {
+        Ok(Some(pair)) => pair,
+        Ok(None) => {
             return (
                 StatusCode::NOT_FOUND,
                 Json(serde_json::json!({
@@ -626,19 +757,12 @@ pub async fn download_toolchain(
                 })),
             )
                 .into_response();
-        };
-        t.downloads += 1;
-        let a = t.archive_sha256.clone();
-        let r = t.rattle_sha256.clone();
-        let p = storage.toolchain_blob_path(&version, &target);
-        (a, r, p)
+        }
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
     };
-    { let mut db = storage.db_mut().await; db.total_downloads += 1; }
-    if let Err(resp) = storage.save().await {
-        return (StatusCode::INTERNAL_SERVER_ERROR, format!("save failed: {resp}"))
-            .into_response();
-    }
-    let bytes = match storage.read_blob(&blob_path).await {
+
+    let blob_path = state.storage.toolchain_blob_path(&version, &target);
+    let bytes = match state.storage.read_blob(&blob_path).await {
         Ok(b) => b,
         Err(e) => {
             return (

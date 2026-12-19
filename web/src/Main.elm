@@ -15,7 +15,10 @@ port copyToClipboard : String -> Cmd msg
 port copyDone : (Bool -> msg) -> Sub msg
 
 
-main : Program () Model Msg
+port saveSession : String -> Cmd msg
+
+
+main : Program String Model Msg
 main =
     Browser.application
         { init = init
@@ -60,6 +63,9 @@ viewDocument model =
 
                     QuickStart ->
                         "Getting Started — maraca.dev"
+
+                    Account ->
+                        "Account & API Tokens — maraca.dev"
             , body = [ view data ]
             }
 
@@ -68,20 +74,46 @@ viewDocument model =
 -- INIT
 
 
-init : () -> Url.Url -> Nav.Key -> ( Model, Cmd Msg )
-init _ url key =
+init : String -> Url.Url -> Nav.Key -> ( Model, Cmd Msg )
+init savedSession url key =
     let
         route =
             parseRoute url
+
+        maybeSession =
+            if String.isEmpty (String.trim savedSession) then
+                Nothing
+
+            else
+                Just (String.trim savedSession)
+
+        initialData =
+            let
+                d =
+                    emptyData route
+            in
+            { d | sessionToken = maybeSession }
+
+        authCmds =
+            case maybeSession of
+                Just tok ->
+                    [ Api.fetchMe tok GotMe
+                    , Api.fetchTokens tok GotTokens
+                    ]
+
+                Nothing ->
+                    []
     in
-    ( Ready key (emptyData route)
+    ( Ready key initialData
     , Cmd.batch
-        [ Api.fetchHealth GotHealth
-        , Api.fetchSeeds "" False Nothing Nothing ByDownloads GotAllPackages
-        , fetchForRoute route "" False Nothing ByDownloads
-        , Api.fetchToolchains GotToolchains
-        , loadDetail route
-        ]
+        ([ Api.fetchHealth GotHealth
+         , Api.fetchSeeds "" False Nothing Nothing ByDownloads GotAllPackages
+         , fetchForRoute route "" False Nothing ByDownloads
+         , Api.fetchToolchains GotToolchains
+         , loadDetail route
+         ]
+            ++ authCmds
+        )
     )
 
 
@@ -143,6 +175,18 @@ parseRoute url =
         [ "docs" ] ->
             QuickStart
 
+        [ "login" ] ->
+            Account
+
+        [ "register" ] ->
+            Account
+
+        [ "tokens" ] ->
+            Account
+
+        [ "account" ] ->
+            Account
+
         [ "seeds", name ] ->
             SeedDetail name
 
@@ -197,6 +241,19 @@ emptyData route =
     , toolchains = []
     , copiedCmd = Nothing
     , seedRequest = 0
+    , sessionToken = Nothing
+    , currentUser = Nothing
+    , authTab = AuthLogin
+    , authUsername = ""
+    , authEmail = ""
+    , authPassword = ""
+    , authBusy = False
+    , authError = Nothing
+    , apiTokens = []
+    , newTokenName = ""
+    , createdToken = Nothing
+    , tokenError = Nothing
+    , tokenBusy = False
     }
 
 
@@ -409,3 +466,156 @@ readyUpdate key msg data =
 
         CopyDone _ ->
             ( Ready key data, Cmd.none )
+
+        SelectAuthTab tab ->
+            ( Ready key { data | authTab = tab, authError = Nothing }, Cmd.none )
+
+        AuthUsernameChanged s ->
+            ( Ready key { data | authUsername = s }, Cmd.none )
+
+        AuthEmailChanged s ->
+            ( Ready key { data | authEmail = s }, Cmd.none )
+
+        AuthPasswordChanged s ->
+            ( Ready key { data | authPassword = s }, Cmd.none )
+
+        SubmitAuth ->
+            let
+                cmd =
+                    case data.authTab of
+                        AuthLogin ->
+                            Api.loginUser data.authUsername data.authPassword GotAuthResult
+
+                        AuthRegister ->
+                            Api.registerUser data.authUsername data.authEmail data.authPassword GotAuthResult
+            in
+            ( Ready key { data | authBusy = True, authError = Nothing }, cmd )
+
+        GotAuthResult (Ok resp) ->
+            let
+                tok =
+                    resp.session_token
+            in
+            ( Ready key
+                { data
+                    | sessionToken = Just tok
+                    , authBusy = False
+                    , authError = Nothing
+                    , authPassword = ""
+                    , createdToken = Nothing
+                }
+            , Cmd.batch
+                [ saveSession tok
+                , Api.fetchMe tok GotMe
+                , Api.fetchTokens tok GotTokens
+                ]
+            )
+
+        GotAuthResult (Err err) ->
+            ( Ready key { data | authBusy = False, authError = Just err }, Cmd.none )
+
+        GotMe (Ok profile) ->
+            ( Ready key { data | currentUser = Just profile }, Cmd.none )
+
+        GotMe (Err _) ->
+            -- Expired/invalid saved session: clear silently.
+            ( Ready key { data | sessionToken = Nothing, currentUser = Nothing, apiTokens = [] }
+            , saveSession ""
+            )
+
+        ClickLogout ->
+            let
+                logoutCmd =
+                    case data.sessionToken of
+                        Just tok ->
+                            Api.logoutUser tok GotLogout
+
+                        Nothing ->
+                            Cmd.none
+            in
+            ( Ready key
+                { data
+                    | sessionToken = Nothing
+                    , currentUser = Nothing
+                    , apiTokens = []
+                    , createdToken = Nothing
+                    , tokenError = Nothing
+                }
+            , Cmd.batch [ saveSession "", logoutCmd ]
+            )
+
+        GotLogout _ ->
+            ( Ready key data, Cmd.none )
+
+        GotTokens (Ok toks) ->
+            ( Ready key { data | apiTokens = toks }, Cmd.none )
+
+        GotTokens (Err _) ->
+            ( Ready key data, Cmd.none )
+
+        NewTokenNameChanged s ->
+            ( Ready key { data | newTokenName = s }, Cmd.none )
+
+        SubmitCreateToken ->
+            case data.sessionToken of
+                Just tok ->
+                    if String.isEmpty (String.trim data.newTokenName) then
+                        ( Ready key { data | tokenError = Just "Please enter a name for this token (e.g. laptop or ci)." }
+                        , Cmd.none
+                        )
+
+                    else
+                        ( Ready key { data | tokenBusy = True, tokenError = Nothing }
+                        , Api.createApiToken tok (String.trim data.newTokenName) GotCreatedToken
+                        )
+
+                Nothing ->
+                    ( Ready key { data | tokenError = Just "Please sign in first." }, Cmd.none )
+
+        GotCreatedToken (Ok created) ->
+            let
+                refreshCmd =
+                    case data.sessionToken of
+                        Just tok ->
+                            Cmd.batch [ Api.fetchTokens tok GotTokens, Api.fetchMe tok GotMe ]
+
+                        Nothing ->
+                            Cmd.none
+            in
+            ( Ready key
+                { data
+                    | tokenBusy = False
+                    , tokenError = Nothing
+                    , newTokenName = ""
+                    , createdToken = Just created
+                }
+            , refreshCmd
+            )
+
+        GotCreatedToken (Err err) ->
+            ( Ready key { data | tokenBusy = False, tokenError = Just err }, Cmd.none )
+
+        ClickRevokeToken id ->
+            case data.sessionToken of
+                Just tok ->
+                    ( Ready key { data | tokenBusy = True, tokenError = Nothing }
+                    , Api.revokeApiToken tok id GotRevokeToken
+                    )
+
+                Nothing ->
+                    ( Ready key data, Cmd.none )
+
+        GotRevokeToken (Ok _) ->
+            let
+                refreshCmd =
+                    case data.sessionToken of
+                        Just tok ->
+                            Cmd.batch [ Api.fetchTokens tok GotTokens, Api.fetchMe tok GotMe ]
+
+                        Nothing ->
+                            Cmd.none
+            in
+            ( Ready key { data | tokenBusy = False, tokenError = Nothing }, refreshCmd )
+
+        GotRevokeToken (Err err) ->
+            ( Ready key { data | tokenBusy = False, tokenError = Just err }, Cmd.none )
