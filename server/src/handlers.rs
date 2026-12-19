@@ -1392,6 +1392,9 @@ pub async fn seed_interface(
                         "file": path_str,
                         "content": text,
                     }));
+                    if seed.kind == "root" && total_spec_bytes >= MAX_SPEC_BYTES {
+                        break;
+                    }
                 }
             }
         }
