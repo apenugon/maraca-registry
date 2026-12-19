@@ -11678,10 +11678,7 @@ var $author$project$Views$docStep = F5(
 								[
 									$elm$html$Html$Attributes$class('doc-step-desc')
 								]),
-							_List_fromArray(
-								[
-									$elm$html$Html$text(desc)
-								])),
+							$author$project$Views$renderInline(desc)),
 							A2($author$project$Views$copySnippet, copiedCmd, cmd)
 						]))
 				]));

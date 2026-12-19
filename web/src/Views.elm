@@ -1313,7 +1313,7 @@ docStep copiedCmd num title desc cmd =
         [ div [ class "doc-num" ] [ text num ]
         , div [ class "doc-step-body" ]
             [ h3 [ class "doc-step-title" ] [ text title ]
-            , p [ class "doc-step-desc" ] [ text desc ]
+            , p [ class "doc-step-desc" ] (renderInline desc)
             , copySnippet copiedCmd cmd
             ]
         ]
