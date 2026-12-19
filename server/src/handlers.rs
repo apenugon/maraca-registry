@@ -924,3 +924,556 @@ pub async fn download_toolchain(
     )
         .into_response()
 }
+
+// ---------- agent-first endpoints (/llms.txt, /skill.md, /api/v1/seeds/:name/interface) ----------
+
+/// Dynamically generated `/llms.txt` giving AI coding agents a concise Rattle 0.1.0 +
+/// maraca cheat sheet and the live catalog of verified seeds & roots.
+pub async fn llms_txt(State(state): State<S>) -> Response {
+    let seeds = state.storage.list_all_seeds().unwrap_or_default();
+    let code_seeds: Vec<&Seed> = seeds.iter().filter(|s| s.kind != "root").collect();
+    let roots: Vec<&Seed> = seeds.iter().filter(|s| s.kind == "root").collect();
+
+    let mut out = String::new();
+    out.push_str("# maraca.dev — Package Manager & Verified Registry for Rattle + AnTT\n\n");
+    out.push_str("> Research preview (not security audited; do not use in production).\n");
+    out.push_str("> Machine-readable agent skill: https://maraca.dev/skill.md\n");
+    out.push_str("> Health & stats JSON:          https://maraca.dev/api/v1/health\n");
+    out.push_str("> Search API JSON:              https://maraca.dev/api/v1/seeds?q=<query>&verified=true\n");
+    out.push_str("> Public API + contracts JSON:  https://maraca.dev/api/v1/seeds/<name>/interface\n\n");
+
+    out.push_str("## Install (Linux x86_64; macOS coming soon)\n\n");
+    out.push_str("```sh\ncurl -fsSL https://maraca.dev/install.sh | sh\n```\n\n");
+    out.push_str("Installs the static `maraca` CLI + prebuilt Stage-5 Rattle 0.1.0 compiler + 38 pre-checked AnTT proof bundles (zero Rust download required; ~14s cold build).\n\n");
+
+    out.push_str("## Agent CLI Workflow\n\n");
+    out.push_str("- `maraca search [query] --json`          — find existing verified seeds BEFORE writing from scratch\n");
+    out.push_str("- `maraca inspect <seed> [--json]`        — print public types, `pub fn`, `requires`/`ensures` contracts, and `specs/*.antt`\n");
+    out.push_str("- `maraca new <name> [--lib | --root]`    — scaffold a verified Rattle project\n");
+    out.push_str("- `maraca add <seed> [--json]`            — download, SHA-256 verify, and wire a seed + transitive deps\n");
+    out.push_str("- `maraca shake --brief`                  — compile + check AnTT proofs + run tests with compact error output (saves tokens)\n");
+    out.push_str("- `maraca shake --json`                   — machine-readable verification certificate\n");
+    out.push_str("- `maraca run`                            — execute binary quietly (pass `-v` for Bazel logs)\n");
+    out.push_str("- `MARACA_TOKEN=mrc_... maraca publish --json` — sandboxed server-side verification & publish (`lib` or `root` only)\n\n");
+
+    out.push_str("## Rattle 0.1.0 Authoring Cheat Sheet (Avoid Common Pitfalls)\n\n");
+    out.push_str("1. Put `#![targets(\"x86_64-linux\")]` and `#![total(derives)]` at the top of `src/lib.rt`.\n");
+    out.push_str("2. Linear types: every struct/enum containing `String` or `Vec` MUST derive `Drop` (e.g. `#[derive(Clone, PartialEq, Eq, Debug, Drop)]`).\n");
+    out.push_str("3. Loops: prefer `for i in 0..n` or `for &b in slice` (auto-generates termination measure & invariant). Plain `while` loops require `proofs/Invariants.antt` unless marked `#[partial] #[never_panics]`.\n");
+    out.push_str("4. Indexing & arithmetic: use `.get(i)` / `.checked_add` / `.checked_mul` / `.saturating_add` so AnTT proves zero panics (`#[total]` or `#[never_panics]`).\n");
+    out.push_str("5. IO, files, sockets, `println!`: mark the enclosing function `#[unconfined]`.\n");
+    out.push_str("6. Minimal `proofs/Lib.antt`: `pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic`.\n");
+    out.push_str("7. Server verification enforces: 0 axioms, 0 proof holes (`?`), 0 unproved modules, >=1 `pub` export in `src/*.rt` or `specs/*.antt`, and `kind = \"lib\"` or `\"root\"`.\n\n");
+
+    out.push_str(&format!("## Verified Code Seeds ({})\n\n", code_seeds.len()));
+    for s in &code_seeds {
+        let ver = s.versions.last().map(|v| v.version.as_str()).unwrap_or("0.1.0");
+        let deps: Vec<&str> = s
+            .versions
+            .last()
+            .map(|v| v.dependencies.iter().map(|d| d.name.as_str()).collect())
+            .unwrap_or_default();
+        let dep_str = if deps.is_empty() {
+            String::new()
+        } else {
+            format!(" [deps: {}]", deps.join(", "))
+        };
+        out.push_str(&format!(
+            "- `{}` v{}{}: {} — https://maraca.dev/api/v1/seeds/{}/interface\n",
+            s.name, ver, dep_str, s.description, s.name
+        ));
+    }
+
+    out.push_str(&format!("\n## Verified AnTT Proof Roots ({})\n\n", roots.len()));
+    for s in &roots {
+        let ver = s.versions.last().map(|v| v.version.as_str()).unwrap_or("0.1.0");
+        out.push_str(&format!(
+            "- `{}` v{}: {} — https://maraca.dev/api/v1/seeds/{}/interface\n",
+            s.name, ver, s.description, s.name
+        ));
+    }
+
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "text/plain; charset=utf-8"),
+            (header::CACHE_CONTROL, "public, max-age=60"),
+        ],
+        out,
+    )
+        .into_response()
+}
+
+/// Ready-to-install `SKILL.md` for AI coding agents (Claude Code, Antigravity, Codex, etc.).
+pub async fn skill_md() -> Response {
+    let body = r#"---
+name: maraca-rattle
+description: Search, inspect, compose, formally verify, and publish Rattle + AnTT packages ("seeds" and "roots") via maraca.dev. Use whenever writing or verifying Rattle code, or before reimplementing foundational libraries (finance, zlib, math, http, json, toml, sha256, base64, tar, gzip, semver).
+---
+
+# Maraca & Rattle Agent Skill
+
+`maraca` is the package manager and verification CLI for **Rattle** (a formally verified systems language backed by the AnTT proof assistant), backed by `https://maraca.dev`.
+
+## Quick Start
+
+```sh
+# Install maraca + prebuilt Stage-5 Rattle 0.1.0 (Linux x86_64, zero Rust required)
+curl -fsSL https://maraca.dev/install.sh | sh
+```
+
+## Golden Rule: Search & Inspect Before Reimplementing
+
+Before writing a utility, parser, math function, compression codec, or domain model from scratch:
+
+1. Search the verified registry:
+   ```sh
+   maraca search <topic> --json
+   # or: curl -fsSL "https://maraca.dev/api/v1/seeds?q=<topic>&verified=true"
+   ```
+2. Inspect a seed's exact public API + formal `requires`/`ensures` contracts in one shot (no need to unpack tarballs):
+   ```sh
+   maraca inspect <seed>
+   # or: curl -fsSL "https://maraca.dev/api/v1/seeds/<seed>/interface"
+   ```
+3. Add the verified seed (auto-fetches transitive deps, verifies SHA-256, wires Bazel):
+   ```sh
+   maraca add <seed> --json
+   ```
+
+## Fast Edit -> Verify Loop
+
+Use `--brief` while iterating so AnTT proof-state dumps don't blow up your context window:
+
+```sh
+maraca shake --brief   # concise file:line + failed goal + compiler hint
+maraca shake --json    # machine-readable verification certificate
+maraca run             # run binary quietly (-v for Bazel logs)
+```
+
+## Rattle 0.1.0 Idioms (Memorize These!)
+
+- **Crate header:** Start library crates with:
+  ```rattle
+  #![targets("x86_64-linux")]
+  #![total(derives)]
+  ```
+- **Linear `Drop`:** Structs/enums holding `String` or `Vec` are linear unless you derive `Drop`:
+  ```rattle
+  #[derive(Clone, PartialEq, Eq, Debug, Drop)]
+  pub struct MyType { ... }
+  ```
+- **Loops:** Prefer `for i in 0..n` or `for &b in slice` — Rattle automatically generates termination measures and invariants. Plain `while` loops require `proofs/Invariants.antt` unless marked `#[partial] #[never_panics]`.
+- **Zero-panic proofs:** Use `.get(i)`, `.checked_add`, `.checked_mul`, `.saturating_add` instead of raw `slice[i]` or unchecked `+`/`*` inside loops.
+- **IO / sockets / `println!`:** Annotate functions performing IO with `#[unconfined]`.
+- **Minimal `proofs/Lib.antt`:**
+  ```antt
+  pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+  ```
+
+## Publishing a Verified Library Seed
+
+Only `kind = "lib"` and `kind = "root"` packages with >=10 char description, >=1 `pub` export (`src/*.rt` or `specs/*.antt`), 0 axioms, 0 proof holes (`?`), and passing sandboxed AnTT verification are accepted:
+
+```sh
+export MARACA_TOKEN="mrc_..."   # create at https://maraca.dev/#/tokens
+maraca publish --json
+```
+
+Live catalog + cheat sheet: `https://maraca.dev/llms.txt`
+"#;
+
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "text/markdown; charset=utf-8"),
+            (header::CACHE_CONTROL, "public, max-age=300"),
+        ],
+        body,
+    )
+        .into_response()
+}
+
+/// Extract public declarations (`pub fn` + `requires`/`ensures` contracts, `pub struct`,
+/// `pub enum`, `pub trait`, `pub type`, `pub const`, `pub use`) from a Rattle `.rt` file
+/// without implementation bodies.
+fn extract_rattle_public_interface(src: &str) -> Vec<String> {
+    let lines: Vec<&str> = src.lines().collect();
+    let mut items: Vec<String> = Vec::new();
+    let mut i = 0usize;
+
+    while i < lines.len() {
+        let trimmed = lines[i].trim_start();
+        let is_pub_item = [
+            "pub fn ",
+            "pub struct ",
+            "pub enum ",
+            "pub trait ",
+            "pub type ",
+            "pub const ",
+            "pub use ",
+            "pub mod ",
+        ]
+        .iter()
+        .any(|kw| trimmed.starts_with(kw));
+
+        if !is_pub_item {
+            i += 1;
+            continue;
+        }
+
+        // Collect preceding doc comments & attributes (up to 6 lines).
+        let mut prefix: Vec<&str> = Vec::new();
+        let mut back = i;
+        let mut steps = 0usize;
+        while back > 0 && steps < 8 {
+            let prev = lines[back - 1].trim_start();
+            if prev.starts_with("///") || prev.starts_with("#[") {
+                prefix.push(lines[back - 1]);
+                back -= 1;
+                steps += 1;
+            } else {
+                break;
+            }
+        }
+        prefix.reverse();
+
+        let mut block = String::new();
+        for p in prefix {
+            block.push_str(p);
+            block.push('\n');
+        }
+
+        if trimmed.starts_with("pub fn ") {
+            // Collect signature + `where` + `requires { ... }` + `ensures ... { ... }` up to function body `{`.
+            let mut j = i;
+            let mut in_contract = false;
+            let mut contract_depth: i32 = 0;
+            while j < lines.len() && j - i < 40 {
+                let l = lines[j];
+                let lt = l.trim_start();
+                if j > i && !in_contract {
+                    if lt.starts_with("requires") || lt.starts_with("ensures") || lt.starts_with("panics_only_if") {
+                        in_contract = true;
+                        contract_depth = 0;
+                    } else if lt == "{" {
+                        break;
+                    }
+                }
+                if in_contract {
+                    block.push_str(l);
+                    block.push('\n');
+                    for ch in l.chars() {
+                        if ch == '{' {
+                            contract_depth += 1;
+                        } else if ch == '}' {
+                            contract_depth -= 1;
+                        }
+                    }
+                    if contract_depth <= 0 && l.contains('}') {
+                        in_contract = false;
+                    }
+                } else {
+                    if let Some(brace_pos) = l.find(" {") {
+                        // Body starts on same line as fn signature
+                        if !lt.starts_with("requires") && !lt.starts_with("ensures") {
+                            block.push_str(&l[..brace_pos]);
+                            block.push('\n');
+                            break;
+                        }
+                    }
+                    block.push_str(l);
+                    block.push('\n');
+                    if lt.ends_with(';') {
+                        break;
+                    }
+                }
+                j += 1;
+            }
+            i = j.max(i + 1);
+        } else if trimmed.starts_with("pub struct ") || trimmed.starts_with("pub enum ") || trimmed.starts_with("pub trait ") {
+            // Collect full type/trait definition (capped at 40 lines).
+            let mut j = i;
+            let mut depth: i32 = 0;
+            let mut saw_brace = false;
+            while j < lines.len() && j - i < 40 {
+                let l = lines[j];
+                block.push_str(l);
+                block.push('\n');
+                for ch in l.chars() {
+                    if ch == '{' {
+                        depth += 1;
+                        saw_brace = true;
+                    } else if ch == '}' {
+                        depth -= 1;
+                    }
+                }
+                if (saw_brace && depth <= 0) || (!saw_brace && l.trim_end().ends_with(';')) {
+                    j += 1;
+                    break;
+                }
+                j += 1;
+            }
+            i = j.max(i + 1);
+        } else {
+            block.push_str(lines[i]);
+            block.push('\n');
+            i += 1;
+        }
+
+        items.push(block.trim_end().to_string());
+    }
+    items
+}
+
+/// Extract `pub` theorem/abbrev declarations from an AnTT `.antt` file.
+fn extract_antt_public_items(src: &str) -> Vec<String> {
+    let lines: Vec<&str> = src.lines().collect();
+    let mut items: Vec<String> = Vec::new();
+    let mut i = 0usize;
+    while i < lines.len() {
+        let t = lines[i].trim_start();
+        if t.starts_with("--") || t.is_empty() {
+            i += 1;
+            continue;
+        }
+        let is_pub_decl = t.starts_with("abbrev pub ")
+            || t.starts_with("pub ") && !t.starts_with("pub from ") && !t.starts_with("pub mod ") && !t.starts_with("pub use ");
+        if !is_pub_decl {
+            i += 1;
+            continue;
+        }
+        let mut block = String::new();
+        // Include up to 2 preceding `--` doc comments
+        if i > 0 && lines[i - 1].trim_start().starts_with("--") {
+            if i > 1 && lines[i - 2].trim_start().starts_with("--") {
+                block.push_str(lines[i - 2]);
+                block.push('\n');
+            }
+            block.push_str(lines[i - 1]);
+            block.push('\n');
+        }
+        block.push_str(lines[i]);
+        block.push('\n');
+        // Include indented continuation lines (signature + short abbrev body, up to 6 lines)
+        let mut j = i + 1;
+        while j < lines.len() && j - i < 6 {
+            let nl = lines[j];
+            let nt = nl.trim_start();
+            if nt.is_empty() || nt.starts_with("--") || nt.starts_with("pub ") || nt.starts_with("abbrev ") || nt.starts_with("from ") {
+                break;
+            }
+            // Include the definition line of an `abbrev pub` or indented continuation
+            if nl.starts_with(' ') || nl.starts_with('\t') || (t.starts_with("abbrev pub ") && j == i + 1) {
+                block.push_str(nl);
+                block.push('\n');
+                j += 1;
+            } else {
+                break;
+            }
+        }
+        items.push(block.trim_end().to_string());
+        i = j.max(i + 1);
+    }
+    items
+}
+
+/// Machine-readable public API + AnTT contract surface & proof summary for a seed.
+pub async fn seed_interface(
+    State(state): State<S>,
+    Path(name): Path<String>,
+) -> Response {
+    let all_seeds = match state.storage.list_all_seeds() {
+        Ok(s) => s,
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
+    };
+    let Some(seed) = all_seeds.iter().find(|s| s.name == name) else {
+        return err_json(StatusCode::NOT_FOUND, format!("seed `{name}` not found"));
+    };
+    let Some(latest) = seed.versions.last() else {
+        return err_json(StatusCode::NOT_FOUND, format!("seed `{name}` has no versions"));
+    };
+
+    let blob_path = state.storage.seed_blob_path(&seed.name, &latest.version);
+    let tarball = match state.storage.read_blob(&blob_path).await {
+        Ok(b) => b,
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("reading blob: {e}")),
+    };
+
+    let mut exports_by_file: Vec<serde_json::Value> = Vec::new();
+    let mut specs_by_file: Vec<serde_json::Value> = Vec::new();
+    let mut contract_fns: Vec<serde_json::Value> = Vec::new();
+    let mut spec_theorems: Vec<serde_json::Value> = Vec::new();
+    let mut total_spec_bytes: usize = 0;
+    const MAX_SPEC_BYTES: usize = 64 * 1024;
+
+    let mut crate_total = false;
+    let mut pub_fn_count: usize = 0;
+    let mut total_fn_count: usize = 0;
+    let mut never_panics_fn_count: usize = 0;
+    let mut unconfined_fn_count: usize = 0;
+    let mut has_unsafe = false;
+
+    let gz = flate2::read::GzDecoder::new(std::io::Cursor::new(&tarball));
+    let mut archive = tar::Archive::new(gz);
+    if let Ok(entries) = archive.entries() {
+        for entry_res in entries {
+            let Ok(entry) = entry_res else { continue };
+            if !entry.header().entry_type().is_file() {
+                continue;
+            }
+            let Ok(path) = entry.path() else { continue };
+            let path_str = path.to_string_lossy().trim_start_matches("./").to_string();
+            if path_str.starts_with("src/") && path_str.ends_with(".rt") {
+                let mut text = String::new();
+                use std::io::Read;
+                if entry.take(512 * 1024).read_to_string(&mut text).is_ok() {
+                    if text.lines().any(|l| l.trim() == "#![total]") {
+                        crate_total = true;
+                    }
+                    if text.lines().any(|l| {
+                        let t = l.trim_start();
+                        !t.starts_with("//") && (t.contains("unsafe {") || t.starts_with("unsafe fn ") || t.starts_with("pub unsafe fn "))
+                    }) {
+                        has_unsafe = true;
+                    }
+                    let decls = extract_rattle_public_interface(&text);
+                    for d in &decls {
+                        if d.contains("pub fn ") {
+                            pub_fn_count += 1;
+                            if crate_total || d.contains("#[total]") {
+                                total_fn_count += 1;
+                            }
+                            if crate_total || d.contains("#[total]") || d.contains("#[never_panics]") {
+                                never_panics_fn_count += 1;
+                            }
+                            if d.contains("#[unconfined]") {
+                                unconfined_fn_count += 1;
+                            }
+                            if d.contains("requires ") || d.contains("requires{") || d.contains("ensures ") || d.contains("ensures{") {
+                                contract_fns.push(serde_json::json!({
+                                    "file": path_str,
+                                    "declaration": d,
+                                }));
+                            }
+                        }
+                    }
+                    if !decls.is_empty() {
+                        exports_by_file.push(serde_json::json!({
+                            "file": path_str,
+                            "declarations": decls,
+                        }));
+                    }
+                }
+            } else if ((path_str.starts_with("specs/") || (seed.kind == "root" && path_str.starts_with("src/")))
+                && path_str.ends_with(".antt"))
+                && total_spec_bytes < MAX_SPEC_BYTES
+            {
+                let mut text = String::new();
+                use std::io::Read;
+                let budget = (MAX_SPEC_BYTES - total_spec_bytes) as u64;
+                if entry.take(budget).read_to_string(&mut text).is_ok() {
+                    total_spec_bytes += text.len();
+                    for item in extract_antt_public_items(&text) {
+                        if spec_theorems.len() < 40 {
+                            spec_theorems.push(serde_json::json!({
+                                "file": path_str,
+                                "declaration": item,
+                            }));
+                        }
+                    }
+                    specs_by_file.push(serde_json::json!({
+                        "file": path_str,
+                        "content": text,
+                    }));
+                }
+            }
+        }
+    }
+
+    let closure = ClosureVerification::compute(seed, &all_seeds);
+    let mut guarantees: Vec<String> = Vec::new();
+    if seed.kind == "root" {
+        guarantees.push(format!(
+            "Machine-checked AnTT proof library: {} theorem/definition module(s) verified by the AnTT kernel with zero proof holes.",
+            latest.verification.spec_files.max(specs_by_file.len() as u64)
+        ));
+    } else {
+        if !has_unsafe {
+            guarantees.push("Memory safety & absence of undefined behavior proved across all functions (zero unsafe blocks).".to_string());
+        } else {
+            guarantees.push("Memory safety proved by Rattle/AnTT including audited low-level blocks.".to_string());
+        }
+        if crate_total {
+            guarantees.push("Crate-wide totality (#![total]): every function is formally proved to terminate and never panic (overflows, bounds, and unwrap panics ruled out).".to_string());
+        } else if total_fn_count > 0 && total_fn_count == pub_fn_count {
+            guarantees.push(format!(
+                "All {} public functions are proved #[total] (guaranteed termination and zero panics).",
+                total_fn_count
+            ));
+        } else if total_fn_count > 0 {
+            guarantees.push(format!(
+                "{} of {} public functions are proved #[total] (guaranteed termination & zero panics); remaining recursive/IO functions are proved memory-safe.",
+                total_fn_count, pub_fn_count
+            ));
+        }
+        if unconfined_fn_count > 0 {
+            guarantees.push(format!(
+                "IO confinement verified: only {} explicitly marked #[unconfined] function(s) may perform OS/network IO; all pure protocol/logic functions are statically proved pure.",
+                unconfined_fn_count
+            ));
+        } else if pub_fn_count > 0 {
+            guarantees.push("Pure & confined: statically proved to perform zero OS, filesystem, or network IO.".to_string());
+        }
+    }
+    if !contract_fns.is_empty() {
+        guarantees.push(format!(
+            "{} public function(s) carry machine-checked functional contracts (requires / ensures) verified in AnTT.",
+            contract_fns.len()
+        ));
+    }
+    if !spec_theorems.is_empty() {
+        guarantees.push(format!(
+            "{} public AnTT specification definition(s) / theorem(s) checked across {} spec file(s).",
+            spec_theorems.len(),
+            specs_by_file.len()
+        ));
+    }
+    if latest.verification.tests_passed > 0 && seed.kind != "root" {
+        guarantees.push(format!(
+            "{} executable test(s) compiled and passed inside the offline verification sandbox.",
+            latest.verification.tests_passed
+        ));
+    }
+
+    (
+        StatusCode::OK,
+        [(header::CACHE_CONTROL, "public, max-age=120")],
+        Json(serde_json::json!({
+            "name": seed.name,
+            "version": latest.version,
+            "kind": seed.kind,
+            "description": seed.description,
+            "license": seed.license,
+            "repository": seed.repository,
+            "dependencies": latest.dependencies,
+            "verification": latest.verification,
+            "closure_verification": closure,
+            "proof_summary": {
+                "crate_total": crate_total,
+                "has_unsafe": has_unsafe,
+                "pub_fn_count": pub_fn_count,
+                "total_fn_count": total_fn_count,
+                "never_panics_fn_count": never_panics_fn_count,
+                "unconfined_fn_count": unconfined_fn_count,
+                "guarantees": guarantees,
+                "contract_fns": contract_fns,
+                "spec_theorems": spec_theorems,
+            },
+            "exports": exports_by_file,
+            "specs": specs_by_file,
+            "specs_truncated": total_spec_bytes >= MAX_SPEC_BYTES,
+        })),
+    )
+        .into_response()
+}

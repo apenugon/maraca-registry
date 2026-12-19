@@ -201,7 +201,10 @@ loadDetail : Route -> Cmd Msg
 loadDetail route =
     case route of
         SeedDetail name ->
-            Api.fetchSeedDetail name GotSeedDetail
+            Cmd.batch
+                [ Api.fetchSeedDetail name GotSeedDetail
+                , Api.fetchSeedInterface name GotSeedInterface
+                ]
 
         _ ->
             Cmd.none
@@ -237,6 +240,7 @@ emptyData route =
     , keyword = Nothing
     , sort = ByDownloads
     , seedDetail = detailFor route
+    , seedInterface = Nothing
     , detailTab = TabReadme
     , toolchains = []
     , copiedCmd = Nothing
@@ -283,7 +287,7 @@ readyUpdate key msg data =
                 route =
                     parseRoute url
             in
-            ( Ready key { data | route = route, detailTab = TabReadme, seedDetail = detailFor route }
+            ( Ready key { data | route = route, detailTab = TabReadme, seedDetail = detailFor route, seedInterface = Nothing }
             , Cmd.batch
                 [ loadDetail route
                 , case route of
@@ -330,6 +334,7 @@ readyUpdate key msg data =
                     , keyword = Nothing
                     , detailTab = TabReadme
                     , seedDetail = detailFor route
+                    , seedInterface = Nothing
                 }
             , Cmd.batch
                 [ loadDetail route
@@ -382,6 +387,12 @@ readyUpdate key msg data =
 
         GotSeedDetail (Err err) ->
             ( Ready key { data | seedDetail = DetailFailed err }, Cmd.none )
+
+        GotSeedInterface (Ok iface) ->
+            ( Ready key { data | seedInterface = Just iface }, Cmd.none )
+
+        GotSeedInterface (Err _) ->
+            ( Ready key { data | seedInterface = Nothing }, Cmd.none )
 
         GotToolchains (Ok resp) ->
             ( Ready key { data | toolchains = resp.toolchains }, Cmd.none )

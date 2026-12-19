@@ -6,7 +6,7 @@ set -eu
 REGISTRY="https://maraca.dev"
 MARACA_BIN_URL="https://github.com/apenugon/maraca/releases/download/v0.1.0/maraca-x86_64-linux"
 MARACA_FALLBACK_URL="${REGISTRY}/downloads/maraca-x86_64-linux"
-MARACA_SHA256="a70bf2e76467a61b19cfcf282260dea031bbb24db10a31eae3f2190039cd5327"
+MARACA_SHA256="a8849eb506ac81a815fe5ef9e977cd1fa3f09a6f0b5153c3145733753b3fe839"
 BAZELISK_URL="https://github.com/bazelbuild/bazelisk/releases/download/v1.26.0/bazelisk-linux-amd64"
 BAZELISK_SHA256="6539c12842ad76966f3d493e8f80d67caa84ec4a000e220d5459833c967c12bc"
 INSTALL_DIR="${MARACA_INSTALL_DIR:-$HOME/.local/bin}"

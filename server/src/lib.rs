@@ -133,6 +133,9 @@ pub fn build_app_with_verifier(
 ) -> Router {
     let api = Router::new()
         .route("/api/v1/health", get(handlers::health))
+        // Agent-first discovery & skill endpoints
+        .route("/llms.txt", get(handlers::llms_txt))
+        .route("/skill.md", get(handlers::skill_md))
         // Auth & self-service API tokens
         .route("/api/v1/auth/register", post(handlers::register))
         .route("/api/v1/auth/login", post(handlers::login))
@@ -152,6 +155,10 @@ pub fn build_app_with_verifier(
         .route(
             "/api/v1/seeds/:name",
             get(handlers::seed_detail).delete(handlers::delete_seed),
+        )
+        .route(
+            "/api/v1/seeds/:name/interface",
+            get(handlers::seed_interface),
         )
         .route(
             "/api/v1/seeds/:name/:version",

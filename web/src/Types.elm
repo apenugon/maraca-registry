@@ -60,6 +60,7 @@ type alias Data =
     , keyword : Maybe String
     , sort : SortKey
     , seedDetail : SeedStatus
+    , seedInterface : Maybe SeedInterfaceData
     , detailTab : DetailTab
     , toolchains : List Toolchain
     , copiedCmd : Maybe String
@@ -243,12 +244,47 @@ type alias CreatedApiToken =
     }
 
 
+type alias ProofItem =
+    { file : String
+    , declaration : String
+    }
+
+
+type alias SpecFile =
+    { file : String
+    , content : String
+    }
+
+
+type alias ProofSummary =
+    { crate_total : Bool
+    , has_unsafe : Bool
+    , pub_fn_count : Int
+    , total_fn_count : Int
+    , never_panics_fn_count : Int
+    , unconfined_fn_count : Int
+    , guarantees : List String
+    , contract_fns : List ProofItem
+    , spec_theorems : List ProofItem
+    }
+
+
+type alias SeedInterfaceData =
+    { name : String
+    , version : String
+    , proof_summary : ProofSummary
+    , specs : List SpecFile
+    , specs_truncated : Bool
+    }
+
+
 type Msg
     = NoOp
     | GotHealth (Result Http.Error Health)
     | GotAllPackages (Result Http.Error SeedSearchResponse)
     | GotSeeds (Result Http.Error SeedSearchResponse)
     | GotSeedDetail (Result Http.Error SeedDetailData)
+    | GotSeedInterface (Result Http.Error SeedInterfaceData)
     | GotToolchains (Result Http.Error ToolchainResponse)
     | QueryChanged String
     | SubmitSearch
@@ -468,3 +504,41 @@ createdApiTokenDecoder =
         |> andMap (Json.field "token_prefix" Json.string)
         |> andMap (Json.field "scope" Json.string)
         |> andMap (Json.field "created_at" Json.string)
+
+
+proofItemDecoder : Json.Decoder ProofItem
+proofItemDecoder =
+    Json.map2 ProofItem
+        (Json.field "file" Json.string)
+        (Json.field "declaration" Json.string)
+
+
+specFileDecoder : Json.Decoder SpecFile
+specFileDecoder =
+    Json.map2 SpecFile
+        (Json.field "file" Json.string)
+        (Json.field "content" Json.string)
+
+
+proofSummaryDecoder : Json.Decoder ProofSummary
+proofSummaryDecoder =
+    Json.succeed ProofSummary
+        |> andMap (Json.field "crate_total" Json.bool)
+        |> andMap (Json.field "has_unsafe" Json.bool)
+        |> andMap (Json.field "pub_fn_count" Json.int)
+        |> andMap (Json.field "total_fn_count" Json.int)
+        |> andMap (Json.field "never_panics_fn_count" Json.int)
+        |> andMap (Json.field "unconfined_fn_count" Json.int)
+        |> andMap (Json.field "guarantees" (Json.list Json.string))
+        |> andMap (Json.field "contract_fns" (Json.list proofItemDecoder))
+        |> andMap (Json.field "spec_theorems" (Json.list proofItemDecoder))
+
+
+seedInterfaceDecoder : Json.Decoder SeedInterfaceData
+seedInterfaceDecoder =
+    Json.succeed SeedInterfaceData
+        |> andMap (Json.field "name" Json.string)
+        |> andMap (Json.field "version" Json.string)
+        |> andMap (Json.field "proof_summary" proofSummaryDecoder)
+        |> andMap (Json.field "specs" (Json.list specFileDecoder))
+        |> andMap (Json.field "specs_truncated" Json.bool)

@@ -1990,3 +1990,77 @@ a:hover {
 .docs-trust-card .docs-concept-body {
   margin-bottom: 0;
 }
+
+/* What Is Proven panels (Seed Detail) */
+.proven-summary-panel {
+  margin-bottom: 16px;
+  padding: 16px 20px;
+  border-left: 3px solid var(--green, #1e7f5c);
+  background: #f5fbf8;
+}
+.proven-summary-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.proven-summary-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #145a41;
+}
+.proven-guarantees-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.proven-guarantee-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: #1d2924;
+}
+.proven-check {
+  color: #1e7f5c;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.proven-items-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+}
+.proven-code-card {
+  border: 1px solid #e2e0d8;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #fcfbf8;
+}
+.proven-code-file {
+  padding: 5px 12px;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11.5px;
+  color: #5b5952;
+  background: #f1efe8;
+  border-bottom: 1px solid #e2e0d8;
+}
+.proven-code-pre {
+  margin: 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #1e1d1a;
+  background: transparent;
+}

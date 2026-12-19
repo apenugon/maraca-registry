@@ -4,6 +4,7 @@ module Api exposing
     , fetchHealth
     , fetchMe
     , fetchSeedDetail
+    , fetchSeedInterface
     , fetchSeeds
     , fetchTokens
     , fetchToolchains
@@ -129,6 +130,14 @@ fetchSeedDetail name toMsg =
     Http.get
         { url = apiUrl [ "seeds", name ] []
         , expect = Http.expectJson toMsg seedDetailDecoder
+        }
+
+
+fetchSeedInterface : String -> (Result Http.Error SeedInterfaceData -> msg) -> Cmd msg
+fetchSeedInterface name toMsg =
+    Http.get
+        { url = apiUrl [ "seeds", name, "interface" ] []
+        , expect = Http.expectJson toMsg seedInterfaceDecoder
         }
 
 

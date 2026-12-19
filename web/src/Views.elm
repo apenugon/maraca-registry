@@ -798,7 +798,7 @@ detailView model d =
         , div [ class "tabs-bar" ]
             [ div [ class "tabs-inner" ]
                 [ tabBtn model.detailTab TabReadme "Readme"
-                , tabBtn model.detailTab TabCertificate "Verification Certificate"
+                , tabBtn model.detailTab TabCertificate "Proofs & Verification"
                 , tabBtn model.detailTab TabDeps ("Dependencies (" ++ String.fromInt depsCount ++ ")")
                 , tabBtn model.detailTab TabVersions ("Versions (" ++ String.fromInt (List.length d.versions) ++ ")")
                 ]
@@ -814,6 +814,16 @@ detailView model d =
 
                                 Nothing ->
                                     text ""
+                            , case model.seedInterface of
+                                Just iface ->
+                                    if iface.name == d.name then
+                                        provenSummaryCard iface
+
+                                    else
+                                        text ""
+
+                                Nothing ->
+                                    text ""
                             , div [ class "panel readme-panel" ]
                                 [ div [ class "readme-body" ] (renderMarkdown d.readme) ]
                             ]
@@ -821,7 +831,7 @@ detailView model d =
                     TabCertificate ->
                         case latest of
                             Just v ->
-                                fullCertificatePanel isRoot d.closure v
+                                fullCertificatePanel isRoot d.closure v model.seedInterface
 
                             Nothing ->
                                 div [ class "state-box" ] [ text "No verification certificate available." ]
@@ -940,7 +950,11 @@ compactCertStrip isRoot closure v =
                         "! Closure Incomplete"
                     )
                 ]
-            , span [ class "cert-strip-item" ] [ strong [] [ text (String.fromInt closure.transitive_axioms) ], text " transitive axioms" ]
+            , if closure.transitive_axioms > 0 then
+                span [ class "cert-strip-item" ] [ strong [] [ text (String.fromInt closure.transitive_axioms) ], text " axioms" ]
+
+              else
+                text ""
             , span [ class "cert-strip-item" ] [ strong [] [ text (String.fromInt closure.total_proof_holes) ], text " holes" ]
             , span [ class "cert-strip-item" ]
                 [ strong [] [ text (String.fromInt ver.tests_passed) ]
@@ -949,71 +963,185 @@ compactCertStrip isRoot closure v =
             , span [ class "cert-strip-item mono" ] [ text ("sha256:" ++ String.left 10 ver.compiler_sha256) ]
             ]
         , button [ class "cert-strip-link", type_ "button", onClick (SelectDetailTab TabCertificate) ]
-            [ text "Full certificate →" ]
+            [ text "What was proven →" ]
         ]
 
 
-fullCertificatePanel : Bool -> ClosureVerification -> SeedVersion -> Html Msg
-fullCertificatePanel isRoot closure v =
+provenSummaryCard : SeedInterfaceData -> Html Msg
+provenSummaryCard iface =
+    let
+        ps =
+            iface.proof_summary
+
+        contractCount =
+            List.length ps.contract_fns
+
+        specCount =
+            List.length ps.spec_theorems
+
+        inspectLabel =
+            if contractCount > 0 && specCount > 0 then
+                "Inspect " ++ String.fromInt contractCount ++ " contracts & " ++ String.fromInt specCount ++ " specs →"
+
+            else if contractCount > 0 then
+                "Inspect " ++ String.fromInt contractCount ++ " proved contracts →"
+
+            else if specCount > 0 then
+                "Inspect " ++ String.fromInt specCount ++ " AnTT specs →"
+
+            else
+                "Full proofs & certificate →"
+    in
+    div [ class "panel proven-summary-panel" ]
+        [ div [ class "proven-summary-head" ]
+            [ h3 [ class "proven-summary-title" ] [ text "What Is Proven" ]
+            , button [ class "cert-strip-link", type_ "button", onClick (SelectDetailTab TabCertificate) ]
+                [ text inspectLabel ]
+            ]
+        , ul [ class "proven-guarantees-list" ]
+            (List.map
+                (\g ->
+                    li [ class "proven-guarantee-item" ]
+                        [ span [ class "proven-check" ] [ text "✓" ]
+                        , span [] [ text g ]
+                        ]
+                )
+                ps.guarantees
+            )
+        ]
+
+
+fullCertificatePanel : Bool -> ClosureVerification -> SeedVersion -> Maybe SeedInterfaceData -> Html Msg
+fullCertificatePanel isRoot closure v maybeIface =
     let
         ver =
             v.verification
     in
-    div [ class "panel cert-panel" ]
-        [ div [ class "cert-panel-head" ]
-            [ h2 [ class "panel-h2" ] [ text "Formal Verification Certificate" ]
-            , span [ class "proof-inline proof-ok" ]
-                [ text
+    div []
+        [ div [ class "panel cert-panel" ]
+            [ div [ class "cert-panel-head" ]
+                [ h2 [ class "panel-h2" ] [ text "Formal Verification Certificate" ]
+                , span [ class "proof-inline proof-ok" ]
+                    [ text
+                        (if closure.verified_together then
+                            "✓ Verified Together (" ++ String.fromInt (List.length closure.checked_packages) ++ " packages)"
+
+                         else
+                            "! Closure Unverified"
+                        )
+                    ]
+                ]
+            , div [ class "closure-banner" ]
+                [ strong [] [ text "Compositional Closure Guarantee: " ]
+                , text
                     (if closure.verified_together then
-                        "✓ Verified Together (" ++ String.fromInt (List.length closure.checked_packages) ++ " packages)"
+                        "This package and every transitive dependency ("
+                            ++ String.fromInt (List.length closure.checked_packages)
+                            ++ " total) were machine-checked under the identical "
+                            ++ (if isRoot then "AnTT prover" else "Stage-5 Rattle compiler")
+                            ++ " binary with zero proof holes and zero interface skew."
 
                      else
-                        "! Closure Unverified"
+                        "One or more transitive dependencies are missing, unproved, or were checked with a different compiler SHA-256."
                     )
                 ]
+            , div [ class "closure-pills" ]
+                (List.map
+                    (\pkg ->
+                        a [ class "closure-pkg-pill", href (routeToHash (SeedDetail pkg)), onClick (NavigateTo (SeedDetail pkg)) ]
+                            [ text ("✓ " ++ pkg) ]
+                    )
+                    closure.checked_packages
+                )
+            , div [ class "cert-kv-grid" ]
+                [ certCell "Verified Together" (if closure.verified_together then "Yes (same build)" else "No")
+                , certCell "Unproved Modules" (String.fromInt ver.unproved_modules)
+                , certCell "Proof Holes (Closure)" (String.fromInt closure.total_proof_holes)
+                , certCell (if isRoot then "Declarations Admitted" else "Unit Tests Passed") (String.fromInt ver.tests_passed)
+                , certCell (if isRoot then "AnTT Modules" else "Spec Files") (String.fromInt ver.spec_files)
+                , certCell "Proof Files" (String.fromInt ver.proof_files)
+                , certCell "Verified At" (shortTimestamp ver.verified_at)
+                ]
+            , div [ class "cert-hashes" ]
+                [ div [ class "hash-row" ]
+                    [ span [ class "hash-k" ] [ text (if isRoot then "AnTT Prover SHA-256" else "Rattle Compiler SHA-256") ]
+                    , code [ class "hash-v" ] [ text ver.compiler_sha256 ]
+                    ]
+                , div [ class "hash-row" ]
+                    [ span [ class "hash-k" ] [ text "Tarball SHA-256" ]
+                    , code [ class "hash-v" ] [ text v.tarball_sha256 ]
+                    ]
+                ]
             ]
-        , div [ class "closure-banner" ]
-            [ strong [] [ text "Compositional Closure Guarantee: " ]
-            , text
-                (if closure.verified_together then
-                    "This package and every transitive dependency ("
-                        ++ String.fromInt (List.length closure.checked_packages)
-                        ++ " total) were machine-checked under the identical "
-                        ++ (if isRoot then "AnTT prover" else "Stage-5 Rattle compiler")
-                        ++ " binary with zero proof holes and zero interface skew."
+        , case maybeIface of
+            Just iface ->
+                provenDetailsSection iface
 
-                 else
-                    "One or more transitive dependencies are missing, unproved, or were checked with a different compiler SHA-256."
+            Nothing ->
+                text ""
+        ]
+
+
+provenDetailsSection : SeedInterfaceData -> Html msg
+provenDetailsSection iface =
+    let
+        ps =
+            iface.proof_summary
+    in
+    div []
+        [ div [ class "panel cert-panel" ]
+            [ h2 [ class "panel-h2" ] [ text "What Exactly Was Proven" ]
+            , ul [ class "proven-guarantees-list" ]
+                (List.map
+                    (\g ->
+                        li [ class "proven-guarantee-item" ]
+                            [ span [ class "proven-check" ] [ text "✓" ]
+                            , span [] [ text g ]
+                            ]
+                    )
+                    ps.guarantees
                 )
             ]
-        , div [ class "closure-pills" ]
-            (List.map
-                (\pkg ->
-                    a [ class "closure-pkg-pill", href (routeToHash (SeedDetail pkg)), onClick (NavigateTo (SeedDetail pkg)) ]
-                        [ text ("✓ " ++ pkg) ]
-                )
-                closure.checked_packages
-            )
-        , div [ class "cert-kv-grid" ]
-            [ certCell "Verified Together" (if closure.verified_together then "Yes (same build)" else "No")
-            , certCell "Own / Transitive Axioms" (String.fromInt ver.axioms ++ " / " ++ String.fromInt closure.transitive_axioms)
-            , certCell "Unproved Modules" (String.fromInt ver.unproved_modules)
-            , certCell "Proof Holes (Closure)" (String.fromInt closure.total_proof_holes)
-            , certCell (if isRoot then "Declarations Admitted" else "Unit Tests Passed") (String.fromInt ver.tests_passed)
-            , certCell (if isRoot then "AnTT Modules" else "Spec Files") (String.fromInt ver.spec_files)
-            , certCell "Proof Files" (String.fromInt ver.proof_files)
-            , certCell "Verified At" (shortTimestamp ver.verified_at)
-            ]
-        , div [ class "cert-hashes" ]
-            [ div [ class "hash-row" ]
-                [ span [ class "hash-k" ] [ text (if isRoot then "AnTT Prover SHA-256" else "Rattle Compiler SHA-256") ]
-                , code [ class "hash-v" ] [ text ver.compiler_sha256 ]
+        , if List.isEmpty ps.contract_fns then
+            text ""
+
+          else
+            div [ class "panel cert-panel" ]
+                [ h2 [ class "panel-h2" ]
+                    [ text ("Proved Public Contracts (" ++ String.fromInt (List.length ps.contract_fns) ++ ")") ]
+                , p [ class "side-note" ]
+                    [ text "Every requires / ensures clause below was statically discharged by AnTT during sandboxed verification:" ]
+                , div [ class "proven-items-stack" ]
+                    (List.map
+                        (\item ->
+                            div [ class "proven-code-card" ]
+                                [ div [ class "proven-code-file" ] [ text item.file ]
+                                , pre [ class "proven-code-pre" ] [ code [] [ text item.declaration ] ]
+                                ]
+                        )
+                        ps.contract_fns
+                    )
                 ]
-            , div [ class "hash-row" ]
-                [ span [ class "hash-k" ] [ text "Tarball SHA-256" ]
-                , code [ class "hash-v" ] [ text v.tarball_sha256 ]
+        , if List.isEmpty ps.spec_theorems then
+            text ""
+
+          else
+            div [ class "panel cert-panel" ]
+                [ h2 [ class "panel-h2" ]
+                    [ text ("AnTT Specifications & Theorems (" ++ String.fromInt (List.length ps.spec_theorems) ++ ")") ]
+                , p [ class "side-note" ]
+                    [ text "Machine-checked AnTT definitions and theorems shipped in specs/*.antt:" ]
+                , div [ class "proven-items-stack" ]
+                    (List.map
+                        (\item ->
+                            div [ class "proven-code-card" ]
+                                [ div [ class "proven-code-file" ] [ text item.file ]
+                                , pre [ class "proven-code-pre" ] [ code [] [ text item.declaration ] ]
+                                ]
+                        )
+                        ps.spec_theorems
+                    )
                 ]
-            ]
         ]
 
 

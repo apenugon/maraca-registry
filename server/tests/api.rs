@@ -922,3 +922,55 @@ async fn publish_guardrails_reject_bin_placeholder_no_pub_and_allow_owner_delete
     let (st, _) = get_json(app, "/api/v1/seeds/alice_lib").await;
     assert_eq!(st, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn agent_endpoints_llms_skill_and_interface() {
+    let dir = tempfile::tempdir().unwrap();
+    let storage = Storage::new(dir.path().to_path_buf());
+    storage.load().await.unwrap();
+    let app = build_app(
+        storage,
+        Arc::new(AppConfig { auth_token: None }),
+        dir.path().to_str().unwrap(),
+    );
+
+    let tar = make_lib_tarball(
+        "/// Checked add.\n#[total]\npub fn add_one(x: u64) -> u64\n    ensures { result ≡ x + 1 }\n{\n    x + 1\n}\n",
+    );
+    let body = publish_body("demo_math", "0.1.0", &tar, &sha256(&tar));
+    let (st, _) = put_text(app.clone(), "/api/v1/seeds/publish", &body).await;
+    assert_eq!(st, StatusCode::CREATED);
+
+    // /llms.txt includes live seed catalog & Rattle authoring cheat sheet
+    let resp = app
+        .clone()
+        .oneshot(Request::get("/llms.txt").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let llms = body_string(resp).await;
+    assert!(llms.contains("demo_math"));
+    assert!(llms.contains("#![total(derives)]"));
+
+    // /skill.md serves valid SKILL.md frontmatter
+    let resp = app
+        .clone()
+        .oneshot(Request::get("/skill.md").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let skill = body_string(resp).await;
+    assert!(skill.contains("name: maraca-rattle"));
+    assert!(skill.contains("maraca inspect"));
+
+    // /api/v1/seeds/demo_math/interface extracts pub fn + ensures contract without body
+    let (st, iface) = get_json(app, "/api/v1/seeds/demo_math/interface").await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(iface["name"], "demo_math");
+    let decls = iface["exports"][0]["declarations"].as_array().unwrap();
+    assert_eq!(decls.len(), 1);
+    let sig = decls[0].as_str().unwrap();
+    assert!(sig.contains("pub fn add_one"));
+    assert!(sig.contains("ensures { result"));
+    assert!(!sig.contains("x + 1\n}"));
+}
