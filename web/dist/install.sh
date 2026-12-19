@@ -5,7 +5,7 @@ set -eu
 
 REGISTRY="https://maraca.dev"
 MARACA_BIN_URL="${REGISTRY}/downloads/maraca-x86_64-linux"
-MARACA_SHA256="6dd5242496f0df0a53751e9939a3ecaa3c8a0a9a2f03cfa6ffcf7dc246084efe"
+MARACA_SHA256="0aae7b246c4079a1494d379cd817e6b44c324c792feb1e327fab97dd6d8bf0e8"
 BAZELISK_URL="https://github.com/bazelbuild/bazelisk/releases/download/v1.26.0/bazelisk-linux-amd64"
 BAZELISK_SHA256="6539c12842ad76966f3d493e8f80d67caa84ec4a000e220d5459833c967c12bc"
 INSTALL_DIR="${MARACA_INSTALL_DIR:-$HOME/.local/bin}"
@@ -74,15 +74,22 @@ else
 fi
 
 echo "[4/4] Installing prebuilt Stage-5 Rattle ${TOOLCHAIN_VERSION} + AnTT toolchain..."
+if ! command -v zstd >/dev/null 2>&1; then
+  echo "error: \`zstd\` is required to unpack the .tar.zst toolchain." >&2
+  echo "  On Ubuntu/Debian: sudo apt-get update && sudo apt-get install -y zstd gcc" >&2
+  echo "  On Fedora:        sudo dnf install -y zstd gcc" >&2
+  echo "  On Arch:          sudo pacman -S zstd gcc" >&2
+  exit 1
+fi
 "$INSTALL_DIR/maraca" toolchain install "$TOOLCHAIN_VERSION" --registry "$REGISTRY"
 
 if ! command -v cc >/dev/null 2>&1 && ! command -v gcc >/dev/null 2>&1; then
   echo ""
-  echo "note: no C compiler (gcc/cc) detected in PATH; Bazel requires gcc when linking."
+  echo "note: no C compiler (gcc/cc) detected in PATH; Bazel needs gcc when linking (e.g. sudo apt install gcc)."
 fi
 
 echo ""
 echo "Done! Make sure $INSTALL_DIR is in your PATH, then try:"
 echo "  maraca new hello_rattle && cd hello_rattle"
-echo "  maraca add fin_money"
-echo "  maraca shake"
+echo "  maraca shake   # verify contract + run tests"
+echo "  maraca run     # execute verified binary"
