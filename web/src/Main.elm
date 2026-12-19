@@ -52,6 +52,9 @@ viewDocument model =
                     SeedsList ->
                         "Seeds — maraca.dev"
 
+                    Programs ->
+                        "Programs — maraca.dev"
+
                     Roots ->
                         "AnTT Roots — maraca.dev"
 
@@ -123,8 +126,11 @@ kindForRoute route =
         Roots ->
             Just "root"
 
+        Programs ->
+            Just "bin"
+
         SeedsList ->
-            Just "seed"
+            Just "lib"
 
         _ ->
             Nothing
@@ -162,6 +168,9 @@ parseRoute url =
 
         [ "seeds" ] ->
             SeedsList
+
+        [ "programs" ] ->
+            Programs
 
         [ "roots" ] ->
             Roots
@@ -265,7 +274,7 @@ emptyData route =
 
 placeholderHealth : Health
 placeholderHealth =
-    Health "ok" 0 0 0 0 0 0 0
+    Health "ok" 0 0 0 0 0 0 0 0
 
 
 detailFor : Route -> SeedStatus
@@ -296,6 +305,9 @@ readyUpdate key msg data =
                     SeedsList ->
                         fetchForRoute SeedsList data.query data.verifiedOnly data.keyword data.sort
 
+                    Programs ->
+                        fetchForRoute Programs data.query data.verifiedOnly data.keyword data.sort
+
                     Roots ->
                         fetchForRoute Roots data.query data.verifiedOnly data.keyword data.sort
 
@@ -323,6 +335,9 @@ readyUpdate key msg data =
                         SeedsList ->
                             data.query
 
+                        Programs ->
+                            data.query
+
                         Roots ->
                             data.query
 
@@ -345,6 +360,9 @@ readyUpdate key msg data =
                 , case route of
                     SeedsList ->
                         fetchForRoute SeedsList keepQuery data.verifiedOnly Nothing data.sort
+
+                    Programs ->
+                        fetchForRoute Programs keepQuery data.verifiedOnly Nothing data.sort
 
                     Roots ->
                         fetchForRoute Roots keepQuery data.verifiedOnly Nothing data.sort
@@ -416,6 +434,9 @@ readyUpdate key msg data =
                         Roots ->
                             Roots
 
+                        Programs ->
+                            Programs
+
                         SeedsList ->
                             SeedsList
 
@@ -443,6 +464,9 @@ readyUpdate key msg data =
                     case data.route of
                         Roots ->
                             Roots
+
+                        Programs ->
+                            Programs
 
                         _ ->
                             SeedsList

@@ -67,7 +67,8 @@ pub async fn health(State(state): State<S>) -> Response {
     let total_users = state.storage.user_count().unwrap_or(0);
 
     let total_roots = seeds.iter().filter(|s| s.kind == "root").count() as u64;
-    let total_code_seeds = seeds.iter().filter(|s| s.kind != "root").count() as u64;
+    let total_programs = seeds.iter().filter(|s| s.kind == "bin").count() as u64;
+    let total_code_seeds = seeds.iter().filter(|s| s.kind == "lib").count() as u64;
     let verified_together_seeds = seeds
         .iter()
         .filter(|s| ClosureVerification::compute(s, &seeds).verified_together)
@@ -77,6 +78,7 @@ pub async fn health(State(state): State<S>) -> Response {
         "storage": "sqlite",
         "total_seeds": seeds.len() as u64,
         "total_code_seeds": total_code_seeds,
+        "total_programs": total_programs,
         "total_roots": total_roots,
         "verified_seeds": seeds.iter().filter(|s| {
             s.versions.last()
@@ -326,6 +328,16 @@ pub async fn list_seeds(
                     "" | "all" => {}
                     "seed" | "seeds" => {
                         if s.kind == "root" {
+                            return false;
+                        }
+                    }
+                    "lib" | "libs" => {
+                        if s.kind != "lib" {
+                            return false;
+                        }
+                    }
+                    "program" | "programs" | "bin" => {
+                        if s.kind != "bin" {
                             return false;
                         }
                     }

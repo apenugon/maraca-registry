@@ -1858,7 +1858,7 @@ var _Platform_worker = F4(function(impl, flagDecoder, debugMetadata, args)
 		flagDecoder,
 		args,
 		impl.bW,
-		impl.cO,
+		impl.cP,
 		impl.cA,
 		function() { return function() {} }
 	);
@@ -3944,10 +3944,10 @@ var _Browser_element = _Debugger_element || F4(function(impl, flagDecoder, debug
 		flagDecoder,
 		args,
 		impl.bW,
-		impl.cO,
+		impl.cP,
 		impl.cA,
 		function(sendToApp, initialModel) {
-			var view = impl.cX;
+			var view = impl.cY;
 			/**/
 			var domNode = args['node'];
 			//*/
@@ -3980,11 +3980,11 @@ var _Browser_document = _Debugger_document || F4(function(impl, flagDecoder, deb
 		flagDecoder,
 		args,
 		impl.bW,
-		impl.cO,
+		impl.cP,
 		impl.cA,
 		function(sendToApp, initialModel) {
 			var divertHrefToApp = impl.aq && impl.aq(sendToApp)
-			var view = impl.cX;
+			var view = impl.cY;
 			var title = _VirtualDom_doc.title;
 			var bodyNode = _VirtualDom_doc.body;
 			var currNode = _VirtualDom_virtualize(bodyNode);
@@ -4088,8 +4088,8 @@ function _Browser_application(impl)
 		{
 			return A3(impl.bW, flags, _Browser_getUrl(), key);
 		},
-		cX: impl.cX,
-		cO: impl.cO,
+		cY: impl.cY,
+		cP: impl.cP,
 		cA: impl.cA
 	});
 }
@@ -4390,9 +4390,9 @@ var _Http_toTask = F3(function(router, toTask, request)
 		$elm$core$Maybe$isJust(request.N) && _Http_track(router, xhr, request.N.a);
 
 		try {
-			xhr.open(request.J, request.h, true);
+			xhr.open(request.J, request.i, true);
 		} catch (e) {
-			return done($elm$http$Http$BadUrl_(request.h));
+			return done($elm$http$Http$BadUrl_(request.i));
 		}
 
 		_Http_configureRequest(xhr, request);
@@ -4436,7 +4436,7 @@ function _Http_toResponse(toBody, xhr)
 function _Http_toMetadata(xhr)
 {
 	return {
-		h: xhr.responseURL,
+		i: xhr.responseURL,
 		cx: xhr.status,
 		cy: xhr.statusText,
 		I: _Http_parseHeaders(xhr.getAllResponseHeaders())
@@ -5075,7 +5075,7 @@ var $elm$url$Url$Http = 0;
 var $elm$url$Url$Https = 1;
 var $elm$url$Url$Url = F6(
 	function (protocol, host, port_, path, query, fragment) {
-		return {bM: fragment, aK: host, ao: path, aU: port_, aY: protocol, m: query};
+		return {bM: fragment, aK: host, ao: path, aU: port_, aY: protocol, g: query};
 	});
 var $elm$core$String$contains = _String_contains;
 var $elm$core$String$length = _String_length;
@@ -5382,17 +5382,17 @@ var $author$project$Types$TabReadme = 0;
 var $author$project$Types$DetailLoading = {$: 1};
 var $author$project$Types$NotRequested = {$: 0};
 var $author$project$Main$detailFor = function (route) {
-	if (route.$ === 3) {
+	if (route.$ === 4) {
 		return $author$project$Types$DetailLoading;
 	} else {
 		return $author$project$Types$NotRequested;
 	}
 };
-var $author$project$Types$Health = F8(
-	function (status, total_seeds, total_code_seeds, total_roots, verified_seeds, verified_together_seeds, total_downloads, toolchains) {
-		return {cw: status, au: toolchains, cG: total_code_seeds, cH: total_downloads, cK: total_roots, cL: total_seeds, cT: verified_seeds, cU: verified_together_seeds};
+var $author$project$Types$Health = F9(
+	function (status, total_seeds, total_code_seeds, total_programs, total_roots, verified_seeds, verified_together_seeds, total_downloads, toolchains) {
+		return {cw: status, au: toolchains, cG: total_code_seeds, cH: total_downloads, cJ: total_programs, cL: total_roots, cM: total_seeds, cU: verified_seeds, cV: verified_together_seeds};
 	});
-var $author$project$Main$placeholderHealth = A8($author$project$Types$Health, 'ok', 0, 0, 0, 0, 0, 0, 0);
+var $author$project$Main$placeholderHealth = A9($author$project$Types$Health, 'ok', 0, 0, 0, 0, 0, 0, 0, 0);
 var $author$project$Main$emptyData = function (route) {
 	return {
 		ay: _List_Nil,
@@ -5410,20 +5410,20 @@ var $author$project$Main$emptyData = function (route) {
 		aI: $author$project$Main$placeholderHealth,
 		r: $elm$core$Maybe$Nothing,
 		U: '',
-		m: '',
-		g: route,
+		g: '',
+		h: route,
 		V: _List_Nil,
 		W: $author$project$Main$detailFor(route),
 		X: $elm$core$Maybe$Nothing,
 		w: 0,
 		ai: _List_Nil,
 		a6: 0,
-		n: $elm$core$Maybe$Nothing,
-		q: 0,
+		p: $elm$core$Maybe$Nothing,
+		l: 0,
 		u: false,
-		j: $elm$core$Maybe$Nothing,
+		m: $elm$core$Maybe$Nothing,
 		au: _List_Nil,
-		o: false,
+		j: false,
 		aw: false
 	};
 };
@@ -6217,7 +6217,7 @@ var $elm$http$Http$cmdMap = F2(
 					J: r.J,
 					M: r.M,
 					N: r.N,
-					h: r.h
+					i: r.i
 				});
 		}
 	});
@@ -6240,11 +6240,11 @@ var $elm$http$Http$subscription = _Platform_leaf('Http');
 var $elm$http$Http$request = function (r) {
 	return $elm$http$Http$command(
 		$elm$http$Http$Request(
-			{bm: false, z: r.z, f: r.f, I: r.I, J: r.J, M: r.M, N: r.N, h: r.h}));
+			{bm: false, z: r.z, f: r.f, I: r.I, J: r.J, M: r.M, N: r.N, i: r.i}));
 };
 var $elm$http$Http$get = function (r) {
 	return $elm$http$Http$request(
-		{z: $elm$http$Http$emptyBody, f: r.f, I: _List_Nil, J: 'GET', M: $elm$core$Maybe$Nothing, N: $elm$core$Maybe$Nothing, h: r.h});
+		{z: $elm$http$Http$emptyBody, f: r.f, I: _List_Nil, J: 'GET', M: $elm$core$Maybe$Nothing, N: $elm$core$Maybe$Nothing, i: r.i});
 };
 var $elm$url$Url$Builder$QueryParameter = F2(
 	function (a, b) {
@@ -6341,7 +6341,7 @@ var $author$project$Types$SeedSummary = function (name) {
 													return function (verified_together) {
 														return function (closure_size) {
 															return function (transitive_axioms) {
-																return {az: axioms, by: closure_size, aD: description, ah: downloads, aN: keywords, aO: kind, aP: latest_version, aQ: license, K: name, aX: proof_holes, aZ: proved, a0: repository, bb: tests_passed, bd: transitive_axioms, cP: updated_at, bf: verified_together};
+																return {az: axioms, by: closure_size, aD: description, ah: downloads, aN: keywords, aO: kind, aP: latest_version, aQ: license, K: name, aX: proof_holes, aZ: proved, a0: repository, bb: tests_passed, bd: transitive_axioms, cQ: updated_at, bf: verified_together};
 															};
 														};
 													};
@@ -6441,7 +6441,7 @@ var $author$project$Api$fetchSeeds = F6(
 		return $elm$http$Http$get(
 			{
 				f: A2($elm$http$Http$expectJson, toMsg, $author$project$Types$seedSearchDecoder),
-				h: A2(
+				i: A2(
 					$author$project$Api$apiUrl,
 					_List_fromArray(
 						['seeds']),
@@ -6450,10 +6450,12 @@ var $author$project$Api$fetchSeeds = F6(
 	});
 var $author$project$Main$kindForRoute = function (route) {
 	switch (route.$) {
-		case 2:
+		case 3:
 			return $elm$core$Maybe$Just('root');
+		case 2:
+			return $elm$core$Maybe$Just('bin');
 		case 1:
-			return $elm$core$Maybe$Just('seed');
+			return $elm$core$Maybe$Just('lib');
 		default:
 			return $elm$core$Maybe$Nothing;
 	}
@@ -6499,21 +6501,29 @@ var $author$project$Types$healthDecoder = A2(
 						$elm$json$Json$Decode$oneOf(
 							_List_fromArray(
 								[
-									A2($elm$json$Json$Decode$field, 'total_code_seeds', $elm$json$Json$Decode$int),
-									A2($elm$json$Json$Decode$field, 'total_seeds', $elm$json$Json$Decode$int)
+									A2($elm$json$Json$Decode$field, 'total_programs', $elm$json$Json$Decode$int),
+									$elm$json$Json$Decode$succeed(0)
 								])),
 						A2(
 							$author$project$Types$andMap,
-							A2($elm$json$Json$Decode$field, 'total_seeds', $elm$json$Json$Decode$int),
+							$elm$json$Json$Decode$oneOf(
+								_List_fromArray(
+									[
+										A2($elm$json$Json$Decode$field, 'total_code_seeds', $elm$json$Json$Decode$int),
+										A2($elm$json$Json$Decode$field, 'total_seeds', $elm$json$Json$Decode$int)
+									])),
 							A2(
 								$author$project$Types$andMap,
-								A2($elm$json$Json$Decode$field, 'status', $elm$json$Json$Decode$string),
-								$elm$json$Json$Decode$succeed($author$project$Types$Health)))))))));
+								A2($elm$json$Json$Decode$field, 'total_seeds', $elm$json$Json$Decode$int),
+								A2(
+									$author$project$Types$andMap,
+									A2($elm$json$Json$Decode$field, 'status', $elm$json$Json$Decode$string),
+									$elm$json$Json$Decode$succeed($author$project$Types$Health))))))))));
 var $author$project$Api$fetchHealth = function (toMsg) {
 	return $elm$http$Http$get(
 		{
 			f: A2($elm$http$Http$expectJson, toMsg, $author$project$Types$healthDecoder),
-			h: A2(
+			i: A2(
 				$author$project$Api$apiUrl,
 				_List_fromArray(
 					['health']),
@@ -6612,7 +6622,7 @@ var $author$project$Api$fetchMe = F2(
 				J: 'GET',
 				M: $elm$core$Maybe$Nothing,
 				N: $elm$core$Maybe$Nothing,
-				h: A2(
+				i: A2(
 					$author$project$Api$apiUrl,
 					_List_fromArray(
 						['me']),
@@ -6679,7 +6689,7 @@ var $author$project$Api$fetchTokens = F2(
 				J: 'GET',
 				M: $elm$core$Maybe$Nothing,
 				N: $elm$core$Maybe$Nothing,
-				h: A2(
+				i: A2(
 					$author$project$Api$apiUrl,
 					_List_fromArray(
 						['tokens']),
@@ -6797,7 +6807,7 @@ var $author$project$Api$fetchToolchains = function (toMsg) {
 	return $elm$http$Http$get(
 		{
 			f: A2($elm$http$Http$expectJson, toMsg, $author$project$Types$toolchainResponseDecoder),
-			h: A2(
+			i: A2(
 				$author$project$Api$apiUrl,
 				_List_fromArray(
 					['toolchains']),
@@ -6966,7 +6976,7 @@ var $author$project$Api$fetchSeedBenchmarks = F2(
 		return $elm$http$Http$get(
 			{
 				f: A2($elm$http$Http$expectJson, toMsg, $author$project$Types$benchmarksResponseDecoder),
-				h: A2(
+				i: A2(
 					$author$project$Api$apiUrl,
 					_List_fromArray(
 						['seeds', name, 'benchmarks']),
@@ -6986,7 +6996,7 @@ var $author$project$Types$SeedDetailData = function (name) {
 										return function (versions) {
 											return function (closure) {
 												return function (owner) {
-													return {bx: closure, aD: description, ah: downloads, aN: keywords, aO: kind, aP: latest_version, aQ: license, K: name, b6: owner, cf: readme, a0: repository, ci: reverse_dependencies, cW: versions};
+													return {bx: closure, aD: description, ah: downloads, aN: keywords, aO: kind, aP: latest_version, aQ: license, K: name, b6: owner, cf: readme, a0: repository, ci: reverse_dependencies, cX: versions};
 												};
 											};
 										};
@@ -7002,7 +7012,7 @@ var $author$project$Types$SeedDetailData = function (name) {
 };
 var $author$project$Types$ClosureVerification = F7(
 	function (verified_together, same_compiler, compiler_sha256, checked_packages, transitive_axioms, total_proof_holes, missing_dependencies) {
-		return {bw: checked_packages, al: compiler_sha256, bZ: missing_dependencies, ck: same_compiler, cJ: total_proof_holes, bd: transitive_axioms, bf: verified_together};
+		return {bw: checked_packages, al: compiler_sha256, bZ: missing_dependencies, ck: same_compiler, cK: total_proof_holes, bd: transitive_axioms, bf: verified_together};
 	});
 var $author$project$Types$closureDecoder = A2(
 	$author$project$Types$andMap,
@@ -7034,11 +7044,11 @@ var $author$project$Types$closureDecoder = A2(
 							$elm$json$Json$Decode$succeed($author$project$Types$ClosureVerification))))))));
 var $author$project$Types$SeedVersion = F8(
 	function (version, edition, tarball_sha256, size_bytes, downloads, published_at, dependencies, verification) {
-		return {bE: dependencies, ah: downloads, bH: edition, a_: published_at, a8: size_bytes, cB: tarball_sha256, cR: verification, av: version};
+		return {bE: dependencies, ah: downloads, bH: edition, a_: published_at, a8: size_bytes, cB: tarball_sha256, cS: verification, av: version};
 	});
 var $author$project$Types$Dependency = F3(
 	function (name, version_req, optional) {
-		return {K: name, b5: optional, cV: version_req};
+		return {K: name, b5: optional, cW: version_req};
 	});
 var $elm$json$Json$Decode$map3 = _Json_map3;
 var $author$project$Types$dependencyDecoder = A4(
@@ -7057,7 +7067,7 @@ var $author$project$Types$Verification = function (proved) {
 							return function (rattle_version) {
 								return function (compiler_sha256) {
 									return function (verified_at) {
-										return {az: axioms, al: compiler_sha256, b7: proof_files, aX: proof_holes, aZ: proved, ce: rattle_version, cr: spec_files, bb: tests_passed, cN: unproved_modules, cS: verified_at};
+										return {az: axioms, al: compiler_sha256, b7: proof_files, aX: proof_holes, aZ: proved, ce: rattle_version, cr: spec_files, bb: tests_passed, cO: unproved_modules, cT: verified_at};
 									};
 								};
 							};
@@ -7186,7 +7196,7 @@ var $author$project$Api$fetchSeedDetail = F2(
 		return $elm$http$Http$get(
 			{
 				f: A2($elm$http$Http$expectJson, toMsg, $author$project$Types$seedDetailDecoder),
-				h: A2(
+				i: A2(
 					$author$project$Api$apiUrl,
 					_List_fromArray(
 						['seeds', name]),
@@ -7210,7 +7220,7 @@ var $author$project$Types$ProofSummary = function (proof_tier) {
 										return function (not_proven) {
 											return function (contract_fns) {
 												return function (spec_theorems) {
-													return {bA: contract_fns, bB: crate_total, bO: guarantees, bT: has_unsafe, b_: never_panics_fn_count, b$: not_proven, b9: proof_tier, ca: proof_tier_explanation, cb: proof_tier_label, cc: pub_fn_count, cs: spec_theorems, cI: total_fn_count, cM: unconfined_fn_count};
+													return {bA: contract_fns, bB: crate_total, bO: guarantees, bT: has_unsafe, b_: never_panics_fn_count, b$: not_proven, b9: proof_tier, ca: proof_tier_explanation, cb: proof_tier_label, cc: pub_fn_count, cs: spec_theorems, cI: total_fn_count, cN: unconfined_fn_count};
 												};
 											};
 										};
@@ -7338,7 +7348,7 @@ var $author$project$Api$fetchSeedInterface = F2(
 		return $elm$http$Http$get(
 			{
 				f: A2($elm$http$Http$expectJson, toMsg, $author$project$Types$seedInterfaceDecoder),
-				h: A2(
+				i: A2(
 					$author$project$Api$apiUrl,
 					_List_fromArray(
 						['seeds', name, 'interface']),
@@ -7347,7 +7357,7 @@ var $author$project$Api$fetchSeedInterface = F2(
 	});
 var $elm$core$Platform$Cmd$none = $elm$core$Platform$Cmd$batch(_List_Nil);
 var $author$project$Main$loadDetail = function (route) {
-	if (route.$ === 3) {
+	if (route.$ === 4) {
 		var name = route.a;
 		return $elm$core$Platform$Cmd$batch(
 			_List_fromArray(
@@ -7360,15 +7370,16 @@ var $author$project$Main$loadDetail = function (route) {
 		return $elm$core$Platform$Cmd$none;
 	}
 };
-var $author$project$Types$Account = {$: 6};
+var $author$project$Types$Account = {$: 7};
 var $author$project$Types$Home = {$: 0};
-var $author$project$Types$QuickStart = {$: 5};
-var $author$project$Types$Roots = {$: 2};
+var $author$project$Types$Programs = {$: 2};
+var $author$project$Types$QuickStart = {$: 6};
+var $author$project$Types$Roots = {$: 3};
 var $author$project$Types$SeedDetail = function (a) {
-	return {$: 3, a: a};
+	return {$: 4, a: a};
 };
 var $author$project$Types$SeedsList = {$: 1};
-var $author$project$Types$Toolchains = {$: 4};
+var $author$project$Types$Toolchains = {$: 5};
 var $elm$core$List$filter = F2(
 	function (isGood, list) {
 		return A3(
@@ -7400,7 +7411,7 @@ var $author$project$Main$parseRoute = function (url) {
 			$elm$core$String$split,
 			'/',
 			$elm$core$String$trim(raw)));
-	_v0$12:
+	_v0$13:
 	while (true) {
 		if (!cleaned.b) {
 			return $author$project$Types$Home;
@@ -7409,6 +7420,8 @@ var $author$project$Main$parseRoute = function (url) {
 				switch (cleaned.a) {
 					case 'seeds':
 						return $author$project$Types$SeedsList;
+					case 'programs':
+						return $author$project$Types$Programs;
 					case 'roots':
 						return $author$project$Types$Roots;
 					case 'toolchains':
@@ -7426,7 +7439,7 @@ var $author$project$Main$parseRoute = function (url) {
 					case 'account':
 						return $author$project$Types$Account;
 					default:
-						break _v0$12;
+						break _v0$13;
 				}
 			} else {
 				if (!cleaned.b.b.b) {
@@ -7440,10 +7453,10 @@ var $author$project$Main$parseRoute = function (url) {
 							var name = _v2.a;
 							return $author$project$Types$SeedDetail(name);
 						default:
-							break _v0$12;
+							break _v0$13;
 					}
 				} else {
-					break _v0$12;
+					break _v0$13;
 				}
 			}
 		}
@@ -7460,7 +7473,7 @@ var $author$project$Main$init = F3(
 			var d = $author$project$Main$emptyData(route);
 			return _Utils_update(
 				d,
-				{n: maybeSession});
+				{p: maybeSession});
 		}();
 		var authCmds = function () {
 			if (!maybeSession.$) {
@@ -7577,7 +7590,7 @@ var $author$project$Api$createApiToken = F3(
 				J: 'POST',
 				M: $elm$core$Maybe$Nothing,
 				N: $elm$core$Maybe$Nothing,
-				h: A2(
+				i: A2(
 					$author$project$Api$apiUrl,
 					_List_fromArray(
 						['tokens']),
@@ -7600,7 +7613,7 @@ var $author$project$Api$deleteSeed = F3(
 				J: 'DELETE',
 				M: $elm$core$Maybe$Nothing,
 				N: $elm$core$Maybe$Nothing,
-				h: A2(
+				i: A2(
 					$author$project$Api$apiUrl,
 					_List_fromArray(
 						['seeds', name]),
@@ -7610,7 +7623,7 @@ var $author$project$Api$deleteSeed = F3(
 var $elm$browser$Browser$Navigation$load = _Browser_load;
 var $author$project$Types$AuthResponse = F2(
 	function (user, session_token) {
-		return {cp: session_token, cQ: user};
+		return {cp: session_token, cR: user};
 	});
 var $author$project$Types$UserPublic = F5(
 	function (id, username, email, is_admin, created_at) {
@@ -7639,7 +7652,7 @@ var $author$project$Types$authResponseDecoder = A3(
 	A2($elm$json$Json$Decode$field, 'session_token', $elm$json$Json$Decode$string));
 var $elm$http$Http$post = function (r) {
 	return $elm$http$Http$request(
-		{z: r.z, f: r.f, I: _List_Nil, J: 'POST', M: $elm$core$Maybe$Nothing, N: $elm$core$Maybe$Nothing, h: r.h});
+		{z: r.z, f: r.f, I: _List_Nil, J: 'POST', M: $elm$core$Maybe$Nothing, N: $elm$core$Maybe$Nothing, i: r.i});
 };
 var $author$project$Api$loginUser = F3(
 	function (identifier, password, toMsg) {
@@ -7657,7 +7670,7 @@ var $author$project$Api$loginUser = F3(
 								$elm$json$Json$Encode$string(password))
 							]))),
 				f: A2($author$project$Api$expectJsonWithError, toMsg, $author$project$Types$authResponseDecoder),
-				h: A2(
+				i: A2(
 					$author$project$Api$apiUrl,
 					_List_fromArray(
 						['auth', 'login']),
@@ -7694,7 +7707,7 @@ var $author$project$Api$logoutUser = F2(
 				J: 'POST',
 				M: $elm$core$Maybe$Nothing,
 				N: $elm$core$Maybe$Nothing,
-				h: A2(
+				i: A2(
 					$author$project$Api$apiUrl,
 					_List_fromArray(
 						['auth', 'logout']),
@@ -7722,7 +7735,7 @@ var $author$project$Api$registerUser = F4(
 								$elm$json$Json$Encode$string(password))
 							]))),
 				f: A2($author$project$Api$expectJsonWithError, toMsg, $author$project$Types$authResponseDecoder),
-				h: A2(
+				i: A2(
 					$author$project$Api$apiUrl,
 					_List_fromArray(
 						['auth', 'register']),
@@ -7745,7 +7758,7 @@ var $author$project$Api$revokeApiToken = F3(
 				J: 'DELETE',
 				M: $elm$core$Maybe$Nothing,
 				N: $elm$core$Maybe$Nothing,
-				h: A2(
+				i: A2(
 					$author$project$Api$apiUrl,
 					_List_fromArray(
 						[
@@ -7762,13 +7775,15 @@ var $author$project$Views$routeToHash = function (r) {
 		case 1:
 			return '#/seeds';
 		case 2:
-			return '#/roots';
+			return '#/programs';
 		case 3:
+			return '#/roots';
+		case 4:
 			var n = r.a;
 			return '#/seeds/' + n;
-		case 4:
-			return '#/toolchains';
 		case 5:
+			return '#/toolchains';
+		case 6:
 			return '#/quickstart';
 		default:
 			return '#/tokens';
@@ -7811,7 +7826,7 @@ var $elm$url$Url$toString = function (url) {
 		A3(
 			$elm$url$Url$addPrefixed,
 			'?',
-			url.m,
+			url.g,
 			_Utils_ap(
 				A2(
 					$elm$url$Url$addPort,
@@ -7837,7 +7852,7 @@ var $author$project$Main$readyUpdate = F3(
 							data,
 							{
 								ag: 0,
-								g: route,
+								h: route,
 								V: _List_Nil,
 								W: $author$project$Main$detailFor(route),
 								X: $elm$core$Maybe$Nothing
@@ -7849,9 +7864,11 @@ var $author$project$Main$readyUpdate = F3(
 								function () {
 								switch (route.$) {
 									case 1:
-										return A5($author$project$Main$fetchForRoute, $author$project$Types$SeedsList, data.m, data.o, data.r, data.q);
+										return A5($author$project$Main$fetchForRoute, $author$project$Types$SeedsList, data.g, data.j, data.r, data.l);
 									case 2:
-										return A5($author$project$Main$fetchForRoute, $author$project$Types$Roots, data.m, data.o, data.r, data.q);
+										return A5($author$project$Main$fetchForRoute, $author$project$Types$Programs, data.g, data.j, data.r, data.l);
+									case 3:
+										return A5($author$project$Main$fetchForRoute, $author$project$Types$Roots, data.g, data.j, data.r, data.l);
 									default:
 										return $elm$core$Platform$Cmd$none;
 								}
@@ -7881,9 +7898,11 @@ var $author$project$Main$readyUpdate = F3(
 				var keepQuery = function () {
 					switch (route.$) {
 						case 1:
-							return data.m;
+							return data.g;
 						case 2:
-							return data.m;
+							return data.g;
+						case 3:
+							return data.g;
 						default:
 							return '';
 					}
@@ -7897,8 +7916,8 @@ var $author$project$Main$readyUpdate = F3(
 							{
 								ag: 0,
 								r: $elm$core$Maybe$Nothing,
-								m: keepQuery,
-								g: route,
+								g: keepQuery,
+								h: route,
 								V: _List_Nil,
 								W: $author$project$Main$detailFor(route),
 								X: $elm$core$Maybe$Nothing
@@ -7914,9 +7933,11 @@ var $author$project$Main$readyUpdate = F3(
 								function () {
 								switch (route.$) {
 									case 1:
-										return A5($author$project$Main$fetchForRoute, $author$project$Types$SeedsList, keepQuery, data.o, $elm$core$Maybe$Nothing, data.q);
+										return A5($author$project$Main$fetchForRoute, $author$project$Types$SeedsList, keepQuery, data.j, $elm$core$Maybe$Nothing, data.l);
 									case 2:
-										return A5($author$project$Main$fetchForRoute, $author$project$Types$Roots, keepQuery, data.o, $elm$core$Maybe$Nothing, data.q);
+										return A5($author$project$Main$fetchForRoute, $author$project$Types$Programs, keepQuery, data.j, $elm$core$Maybe$Nothing, data.l);
+									case 3:
+										return A5($author$project$Main$fetchForRoute, $author$project$Types$Roots, keepQuery, data.j, $elm$core$Maybe$Nothing, data.l);
 									default:
 										return $elm$core$Platform$Cmd$none;
 								}
@@ -7933,8 +7954,8 @@ var $author$project$Main$readyUpdate = F3(
 							data,
 							{
 								r: $elm$core$Maybe$Just(kw),
-								m: '',
-								g: targetRoute
+								g: '',
+								h: targetRoute
 							})),
 					$elm$core$Platform$Cmd$batch(
 						_List_fromArray(
@@ -7947,9 +7968,9 @@ var $author$project$Main$readyUpdate = F3(
 								$author$project$Main$fetchForRoute,
 								targetRoute,
 								'',
-								data.o,
+								data.j,
 								$elm$core$Maybe$Just(kw),
-								data.q)
+								data.l)
 							])));
 			case 1:
 				if (!msg.a.$) {
@@ -8088,15 +8109,17 @@ var $author$project$Main$readyUpdate = F3(
 			case 8:
 				var q = msg.a;
 				var targetRoute = function () {
-					var _v5 = data.g;
+					var _v5 = data.h;
 					switch (_v5.$) {
-						case 2:
+						case 3:
 							return $author$project$Types$Roots;
+						case 2:
+							return $author$project$Types$Programs;
 						case 1:
 							return $author$project$Types$SeedsList;
 						default:
 							return $elm$core$String$isEmpty(
-								$elm$core$String$trim(q)) ? data.g : $author$project$Types$SeedsList;
+								$elm$core$String$trim(q)) ? data.h : $author$project$Types$SeedsList;
 					}
 				}();
 				return _Utils_Tuple2(
@@ -8105,23 +8128,26 @@ var $author$project$Main$readyUpdate = F3(
 						key,
 						_Utils_update(
 							data,
-							{m: q, g: targetRoute, w: data.w + 1})),
+							{g: q, h: targetRoute, w: data.w + 1})),
 					$elm$core$Platform$Cmd$batch(
 						_List_fromArray(
 							[
-								(!_Utils_eq(targetRoute, data.g)) ? A2(
+								(!_Utils_eq(targetRoute, data.h)) ? A2(
 								$elm$browser$Browser$Navigation$pushUrl,
 								key,
 								$author$project$Views$routeToHash(targetRoute)) : $elm$core$Platform$Cmd$none,
-								A5($author$project$Main$fetchForRoute, targetRoute, q, data.o, data.r, data.q)
+								A5($author$project$Main$fetchForRoute, targetRoute, q, data.j, data.r, data.l)
 							])));
 			case 9:
 				var targetRoute = function () {
-					var _v6 = data.g;
-					if (_v6.$ === 2) {
-						return $author$project$Types$Roots;
-					} else {
-						return $author$project$Types$SeedsList;
+					var _v6 = data.h;
+					switch (_v6.$) {
+						case 3:
+							return $author$project$Types$Roots;
+						case 2:
+							return $author$project$Types$Programs;
+						default:
+							return $author$project$Types$SeedsList;
 					}
 				}();
 				return _Utils_Tuple2(
@@ -8130,7 +8156,7 @@ var $author$project$Main$readyUpdate = F3(
 						key,
 						_Utils_update(
 							data,
-							{g: targetRoute})),
+							{h: targetRoute})),
 					$elm$core$Platform$Cmd$batch(
 						_List_fromArray(
 							[
@@ -8138,18 +8164,18 @@ var $author$project$Main$readyUpdate = F3(
 								$elm$browser$Browser$Navigation$pushUrl,
 								key,
 								$author$project$Views$routeToHash(targetRoute)),
-								A5($author$project$Main$fetchForRoute, targetRoute, data.m, data.o, data.r, data.q)
+								A5($author$project$Main$fetchForRoute, targetRoute, data.g, data.j, data.r, data.l)
 							])));
 			case 10:
-				var v = !data.o;
+				var v = !data.j;
 				return _Utils_Tuple2(
 					A2(
 						$author$project$Types$Ready,
 						key,
 						_Utils_update(
 							data,
-							{w: data.w + 1, o: v})),
-					A5($author$project$Main$fetchForRoute, data.g, data.m, v, data.r, data.q));
+							{w: data.w + 1, j: v})),
+					A5($author$project$Main$fetchForRoute, data.h, data.g, v, data.r, data.l));
 			case 11:
 				return _Utils_Tuple2(
 					A2(
@@ -8168,7 +8194,7 @@ var $author$project$Main$readyUpdate = F3(
 						_Utils_update(
 							data,
 							{r: kw, w: data.w + 1})),
-					A5($author$project$Main$fetchForRoute, data.g, data.m, data.o, kw, data.q));
+					A5($author$project$Main$fetchForRoute, data.h, data.g, data.j, kw, data.l));
 			case 14:
 				var s = msg.a;
 				return _Utils_Tuple2(
@@ -8177,8 +8203,8 @@ var $author$project$Main$readyUpdate = F3(
 						key,
 						_Utils_update(
 							data,
-							{w: data.w + 1, q: s})),
-					A5($author$project$Main$fetchForRoute, data.g, data.m, data.o, data.r, s));
+							{w: data.w + 1, l: s})),
+					A5($author$project$Main$fetchForRoute, data.h, data.g, data.j, data.r, s));
 			case 15:
 				var tab = msg.a;
 				return _Utils_Tuple2(
@@ -8277,7 +8303,7 @@ var $author$project$Main$readyUpdate = F3(
 									P: $elm$core$Maybe$Nothing,
 									Q: '',
 									ae: $elm$core$Maybe$Nothing,
-									n: $elm$core$Maybe$Just(tok)
+									p: $elm$core$Maybe$Just(tok)
 								})),
 						$elm$core$Platform$Cmd$batch(
 							_List_fromArray(
@@ -8320,12 +8346,12 @@ var $author$project$Main$readyUpdate = F3(
 							key,
 							_Utils_update(
 								data,
-								{ab: _List_Nil, af: $elm$core$Maybe$Nothing, n: $elm$core$Maybe$Nothing})),
+								{ab: _List_Nil, af: $elm$core$Maybe$Nothing, p: $elm$core$Maybe$Nothing})),
 						$author$project$Main$saveSession(''));
 				}
 			case 28:
 				var logoutCmd = function () {
-					var _v8 = data.n;
+					var _v8 = data.p;
 					if (!_v8.$) {
 						var tok = _v8.a;
 						return A2($author$project$Api$logoutUser, tok, $author$project$Types$GotLogout);
@@ -8339,7 +8365,7 @@ var $author$project$Main$readyUpdate = F3(
 						key,
 						_Utils_update(
 							data,
-							{ab: _List_Nil, ae: $elm$core$Maybe$Nothing, af: $elm$core$Maybe$Nothing, n: $elm$core$Maybe$Nothing, j: $elm$core$Maybe$Nothing})),
+							{ab: _List_Nil, ae: $elm$core$Maybe$Nothing, af: $elm$core$Maybe$Nothing, p: $elm$core$Maybe$Nothing, m: $elm$core$Maybe$Nothing})),
 					$elm$core$Platform$Cmd$batch(
 						_List_fromArray(
 							[
@@ -8377,7 +8403,7 @@ var $author$project$Main$readyUpdate = F3(
 							{U: s})),
 					$elm$core$Platform$Cmd$none);
 			case 32:
-				var _v9 = data.n;
+				var _v9 = data.p;
 				if (!_v9.$) {
 					var tok = _v9.a;
 					return $elm$core$String$isEmpty(
@@ -8388,7 +8414,7 @@ var $author$project$Main$readyUpdate = F3(
 							_Utils_update(
 								data,
 								{
-									j: $elm$core$Maybe$Just('Please enter a name for this token (e.g. laptop or ci).')
+									m: $elm$core$Maybe$Just('Please enter a name for this token (e.g. laptop or ci).')
 								})),
 						$elm$core$Platform$Cmd$none) : _Utils_Tuple2(
 						A2(
@@ -8396,7 +8422,7 @@ var $author$project$Main$readyUpdate = F3(
 							key,
 							_Utils_update(
 								data,
-								{u: true, j: $elm$core$Maybe$Nothing})),
+								{u: true, m: $elm$core$Maybe$Nothing})),
 						A3(
 							$author$project$Api$createApiToken,
 							tok,
@@ -8410,7 +8436,7 @@ var $author$project$Main$readyUpdate = F3(
 							_Utils_update(
 								data,
 								{
-									j: $elm$core$Maybe$Just('Please sign in first.')
+									m: $elm$core$Maybe$Just('Please sign in first.')
 								})),
 						$elm$core$Platform$Cmd$none);
 				}
@@ -8418,7 +8444,7 @@ var $author$project$Main$readyUpdate = F3(
 				if (!msg.a.$) {
 					var created = msg.a.a;
 					var refreshCmd = function () {
-						var _v10 = data.n;
+						var _v10 = data.p;
 						if (!_v10.$) {
 							var tok = _v10.a;
 							return $elm$core$Platform$Cmd$batch(
@@ -8441,7 +8467,7 @@ var $author$project$Main$readyUpdate = F3(
 									ae: $elm$core$Maybe$Just(created),
 									U: '',
 									u: false,
-									j: $elm$core$Maybe$Nothing
+									m: $elm$core$Maybe$Nothing
 								})),
 						refreshCmd);
 				} else {
@@ -8454,13 +8480,13 @@ var $author$project$Main$readyUpdate = F3(
 								data,
 								{
 									u: false,
-									j: $elm$core$Maybe$Just(err)
+									m: $elm$core$Maybe$Just(err)
 								})),
 						$elm$core$Platform$Cmd$none);
 				}
 			case 34:
 				var id = msg.a;
-				var _v11 = data.n;
+				var _v11 = data.p;
 				if (!_v11.$) {
 					var tok = _v11.a;
 					return _Utils_Tuple2(
@@ -8469,7 +8495,7 @@ var $author$project$Main$readyUpdate = F3(
 							key,
 							_Utils_update(
 								data,
-								{u: true, j: $elm$core$Maybe$Nothing})),
+								{u: true, m: $elm$core$Maybe$Nothing})),
 						A3($author$project$Api$revokeApiToken, tok, id, $author$project$Types$GotRevokeToken));
 				} else {
 					return _Utils_Tuple2(
@@ -8479,7 +8505,7 @@ var $author$project$Main$readyUpdate = F3(
 			case 35:
 				if (!msg.a.$) {
 					var refreshCmd = function () {
-						var _v12 = data.n;
+						var _v12 = data.p;
 						if (!_v12.$) {
 							var tok = _v12.a;
 							return $elm$core$Platform$Cmd$batch(
@@ -8498,7 +8524,7 @@ var $author$project$Main$readyUpdate = F3(
 							key,
 							_Utils_update(
 								data,
-								{u: false, j: $elm$core$Maybe$Nothing})),
+								{u: false, m: $elm$core$Maybe$Nothing})),
 						refreshCmd);
 				} else {
 					var err = msg.a.a;
@@ -8510,13 +8536,13 @@ var $author$project$Main$readyUpdate = F3(
 								data,
 								{
 									u: false,
-									j: $elm$core$Maybe$Just(err)
+									m: $elm$core$Maybe$Just(err)
 								})),
 						$elm$core$Platform$Cmd$none);
 				}
 			case 36:
 				var seedName = msg.a;
-				var _v13 = data.n;
+				var _v13 = data.p;
 				if (!_v13.$) {
 					var tok = _v13.a;
 					return _Utils_Tuple2(
@@ -8525,7 +8551,7 @@ var $author$project$Main$readyUpdate = F3(
 							key,
 							_Utils_update(
 								data,
-								{u: true, j: $elm$core$Maybe$Nothing})),
+								{u: true, m: $elm$core$Maybe$Nothing})),
 						A3($author$project$Api$deleteSeed, tok, seedName, $author$project$Types$GotDeleteSeed));
 				} else {
 					return _Utils_Tuple2(
@@ -8535,7 +8561,7 @@ var $author$project$Main$readyUpdate = F3(
 			default:
 				if (!msg.a.$) {
 					var refreshCmd = function () {
-						var _v14 = data.n;
+						var _v14 = data.p;
 						if (!_v14.$) {
 							var tok = _v14.a;
 							return $elm$core$Platform$Cmd$batch(
@@ -8555,7 +8581,7 @@ var $author$project$Main$readyUpdate = F3(
 							key,
 							_Utils_update(
 								data,
-								{u: false, j: $elm$core$Maybe$Nothing})),
+								{u: false, m: $elm$core$Maybe$Nothing})),
 						refreshCmd);
 				} else {
 					var err = msg.a.a;
@@ -8567,7 +8593,7 @@ var $author$project$Main$readyUpdate = F3(
 								data,
 								{
 									u: false,
-									j: $elm$core$Maybe$Just(err)
+									m: $elm$core$Maybe$Just(err)
 								})),
 						$elm$core$Platform$Cmd$none);
 				}
@@ -8761,7 +8787,7 @@ var $author$project$Views$footerView = function (model) {
 								_List_fromArray(
 									[
 										$elm$html$Html$text(
-										$elm$core$String$fromInt(model.aI.cT) + ('/' + ($elm$core$String$fromInt(model.aI.cL) + ' proved')))
+										$elm$core$String$fromInt(model.aI.cU) + ('/' + ($elm$core$String$fromInt(model.aI.cM) + ' proved')))
 									]))
 							])),
 						A2(
@@ -8783,6 +8809,18 @@ var $author$project$Views$footerView = function (model) {
 								_List_fromArray(
 									[
 										$elm$html$Html$text('Seeds')
+									])),
+								A2(
+								$elm$html$Html$a,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$href('#/programs'),
+										$elm$html$Html$Events$onClick(
+										$author$project$Types$NavigateTo($author$project$Types$Programs))
+									]),
+								_List_fromArray(
+									[
+										$elm$html$Html$text('Programs')
 									])),
 								A2(
 								$elm$html$Html$a,
@@ -8858,6 +8896,9 @@ var $author$project$Views$footerView = function (model) {
 			]));
 };
 var $elm$html$Html$main_ = _VirtualDom_node('main');
+var $author$project$Views$DirPrograms = 1;
+var $author$project$Views$DirRoots = 2;
+var $author$project$Views$DirSeeds = 0;
 var $author$project$Types$ClickDeleteSeed = function (a) {
 	return {$: 36, a: a};
 };
@@ -9301,7 +9342,7 @@ var $author$project$Views$accountDashboardView = F2(
 											$elm$html$Html$text('.')
 										])),
 									function () {
-									var _v1 = model.j;
+									var _v1 = model.m;
 									if (!_v1.$) {
 										var err = _v1.a;
 										return A2(
@@ -10479,7 +10520,7 @@ var $author$project$Views$benchmarksPanel = F3(
 	});
 var $author$project$Views$compactCertStrip = F3(
 	function (isRoot, closure, v) {
-		var ver = v.cR;
+		var ver = v.cS;
 		var pkgCount = $elm$core$List$length(closure.bw);
 		return A2(
 			$elm$html$Html$div,
@@ -10542,7 +10583,7 @@ var $author$project$Views$compactCertStrip = F3(
 									_List_fromArray(
 										[
 											$elm$html$Html$text(
-											$elm$core$String$fromInt(closure.cJ))
+											$elm$core$String$fromInt(closure.cK))
 										])),
 									$elm$html$Html$text(' holes')
 								])),
@@ -10692,7 +10733,7 @@ var $author$project$Views$dependenciesPanel = F2(
 											]),
 										_List_fromArray(
 											[
-												$elm$html$Html$text(dep.cV)
+												$elm$html$Html$text(dep.cW)
 											]))
 									]));
 						},
@@ -11133,7 +11174,7 @@ var $author$project$Views$provenDetailsSection = function (iface) {
 };
 var $author$project$Views$fullCertificatePanel = F4(
 	function (isRoot, closure, v, maybeIface) {
-		var ver = v.cR;
+		var ver = v.cS;
 		return A2(
 			$elm$html$Html$div,
 			_List_Nil,
@@ -11239,11 +11280,11 @@ var $author$project$Views$fullCertificatePanel = F4(
 									A2(
 									$author$project$Views$certCell,
 									'Unproved Modules',
-									$elm$core$String$fromInt(ver.cN)),
+									$elm$core$String$fromInt(ver.cO)),
 									A2(
 									$author$project$Views$certCell,
 									'Proof Holes (Closure)',
-									$elm$core$String$fromInt(closure.cJ)),
+									$elm$core$String$fromInt(closure.cK)),
 									A2(
 									$author$project$Views$certCell,
 									isRoot ? 'Declarations Admitted' : 'Unit Tests Passed',
@@ -11259,7 +11300,7 @@ var $author$project$Views$fullCertificatePanel = F4(
 									A2(
 									$author$project$Views$certCell,
 									'Verified At',
-									$author$project$Views$shortTimestamp(ver.cS))
+									$author$project$Views$shortTimestamp(ver.cT))
 								])),
 							A2(
 							$elm$html$Html$div,
@@ -11371,7 +11412,7 @@ var $author$project$Views$kindPill = function (kind) {
 			]),
 		_List_fromArray(
 			[
-				$elm$html$Html$text('bin')
+				$elm$html$Html$text('program')
 			])) : A2(
 		$elm$html$Html$span,
 		_List_fromArray(
@@ -12328,7 +12369,7 @@ var $author$project$Views$versionsPanel = function (d) {
 													_List_Nil,
 													_List_fromArray(
 														[
-															A2($author$project$Views$proofInline, v.cR.aZ, v.cR.az)
+															A2($author$project$Views$proofInline, v.cS.aZ, v.cS.az)
 														])),
 													A2(
 													$elm$html$Html$td,
@@ -12344,7 +12385,7 @@ var $author$project$Views$versionsPanel = function (d) {
 														]))
 												]));
 									},
-									$elm$core$List$reverse(d.cW)))
+									$elm$core$List$reverse(d.cX)))
 							]))
 					]))
 			]));
@@ -12352,7 +12393,7 @@ var $author$project$Views$versionsPanel = function (d) {
 var $author$project$Views$detailView = F2(
 	function (model, d) {
 		var latest = $elm$core$List$head(
-			$elm$core$List$reverse(d.cW));
+			$elm$core$List$reverse(d.cX));
 		var isRoot = d.aO === 'root';
 		var depsCount = A2(
 			$elm$core$Maybe$withDefault,
@@ -12425,15 +12466,15 @@ var $author$project$Views$detailView = F2(
 													_List_fromArray(
 														[
 															$elm$html$Html$Attributes$href(
-															isRoot ? '#/roots' : '#/seeds'),
+															isRoot ? '#/roots' : ((d.aO === 'bin') ? '#/programs' : '#/seeds')),
 															$elm$html$Html$Events$onClick(
 															$author$project$Types$NavigateTo(
-																isRoot ? $author$project$Types$Roots : $author$project$Types$SeedsList))
+																isRoot ? $author$project$Types$Roots : ((d.aO === 'bin') ? $author$project$Types$Programs : $author$project$Types$SeedsList)))
 														]),
 													_List_fromArray(
 														[
 															$elm$html$Html$text(
-															isRoot ? 'AnTT Roots' : 'Seeds')
+															isRoot ? 'AnTT Roots' : ((d.aO === 'bin') ? 'Programs' : 'Seeds'))
 														])),
 													A2(
 													$elm$html$Html$span,
@@ -12489,7 +12530,7 @@ var $author$project$Views$detailView = F2(
 																	A2(
 																		$elm$core$Maybe$map,
 																		function (v) {
-																			return !v.cR.aZ;
+																			return !v.cS.aZ;
 																		},
 																		latest),
 																	$elm$core$Maybe$Just(true)) ? 'Compiled · Unproved' : '! Closure Unverified'));
@@ -12553,7 +12594,7 @@ var $author$project$Views$detailView = F2(
 									model.ag,
 									4,
 									'Versions (' + ($elm$core$String$fromInt(
-										$elm$core$List$length(d.cW)) + ')'))
+										$elm$core$List$length(d.cX)) + ')'))
 								]))
 						])),
 					A2(
@@ -12784,7 +12825,7 @@ var $author$project$Views$detailView = F2(
 														return A2(
 															$author$project$Views$metaRow,
 															'Verified',
-															$author$project$Views$shortTimestamp(v.cR.cS));
+															$author$project$Views$shortTimestamp(v.cS.cT));
 													} else {
 														return $elm$html$Html$text('');
 													}
@@ -13131,12 +13172,50 @@ var $author$project$Views$sortFromString = function (v) {
 	}
 };
 var $author$project$Views$directoryView = F2(
-	function (isRoots, model) {
-		var sub = isRoots ? 'Pure .antt proof libraries checked directly by AnTT. Roots grow from seeds.' : 'Executable proof-carrying Rattle libraries and binaries with machine-checked contracts.';
-		var keywords = isRoots ? _List_fromArray(
-			['mathlib', 'cubical', 'reals', 'algebra', 'solver', 'seplogic', 'rattle', 'semantics', 'floats']) : _List_fromArray(
-			['finance', 'money', 'allocation', 'ledger', 'lots', 'settlement', 'accounting', 'verified']);
-		var heading = isRoots ? 'AnTT Roots — Pure Proof & Mathlib Libraries' : 'Verified Rattle Seeds';
+	function (mode, model) {
+		var unitLabel = function () {
+			switch (mode) {
+				case 2:
+					return ' roots';
+				case 1:
+					return ' programs';
+				default:
+					return ' seeds';
+			}
+		}();
+		var sub = function () {
+			switch (mode) {
+				case 2:
+					return 'Pure .antt proof libraries checked directly by AnTT. Roots grow from seeds.';
+				case 1:
+					return 'Runnable Rattle programs compiled & verified locally from source via `maraca install <name>`.';
+				default:
+					return 'Proof-carrying Rattle libraries with machine-checked contracts, ready to add with `maraca add <name>`.';
+			}
+		}();
+		var keywords = function () {
+			switch (mode) {
+				case 2:
+					return _List_fromArray(
+						['mathlib', 'cubical', 'reals', 'algebra', 'solver', 'seplogic', 'rattle', 'semantics', 'floats']);
+				case 1:
+					return _List_fromArray(
+						['cli', 'security', 'compression', 'solver', 'video', 'audit', 'seccomp']);
+				default:
+					return _List_fromArray(
+						['finance', 'crypto', 'kernel', 'parser', 'compression', 'http', 'json', 'verified']);
+			}
+		}();
+		var heading = function () {
+			switch (mode) {
+				case 2:
+					return 'AnTT Roots — Pure Proof & Mathlib Libraries';
+				case 1:
+					return 'Rattle Programs';
+				default:
+					return 'Verified Rattle Seeds';
+			}
+		}();
 		var filtered = model.aw ? A2(
 			$elm$core$List$filter,
 			function (s) {
@@ -13233,7 +13312,7 @@ var $author$project$Views$directoryView = F2(
 													_List_fromArray(
 														[
 															$elm$html$Html$Attributes$class(
-															'filter-link' + ((!isRoots) ? ' filter-link-active' : '')),
+															'filter-link' + ((!mode) ? ' filter-link-active' : '')),
 															$elm$html$Html$Attributes$href('#/seeds'),
 															$elm$html$Html$Events$onClick(
 															$author$project$Types$NavigateTo($author$project$Types$SeedsList))
@@ -13264,7 +13343,38 @@ var $author$project$Views$directoryView = F2(
 													_List_fromArray(
 														[
 															$elm$html$Html$Attributes$class(
-															'filter-link' + (isRoots ? ' filter-link-active' : '')),
+															'filter-link' + ((mode === 1) ? ' filter-link-active' : '')),
+															$elm$html$Html$Attributes$href('#/programs'),
+															$elm$html$Html$Events$onClick(
+															$author$project$Types$NavigateTo($author$project$Types$Programs))
+														]),
+													_List_fromArray(
+														[
+															A2(
+															$elm$html$Html$span,
+															_List_Nil,
+															_List_fromArray(
+																[
+																	$elm$html$Html$text('Programs')
+																])),
+															A2(
+															$elm$html$Html$span,
+															_List_fromArray(
+																[
+																	$elm$html$Html$Attributes$class('filter-count')
+																]),
+															_List_fromArray(
+																[
+																	$elm$html$Html$text(
+																	$elm$core$String$fromInt(model.aI.cJ))
+																]))
+														])),
+													A2(
+													$elm$html$Html$a,
+													_List_fromArray(
+														[
+															$elm$html$Html$Attributes$class(
+															'filter-link' + ((mode === 2) ? ' filter-link-active' : '')),
 															$elm$html$Html$Attributes$href('#/roots'),
 															$elm$html$Html$Events$onClick(
 															$author$project$Types$NavigateTo($author$project$Types$Roots))
@@ -13287,7 +13397,7 @@ var $author$project$Views$directoryView = F2(
 															_List_fromArray(
 																[
 																	$elm$html$Html$text(
-																	$elm$core$String$fromInt(model.aI.cK))
+																	$elm$core$String$fromInt(model.aI.cL))
 																]))
 														]))
 												]))
@@ -13323,7 +13433,7 @@ var $author$project$Views$directoryView = F2(
 													_List_fromArray(
 														[
 															$elm$html$Html$Attributes$type_('checkbox'),
-															$elm$html$Html$Attributes$checked(model.o),
+															$elm$html$Html$Attributes$checked(model.j),
 															$elm$html$Html$Events$onClick($author$project$Types$ToggleVerifiedOnly)
 														]),
 													_List_Nil),
@@ -13453,7 +13563,7 @@ var $author$project$Views$directoryView = F2(
 												[
 													$elm$html$Html$text(
 													'Showing ' + ($elm$core$String$fromInt(
-														$elm$core$List$length(filtered)) + ((isRoots ? ' roots' : ' seeds') + function () {
+														$elm$core$List$length(filtered)) + (unitLabel + function () {
 														var _v0 = model.r;
 														if (!_v0.$) {
 															var kw = _v0.a;
@@ -13505,7 +13615,7 @@ var $author$project$Views$directoryView = F2(
 															_List_fromArray(
 																[
 																	$elm$html$Html$Attributes$value('downloads'),
-																	$elm$html$Html$Attributes$selected(!model.q)
+																	$elm$html$Html$Attributes$selected(!model.l)
 																]),
 															_List_fromArray(
 																[
@@ -13516,7 +13626,7 @@ var $author$project$Views$directoryView = F2(
 															_List_fromArray(
 																[
 																	$elm$html$Html$Attributes$value('name'),
-																	$elm$html$Html$Attributes$selected(model.q === 1)
+																	$elm$html$Html$Attributes$selected(model.l === 1)
 																]),
 															_List_fromArray(
 																[
@@ -13527,7 +13637,7 @@ var $author$project$Views$directoryView = F2(
 															_List_fromArray(
 																[
 																	$elm$html$Html$Attributes$value('updated'),
-																	$elm$html$Html$Attributes$selected(model.q === 2)
+																	$elm$html$Html$Attributes$selected(model.l === 2)
 																]),
 															_List_fromArray(
 																[
@@ -14377,11 +14487,17 @@ var $author$project$Views$homeView = function (model) {
 			return s.aO === 'root';
 		},
 		model.ay);
+	var programSeeds = A2(
+		$elm$core$List$filter,
+		function (s) {
+			return s.aO === 'bin';
+		},
+		model.ay);
 	var h = model.aI;
 	var codeSeeds = A2(
 		$elm$core$List$filter,
 		function (s) {
-			return s.aO !== 'root';
+			return s.aO === 'lib';
 		},
 		model.ay);
 	return A2(
@@ -14701,10 +14817,13 @@ var $author$project$Views$homeView = function (model) {
 						_List_fromArray(
 							[
 								A2(
-								$elm$html$Html$span,
+								$elm$html$Html$a,
 								_List_fromArray(
 									[
-										$elm$html$Html$Attributes$class('ribbon-item')
+										$elm$html$Html$Attributes$class('ribbon-item'),
+										$elm$html$Html$Attributes$href('#/seeds'),
+										$elm$html$Html$Events$onClick(
+										$author$project$Types$NavigateTo($author$project$Types$SeedsList))
 									]),
 								_List_fromArray(
 									[
@@ -14716,7 +14835,7 @@ var $author$project$Views$homeView = function (model) {
 												$elm$html$Html$text(
 												$elm$core$String$fromInt(h.cG))
 											])),
-										$elm$html$Html$text(' Rattle Seeds (verified libraries)')
+										$elm$html$Html$text(' Seeds (libraries)')
 									])),
 								A2(
 								$elm$html$Html$span,
@@ -14729,10 +14848,13 @@ var $author$project$Views$homeView = function (model) {
 										$elm$html$Html$text('·')
 									])),
 								A2(
-								$elm$html$Html$span,
+								$elm$html$Html$a,
 								_List_fromArray(
 									[
-										$elm$html$Html$Attributes$class('ribbon-item')
+										$elm$html$Html$Attributes$class('ribbon-item'),
+										$elm$html$Html$Attributes$href('#/programs'),
+										$elm$html$Html$Events$onClick(
+										$author$project$Types$NavigateTo($author$project$Types$Programs))
 									]),
 								_List_fromArray(
 									[
@@ -14742,9 +14864,40 @@ var $author$project$Views$homeView = function (model) {
 										_List_fromArray(
 											[
 												$elm$html$Html$text(
-												$elm$core$String$fromInt(h.cK))
+												$elm$core$String$fromInt(h.cJ))
 											])),
-										$elm$html$Html$text(' AnTT Roots (pure proof & mathlib theories)')
+										$elm$html$Html$text(' Programs (maraca install)')
+									])),
+								A2(
+								$elm$html$Html$span,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('ribbon-dot')
+									]),
+								_List_fromArray(
+									[
+										$elm$html$Html$text('·')
+									])),
+								A2(
+								$elm$html$Html$a,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('ribbon-item'),
+										$elm$html$Html$Attributes$href('#/roots'),
+										$elm$html$Html$Events$onClick(
+										$author$project$Types$NavigateTo($author$project$Types$Roots))
+									]),
+								_List_fromArray(
+									[
+										A2(
+										$elm$html$Html$strong,
+										_List_Nil,
+										_List_fromArray(
+											[
+												$elm$html$Html$text(
+												$elm$core$String$fromInt(h.cL))
+											])),
+										$elm$html$Html$text(' AnTT Roots')
 									])),
 								A2(
 								$elm$html$Html$span,
@@ -14770,9 +14923,9 @@ var $author$project$Views$homeView = function (model) {
 										_List_fromArray(
 											[
 												$elm$html$Html$text(
-												$elm$core$String$fromInt(h.cU) + ('/' + $elm$core$String$fromInt(h.cL)))
+												$elm$core$String$fromInt(h.cV) + ('/' + $elm$core$String$fromInt(h.cM)))
 											])),
-										$elm$html$Html$text(' Verified Together (identical compiler SHA-256)')
+										$elm$html$Html$text(' Verified Together')
 									])),
 								A2(
 								$elm$html$Html$span,
@@ -14812,6 +14965,60 @@ var $author$project$Views$homeView = function (model) {
 					]),
 				_List_fromArray(
 					[
+						$elm$core$List$isEmpty(programSeeds) ? $elm$html$Html$text('') : A2(
+						$elm$html$Html$div,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('dir-panel'),
+								A2($elm$html$Html$Attributes$style, 'margin-bottom', '1.25rem')
+							]),
+						_List_fromArray(
+							[
+								A2(
+								$elm$html$Html$div,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('dir-panel-head')
+									]),
+								_List_fromArray(
+									[
+										A2(
+										$elm$html$Html$h2,
+										_List_fromArray(
+											[
+												$elm$html$Html$Attributes$class('dir-panel-title')
+											]),
+										_List_fromArray(
+											[
+												$elm$html$Html$text('Runnable Rattle Programs (built from source via maraca install)')
+											])),
+										A2(
+										$elm$html$Html$a,
+										_List_fromArray(
+											[
+												$elm$html$Html$Attributes$class('dir-panel-more'),
+												$elm$html$Html$Attributes$href('#/programs'),
+												$elm$html$Html$Events$onClick(
+												$author$project$Types$NavigateTo($author$project$Types$Programs))
+											]),
+										_List_fromArray(
+											[
+												$elm$html$Html$text(
+												'View all ' + ($elm$core$String$fromInt(
+													$elm$core$List$length(programSeeds)) + ' →'))
+											]))
+									])),
+								A2(
+								$elm$html$Html$div,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('pkg-list')
+									]),
+								A2(
+									$elm$core$List$map,
+									$author$project$Views$compactRow,
+									A2($elm$core$List$take, 6, programSeeds)))
+							])),
 						A2(
 						$elm$html$Html$div,
 						_List_fromArray(
@@ -15347,15 +15554,17 @@ var $author$project$Views$toolchainsView = function (model) {
 			]));
 };
 var $author$project$Views$pageView = function (model) {
-	var _v0 = model.g;
+	var _v0 = model.h;
 	switch (_v0.$) {
 		case 0:
 			return $author$project$Views$homeView(model);
 		case 1:
-			return A2($author$project$Views$directoryView, false, model);
+			return A2($author$project$Views$directoryView, 0, model);
 		case 2:
-			return A2($author$project$Views$directoryView, true, model);
+			return A2($author$project$Views$directoryView, 1, model);
 		case 3:
+			return A2($author$project$Views$directoryView, 2, model);
+		case 4:
 			var _v1 = model.W;
 			switch (_v1.$) {
 				case 3:
@@ -15422,9 +15631,9 @@ var $author$project$Views$pageView = function (model) {
 									]))
 							]));
 			}
-		case 4:
-			return $author$project$Views$toolchainsView(model);
 		case 5:
+			return $author$project$Views$toolchainsView(model);
+		case 6:
 			return $author$project$Views$docsView(model);
 		default:
 			return $author$project$Views$accountView(model);
@@ -15516,7 +15725,7 @@ var $author$project$Views$topHeader = function (model) {
 										$elm$html$Html$Attributes$class('topbar-search-input'),
 										$elm$html$Html$Attributes$type_('search'),
 										$elm$html$Html$Attributes$placeholder('Search seeds and AnTT roots (e.g. fin_money, antt_reals)…'),
-										$elm$html$Html$Attributes$value(model.m),
+										$elm$html$Html$Attributes$value(model.g),
 										$elm$html$Html$Events$onInput($author$project$Types$QueryChanged)
 									]),
 								_List_Nil),
@@ -15540,10 +15749,11 @@ var $author$project$Views$topHeader = function (model) {
 							]),
 						_List_fromArray(
 							[
-								A3($author$project$Views$topLink, model.g, $author$project$Types$SeedsList, 'Seeds'),
-								A3($author$project$Views$topLink, model.g, $author$project$Types$Roots, 'Roots'),
-								A3($author$project$Views$topLink, model.g, $author$project$Types$Toolchains, 'Toolchains'),
-								A3($author$project$Views$topLink, model.g, $author$project$Types$QuickStart, 'Docs'),
+								A3($author$project$Views$topLink, model.h, $author$project$Types$SeedsList, 'Seeds'),
+								A3($author$project$Views$topLink, model.h, $author$project$Types$Programs, 'Programs'),
+								A3($author$project$Views$topLink, model.h, $author$project$Types$Roots, 'Roots'),
+								A3($author$project$Views$topLink, model.h, $author$project$Types$Toolchains, 'Toolchains'),
+								A3($author$project$Views$topLink, model.h, $author$project$Types$QuickStart, 'Docs'),
 								A2(
 								$elm$html$Html$a,
 								_List_fromArray(
@@ -15565,7 +15775,7 @@ var $author$project$Views$topHeader = function (model) {
 										_List_fromArray(
 											[
 												$elm$html$Html$Attributes$class(
-												'topbar-account-btn' + (_Utils_eq(model.g, $author$project$Types$Account) ? ' topbar-account-active' : '')),
+												'topbar-account-btn' + (_Utils_eq(model.h, $author$project$Types$Account) ? ' topbar-account-active' : '')),
 												$elm$html$Html$Attributes$href('#/tokens'),
 												$elm$html$Html$Events$onClick(
 												$author$project$Types$NavigateTo($author$project$Types$Account))
@@ -15580,7 +15790,7 @@ var $author$project$Views$topHeader = function (model) {
 										_List_fromArray(
 											[
 												$elm$html$Html$Attributes$class(
-												'topbar-account-btn' + (_Utils_eq(model.g, $author$project$Types$Account) ? ' topbar-account-active' : '')),
+												'topbar-account-btn' + (_Utils_eq(model.h, $author$project$Types$Account) ? ' topbar-account-active' : '')),
 												$elm$html$Html$Attributes$href('#/tokens'),
 												$elm$html$Html$Events$onClick(
 												$author$project$Types$NavigateTo($author$project$Types$Account))
@@ -15645,20 +15855,22 @@ var $author$project$Main$viewDocument = function (model) {
 						$author$project$Views$view(data)
 					]),
 				at: function () {
-					var _v1 = data.g;
+					var _v1 = data.h;
 					switch (_v1.$) {
 						case 0:
 							return 'maraca.dev — The Rattle Package & Proof Registry';
 						case 1:
 							return 'Seeds — maraca.dev';
 						case 2:
-							return 'AnTT Roots — maraca.dev';
+							return 'Programs — maraca.dev';
 						case 3:
+							return 'AnTT Roots — maraca.dev';
+						case 4:
 							var name = _v1.a;
 							return name + ' — maraca.dev';
-						case 4:
-							return 'Toolchains — maraca.dev';
 						case 5:
+							return 'Toolchains — maraca.dev';
+						case 6:
 							return 'Getting Started — maraca.dev';
 						default:
 							return 'Account & API Tokens — maraca.dev';
@@ -15675,7 +15887,7 @@ var $author$project$Main$main = $elm$browser$Browser$application(
 		cA: function (_v0) {
 			return $author$project$Main$copyDone($author$project$Types$CopyDone);
 		},
-		cO: $author$project$Main$update,
-		cX: $author$project$Main$viewDocument
+		cP: $author$project$Main$update,
+		cY: $author$project$Main$viewDocument
 	});
 _Platform_export({'Main':{'init':$author$project$Main$main($elm$json$Json$Decode$string)(0)}});}(this));

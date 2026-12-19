@@ -84,6 +84,9 @@ routeToHash r =
         SeedsList ->
             "#/seeds"
 
+        Programs ->
+            "#/programs"
+
         Roots ->
             "#/roots"
 
@@ -189,7 +192,7 @@ kindPill kind =
         span [ class "kind-pill kind-root" ] [ text "root" ]
 
     else if kind == "bin" then
-        span [ class "kind-pill kind-bin" ] [ text "bin" ]
+        span [ class "kind-pill kind-bin" ] [ text "program" ]
 
     else
         span [ class "kind-pill kind-lib" ] [ text "seed" ]
@@ -245,6 +248,7 @@ topHeader model =
                 ]
             , nav [ class "topbar-nav" ]
                 [ topLink model.route SeedsList "Seeds"
+                , topLink model.route Programs "Programs"
                 , topLink model.route Roots "Roots"
                 , topLink model.route Toolchains "Toolchains"
                 , topLink model.route QuickStart "Docs"
@@ -287,10 +291,13 @@ pageView model =
             homeView model
 
         SeedsList ->
-            directoryView False model
+            directoryView DirSeeds model
+
+        Programs ->
+            directoryView DirPrograms model
 
         Roots ->
-            directoryView True model
+            directoryView DirRoots model
 
         SeedDetail _ ->
             case model.seedDetail of
@@ -327,7 +334,10 @@ homeView model =
             model.health
 
         codeSeeds =
-            List.filter (\s -> s.kind /= "root") model.allPackages
+            List.filter (\s -> s.kind == "lib") model.allPackages
+
+        programSeeds =
+            List.filter (\s -> s.kind == "bin") model.allPackages
 
         rootLibs =
             List.filter (\s -> s.kind == "root") model.allPackages
@@ -402,19 +412,24 @@ homeView model =
             ]
         , div [ class "stats-ribbon" ]
             [ div [ class "stats-ribbon-inner" ]
-                [ span [ class "ribbon-item" ]
+                [ a [ class "ribbon-item", href "#/seeds", onClick (NavigateTo SeedsList) ]
                     [ strong [] [ text (String.fromInt h.total_code_seeds) ]
-                    , text " Rattle Seeds (verified libraries)"
+                    , text " Seeds (libraries)"
                     ]
                 , span [ class "ribbon-dot" ] [ text "·" ]
-                , span [ class "ribbon-item" ]
+                , a [ class "ribbon-item", href "#/programs", onClick (NavigateTo Programs) ]
+                    [ strong [] [ text (String.fromInt h.total_programs) ]
+                    , text " Programs (maraca install)"
+                    ]
+                , span [ class "ribbon-dot" ] [ text "·" ]
+                , a [ class "ribbon-item", href "#/roots", onClick (NavigateTo Roots) ]
                     [ strong [] [ text (String.fromInt h.total_roots) ]
-                    , text " AnTT Roots (pure proof & mathlib theories)"
+                    , text " AnTT Roots"
                     ]
                 , span [ class "ribbon-dot" ] [ text "·" ]
                 , span [ class "ribbon-item ribbon-ok" ]
                     [ strong [] [ text (String.fromInt h.verified_together_seeds ++ "/" ++ String.fromInt h.total_seeds) ]
-                    , text " Verified Together (identical compiler SHA-256)"
+                    , text " Verified Together"
                     ]
                 , span [ class "ribbon-dot" ] [ text "·" ]
                 , span [ class "ribbon-item" ]
@@ -424,7 +439,20 @@ homeView model =
                 ]
             ]
         , div [ class "container home-body" ]
-            [ div [ class "home-columns" ]
+            [ if List.isEmpty programSeeds then
+                text ""
+
+              else
+                div [ class "dir-panel", style "margin-bottom" "1.25rem" ]
+                    [ div [ class "dir-panel-head" ]
+                        [ h2 [ class "dir-panel-title" ] [ text "Runnable Rattle Programs (built from source via maraca install)" ]
+                        , a [ class "dir-panel-more", href "#/programs", onClick (NavigateTo Programs) ]
+                            [ text ("View all " ++ String.fromInt (List.length programSeeds) ++ " →") ]
+                        ]
+                    , div [ class "pkg-list" ]
+                        (List.map compactRow (List.take 6 programSeeds))
+                    ]
+            , div [ class "home-columns" ]
                 [ div [ class "dir-panel" ]
                     [ div [ class "dir-panel-head" ]
                         [ h2 [ class "dir-panel-title" ] [ text "Verified Rattle Seeds" ]
@@ -526,8 +554,14 @@ topicTile targetRoute kw desc =
 -- DIRECTORY VIEW (crates.io/crates & PyPI search list)
 
 
-directoryView : Bool -> Data -> Html Msg
-directoryView isRoots model =
+type DirMode
+    = DirSeeds
+    | DirPrograms
+    | DirRoots
+
+
+directoryView : DirMode -> Data -> Html Msg
+directoryView mode model =
     let
         filtered =
             if model.zeroAxiomsOnly then
@@ -537,25 +571,48 @@ directoryView isRoots model =
                 model.seeds
 
         keywords =
-            if isRoots then
-                [ "mathlib", "cubical", "reals", "algebra", "solver", "seplogic", "rattle", "semantics", "floats" ]
+            case mode of
+                DirRoots ->
+                    [ "mathlib", "cubical", "reals", "algebra", "solver", "seplogic", "rattle", "semantics", "floats" ]
 
-            else
-                [ "finance", "money", "allocation", "ledger", "lots", "settlement", "accounting", "verified" ]
+                DirPrograms ->
+                    [ "cli", "security", "compression", "solver", "video", "audit", "seccomp" ]
+
+                DirSeeds ->
+                    [ "finance", "crypto", "kernel", "parser", "compression", "http", "json", "verified" ]
 
         heading =
-            if isRoots then
-                "AnTT Roots — Pure Proof & Mathlib Libraries"
+            case mode of
+                DirRoots ->
+                    "AnTT Roots — Pure Proof & Mathlib Libraries"
 
-            else
-                "Verified Rattle Seeds"
+                DirPrograms ->
+                    "Rattle Programs"
+
+                DirSeeds ->
+                    "Verified Rattle Seeds"
 
         sub =
-            if isRoots then
-                "Pure .antt proof libraries checked directly by AnTT. Roots grow from seeds."
+            case mode of
+                DirRoots ->
+                    "Pure .antt proof libraries checked directly by AnTT. Roots grow from seeds."
 
-            else
-                "Executable proof-carrying Rattle libraries and binaries with machine-checked contracts."
+                DirPrograms ->
+                    "Runnable Rattle programs compiled & verified locally from source via `maraca install <name>`."
+
+                DirSeeds ->
+                    "Proof-carrying Rattle libraries with machine-checked contracts, ready to add with `maraca add <name>`."
+
+        unitLabel =
+            case mode of
+                DirRoots ->
+                    " roots"
+
+                DirPrograms ->
+                    " programs"
+
+                DirSeeds ->
+                    " seeds"
     in
     div [ class "container dir-page" ]
         [ div [ class "dir-header" ]
@@ -570,7 +627,7 @@ directoryView isRoots model =
                     [ h3 [ class "filter-title" ] [ text "Package Type" ]
                     , div [ class "filter-links" ]
                         [ a
-                            [ class ("filter-link" ++ (if not isRoots then " filter-link-active" else ""))
+                            [ class ("filter-link" ++ (if mode == DirSeeds then " filter-link-active" else ""))
                             , href "#/seeds"
                             , onClick (NavigateTo SeedsList)
                             ]
@@ -578,7 +635,15 @@ directoryView isRoots model =
                             , span [ class "filter-count" ] [ text (String.fromInt model.health.total_code_seeds) ]
                             ]
                         , a
-                            [ class ("filter-link" ++ (if isRoots then " filter-link-active" else ""))
+                            [ class ("filter-link" ++ (if mode == DirPrograms then " filter-link-active" else ""))
+                            , href "#/programs"
+                            , onClick (NavigateTo Programs)
+                            ]
+                            [ span [] [ text "Programs" ]
+                            , span [ class "filter-count" ] [ text (String.fromInt model.health.total_programs) ]
+                            ]
+                        , a
+                            [ class ("filter-link" ++ (if mode == DirRoots then " filter-link-active" else ""))
                             , href "#/roots"
                             , onClick (NavigateTo Roots)
                             ]
@@ -626,7 +691,7 @@ directoryView isRoots model =
                         [ text
                             ("Showing "
                                 ++ String.fromInt (List.length filtered)
-                                ++ (if isRoots then " roots" else " seeds")
+                                ++ unitLabel
                                 ++ (case model.keyword of
                                         Just kw ->
                                             " tagged #" ++ kw
@@ -751,10 +816,34 @@ detailView model d =
                         [ a [ href "#/", onClick (NavigateTo Home) ] [ text "maraca.dev" ]
                         , span [] [ text " / " ]
                         , a
-                            [ href (if isRoot then "#/roots" else "#/seeds")
-                            , onClick (NavigateTo (if isRoot then Roots else SeedsList))
+                            [ href
+                                (if isRoot then
+                                    "#/roots"
+                                 else if d.kind == "bin" then
+                                    "#/programs"
+                                 else
+                                    "#/seeds"
+                                )
+                            , onClick
+                                (NavigateTo
+                                    (if isRoot then
+                                        Roots
+                                     else if d.kind == "bin" then
+                                        Programs
+                                     else
+                                        SeedsList
+                                    )
+                                )
                             ]
-                            [ text (if isRoot then "AnTT Roots" else "Seeds") ]
+                            [ text
+                                (if isRoot then
+                                    "AnTT Roots"
+                                 else if d.kind == "bin" then
+                                    "Programs"
+                                 else
+                                    "Seeds"
+                                )
+                            ]
                         , span [] [ text (" / " ++ d.name) ]
                         ]
                     , div [ class "pkg-banner-title-row" ]
@@ -2168,6 +2257,7 @@ footerView model =
                 ]
             , div [ class "footer-links" ]
                 [ a [ href "#/seeds", onClick (NavigateTo SeedsList) ] [ text "Seeds" ]
+                , a [ href "#/programs", onClick (NavigateTo Programs) ] [ text "Programs" ]
                 , a [ href "#/roots", onClick (NavigateTo Roots) ] [ text "AnTT Roots" ]
                 , a [ href "#/toolchains", onClick (NavigateTo Toolchains) ] [ text "Toolchains" ]
                 , a [ href "#/tokens", onClick (NavigateTo Account) ] [ text "API Tokens" ]

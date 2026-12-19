@@ -10,6 +10,7 @@ import Url
 type Route
     = Home
     | SeedsList
+    | Programs
     | Roots
     | SeedDetail String
     | Toolchains
@@ -87,6 +88,7 @@ type alias Health =
     { status : String
     , total_seeds : Int
     , total_code_seeds : Int
+    , total_programs : Int
     , total_roots : Int
     , verified_seeds : Int
     , verified_together_seeds : Int
@@ -378,6 +380,7 @@ healthDecoder =
         |> andMap (Json.field "status" Json.string)
         |> andMap (Json.field "total_seeds" Json.int)
         |> andMap (Json.oneOf [ Json.field "total_code_seeds" Json.int, Json.field "total_seeds" Json.int ])
+        |> andMap (Json.oneOf [ Json.field "total_programs" Json.int, Json.succeed 0 ])
         |> andMap (Json.oneOf [ Json.field "total_roots" Json.int, Json.succeed 0 ])
         |> andMap (Json.field "verified_seeds" Json.int)
         |> andMap (Json.oneOf [ Json.field "verified_together_seeds" Json.int, Json.field "verified_seeds" Json.int ])
