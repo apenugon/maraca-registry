@@ -15004,7 +15004,7 @@ var $author$project$Views$toolchainCard = F2(
 		var repoUrl = (!$elm$core$String$isEmpty(t.cq)) ? t.cq : ((!$elm$core$String$isEmpty(t.bL)) ? t.bL : 'https://github.com/anthropics/rattle');
 		var isSource = (t.bt === 'source') && $elm$core$String$isEmpty(t.bo);
 		var isMacArm = t.cC === 'aarch64-darwin';
-		var extLabel = isMacArm ? '.tar.gz' : '.tar.zst';
+		var extLabel = '.tar.zst';
 		var cmd = isMacArm ? ('maraca toolchain install ' + (t.av + ' --target aarch64-darwin')) : ('maraca toolchain install ' + t.av);
 		return A2(
 			$elm$html$Html$div,
@@ -15059,7 +15059,7 @@ var $author$project$Views$toolchainCard = F2(
 										]),
 									_List_fromArray(
 										[
-											$elm$html$Html$text('Apple Silicon · Prebuilt · Zero Homebrew')
+											$elm$html$Html$text('Apple Silicon · Prebuilt · Zero Bazel/Homebrew')
 										])) : A2(
 									$elm$html$Html$span,
 									_List_fromArray(

@@ -769,7 +769,7 @@ pub async fn list_toolchains(State(state): State<S>) -> Response {
                     if t.archive_sha256.is_empty() { "source" } else { "prebuilt" },
                     "https://github.com/jiayaoqijia/rattle-arm".to_string(),
                     "Prebuilt Apple Silicon bundle from @jiayaoqijia's port (jiayaoqijia/rattle-arm; Stage-3 MIR fixed point verified on Apple Silicon)",
-                    "Proofs cover MIR via AnTT on macOS; arm64 executable lowering via mirc + clang + Linux syscall shim is tested, not formally proved. Requires only Apple Xcode CLT (clang) — zero Homebrew, zero Rust, zero Bazel.",
+                    "Proofs cover MIR via AnTT on macOS (pre-checked stdlib & logic bundled); arm64 executable lowering via mirc + clang + Linux syscall shim is tested, not formally proved. Requires only Apple Xcode CLT (clang) — zero Bazel, zero Homebrew, zero Rust, zero Python, zero zstd.",
                 )
             } else {
                 (

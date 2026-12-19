@@ -1596,11 +1596,7 @@ toolchainCard copiedCmd t =
                 "maraca toolchain install " ++ t.version
 
         extLabel =
-            if isMacArm then
-                ".tar.gz"
-
-            else
-                ".tar.zst"
+            ".tar.zst"
 
         repoUrl =
             if not (String.isEmpty t.source_repo) then
@@ -1618,7 +1614,7 @@ toolchainCard copiedCmd t =
                 [ h2 [ class "tc-title" ] [ text ("rattle " ++ t.version) ]
                 , span [ class (if isMacArm then "kind-pill kind-root" else "kind-pill kind-lib") ] [ text t.target ]
                 , if isMacArm then
-                    span [ class "kind-pill kind-bin" ] [ text "Apple Silicon · Prebuilt · Zero Homebrew" ]
+                    span [ class "kind-pill kind-bin" ] [ text "Apple Silicon · Prebuilt · Zero Bazel/Homebrew" ]
 
                   else
                     span [ class "kind-pill kind-lib" ] [ text "Zero External Deps" ]

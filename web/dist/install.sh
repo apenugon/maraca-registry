@@ -7,10 +7,10 @@ set -eu
 REGISTRY="https://maraca.dev"
 MARACA_LINUX_URL="https://github.com/apenugon/maraca/releases/download/v0.1.0/maraca-x86_64-linux"
 MARACA_LINUX_FALLBACK="${REGISTRY}/downloads/maraca-x86_64-linux"
-MARACA_LINUX_SHA256="bb5e8346a38930556ccbc475884ae8e268801234b55e65dbbe640b1ed5bb1ddf"
+MARACA_LINUX_SHA256="ce40cb738df70005474f0b710860a920c95879863cf1a0bbd2cac6ffae60e702"
 
 MARACA_MACOS_URL="https://github.com/apenugon/maraca/releases/download/v0.1.0/maraca-aarch64-darwin"
-MARACA_MACOS_SHA256="c99a199838f11c9cab567faf022908e04fef27ce0432b9d5e938695273cbfcf5"
+MARACA_MACOS_SHA256="ff0c46b04a8f210f47e0b8547b11a2c28c1c65f84873402dc0885061d9fa62d9"
 
 INSTALL_DIR="${MARACA_INSTALL_DIR:-$HOME/.local/bin}"
 TOOLCHAIN_VERSION="${RATTLE_VERSION:-0.1.0}"
@@ -28,7 +28,7 @@ if [ "$OS" = "Darwin" ]; then
     exit 1
   fi
   echo "maraca.dev — Installing prebuilt maraca CLI + Rattle ${TOOLCHAIN_VERSION} (Apple Silicon macOS)"
-  echo "  Zero Homebrew, zero Rust, zero Bazel — powered by @jiayaoqijia's port (https://github.com/jiayaoqijia/rattle-arm)."
+  echo "  Zero Homebrew, zero Bazel, zero Rust, zero Python, zero zstd — powered by @jiayaoqijia's port (https://github.com/jiayaoqijia/rattle-arm)."
   echo "  (Unofficial community project — not affiliated with Anthropic. Proofs cover MIR via AnTT; arm64 lowering is tested, not proved.)"
   echo ""
 
@@ -43,7 +43,7 @@ if [ "$OS" = "Darwin" ]; then
     echo "      If not installed yet, run: xcode-select --install" >&2
   fi
 
-  echo "[1/3] Downloading prebuilt maraca-aarch64-darwin binary (4.1 MB)..."
+  echo "[1/3] Downloading prebuilt maraca-aarch64-darwin binary (4.3 MB)..."
   curl -fsSL "$MARACA_MACOS_URL" -o "$TMP_BIN"
 
   echo "[2/3] Verifying maraca SHA-256..."
@@ -58,15 +58,16 @@ if [ "$OS" = "Darwin" ]; then
   mv "$TMP_BIN" "$INSTALL_DIR/maraca"
   echo "      Installed to $INSTALL_DIR/maraca"
 
-  echo "[3/3] Downloading & verifying prebuilt Rattle ${TOOLCHAIN_VERSION} Apple Silicon bundle (77 MB)..."
+  echo "[3/3] Downloading & verifying prebuilt Rattle ${TOOLCHAIN_VERSION} Apple Silicon bundle + pre-checked proofs (203 MB .tar.zst)..."
   "$INSTALL_DIR/maraca" toolchain install "$TOOLCHAIN_VERSION" --target aarch64-darwin --registry "$REGISTRY"
 
   echo ""
-  echo "Done! Zero Homebrew, zero Rust, zero Bazel — powered by jiayaoqijia/rattle-arm."
+  echo "Done! Zero Homebrew, zero Bazel, zero Rust, zero Python, zero zstd — powered by jiayaoqijia/rattle-arm."
   echo "Make sure $INSTALL_DIR is in your PATH, then try:"
   echo "  maraca new hello_rattle && cd hello_rattle"
-  echo "  maraca build   # compile natively for Apple Silicon"
-  echo "  maraca install andrewframes"
+  echo "  maraca shake   # formally verify proofs + run unit tests natively"
+  echo "  maraca run     # execute native Apple Silicon binary"
+  echo "  maraca install rattle_frost"
   exit 0
 fi
 
