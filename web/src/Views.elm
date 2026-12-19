@@ -350,16 +350,18 @@ homeView model =
                         , div [ class "hero-install-sub" ]
                             [ text "On Linux x86-64: "
                             , strong [] [ text "zero external dependencies" ]
-                            , text " — downloads static "
+                            , text " (static "
                             , code [] [ text "maraca" ]
                             , text " + static Stage-5 "
                             , code [] [ text "rattle" ]
                             , text " + "
                             , code [] [ text "antt" ]
-                            , text " (no Bazel, no gcc, no zstd, no Rust; ~2s verified builds). On Apple Silicon macOS (arm64): powered by "
+                            , text "; no Bazel, no gcc, no zstd; ~2s builds). On Apple Silicon macOS: "
+                            , strong [] [ text "prebuilt 77 MB bundle" ]
+                            , text " via "
                             , a [ class "hero-ext-link", href "https://github.com/jiayaoqijia/rattle-arm", target "_blank" ]
                                 [ text "jiayaoqijia/rattle-arm" ]
-                            , text " ("
+                            , text " (zero Homebrew, zero Rust, zero Bazel — "
                             , a [ class "hero-ext-link", href "#/toolchains", onClick (NavigateTo Toolchains) ]
                                 [ text "details" ]
                             , text ")."
@@ -1580,15 +1582,25 @@ toolchainsView model =
 toolchainCard : Maybe String -> Toolchain -> Html Msg
 toolchainCard copiedCmd t =
     let
+        isMacArm =
+            t.target == "aarch64-darwin"
+
         isSource =
-            t.build_mode == "source" || t.target == "aarch64-darwin"
+            t.build_mode == "source" && String.isEmpty t.archive_sha256
 
         cmd =
-            if isSource then
-                "curl -fsSL https://maraca.dev/install.sh | sh"
+            if isMacArm then
+                "maraca toolchain install " ++ t.version ++ " --target aarch64-darwin"
 
             else
                 "maraca toolchain install " ++ t.version
+
+        extLabel =
+            if isMacArm then
+                ".tar.gz"
+
+            else
+                ".tar.zst"
 
         repoUrl =
             if not (String.isEmpty t.source_repo) then
@@ -1604,12 +1616,17 @@ toolchainCard copiedCmd t =
         [ div [ class "tc-head" ]
             [ div [ class "tc-title-group" ]
                 [ h2 [ class "tc-title" ] [ text ("rattle " ++ t.version) ]
-                , span [ class (if isSource then "kind-pill kind-root" else "kind-pill kind-lib") ] [ text t.target ]
-                , if isSource then
-                    span [ class "kind-pill kind-bin" ] [ text "Apple Silicon · Community Port" ]
+                , span [ class (if isMacArm then "kind-pill kind-root" else "kind-pill kind-lib") ] [ text t.target ]
+                , if isMacArm then
+                    span [ class "kind-pill kind-bin" ] [ text "Apple Silicon · Prebuilt · Zero Homebrew" ]
 
                   else
+                    span [ class "kind-pill kind-lib" ] [ text "Zero External Deps" ]
+                , if t.size_bytes > 0 then
                     span [ class "pkg-ver" ] [ text (formatBytes t.size_bytes) ]
+
+                  else
+                    text ""
                 ]
             , div [ class "tc-head-right" ]
                 (if isSource then
@@ -1617,7 +1634,7 @@ toolchainCard copiedCmd t =
 
                  else
                     [ span [ class "muted-cell" ] [ text (formatCount t.downloads ++ " downloads · " ++ shortTimestamp t.published_at) ]
-                    , a [ class "btn-gold-sm", href t.download_url, target "_blank" ] [ text "Download .tar.zst" ]
+                    , a [ class "btn-gold-sm", href t.download_url, target "_blank" ] [ text ("Download " ++ extLabel) ]
                     ]
                 )
             ]
@@ -1636,7 +1653,6 @@ toolchainCard copiedCmd t =
             div [ class "tc-caveat-box" ]
                 [ strong [] [ text "Proof scope & requirements: " ]
                 , text t.caveat
-                , text " Requires Apple Silicon macOS 14.4+, Xcode CLT, Homebrew (bash, coreutils, findutils, gawk, gnu-sed), and rustup; install.sh detects macOS arm64 automatically."
                 ]
 
           else
@@ -1647,7 +1663,7 @@ toolchainCard copiedCmd t =
           else
             div [ class "cert-hashes" ]
                 [ div [ class "hash-row" ]
-                    [ span [ class "hash-k" ] [ text "Stage-5 rattle SHA-256" ]
+                    [ span [ class "hash-k" ] [ text (if isMacArm then "Arm64 rattle SHA-256" else "Stage-5 rattle SHA-256") ]
                     , code [ class "hash-v" ] [ text t.rattle_sha256 ]
                     ]
                 , div [ class "hash-row" ]
@@ -1655,7 +1671,7 @@ toolchainCard copiedCmd t =
                     , code [ class "hash-v" ] [ text t.antt_sha256 ]
                     ]
                 , div [ class "hash-row" ]
-                    [ span [ class "hash-k" ] [ text "Archive .tar.zst SHA-256" ]
+                    [ span [ class "hash-k" ] [ text ("Archive " ++ extLabel ++ " SHA-256") ]
                     , code [ class "hash-v" ] [ text t.archive_sha256 ]
                     ]
                 ]

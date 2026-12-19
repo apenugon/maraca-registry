@@ -766,14 +766,10 @@ pub async fn list_toolchains(State(state): State<S>) -> Response {
             let is_macos_arm = t.target == "aarch64-darwin";
             let (build_mode, source_repo, credit, caveat) = if is_macos_arm {
                 (
-                    "source",
-                    if t.external_url.is_empty() {
-                        "https://github.com/jiayaoqijia/rattle-arm".to_string()
-                    } else {
-                        t.external_url.clone()
-                    },
-                    "Community Apple Silicon port by @jiayaoqijia (jiayaoqijia/rattle-arm)",
-                    "Proofs cover MIR via AnTT on macOS; arm64 executable lowering via mirc + clang + Linux syscall shim is tested, not formally proved.",
+                    if t.archive_sha256.is_empty() { "source" } else { "prebuilt" },
+                    "https://github.com/jiayaoqijia/rattle-arm".to_string(),
+                    "Prebuilt Apple Silicon bundle from @jiayaoqijia's port (jiayaoqijia/rattle-arm; Stage-3 MIR fixed point verified on Apple Silicon)",
+                    "Proofs cover MIR via AnTT on macOS; arm64 executable lowering via mirc + clang + Linux syscall shim is tested, not formally proved. Requires only Apple Xcode CLT (clang) — zero Homebrew, zero Rust, zero Bazel.",
                 )
             } else {
                 (

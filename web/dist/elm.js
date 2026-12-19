@@ -14488,7 +14488,7 @@ var $author$project$Views$homeView = function (model) {
 															[
 																$elm$html$Html$text('zero external dependencies')
 															])),
-														$elm$html$Html$text(' — downloads static '),
+														$elm$html$Html$text(' (static '),
 														A2(
 														$elm$html$Html$code,
 														_List_Nil,
@@ -14512,7 +14512,15 @@ var $author$project$Views$homeView = function (model) {
 															[
 																$elm$html$Html$text('antt')
 															])),
-														$elm$html$Html$text(' (no Bazel, no gcc, no zstd, no Rust; ~2s verified builds). On Apple Silicon macOS (arm64): powered by '),
+														$elm$html$Html$text('; no Bazel, no gcc, no zstd; ~2s builds). On Apple Silicon macOS: '),
+														A2(
+														$elm$html$Html$strong,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('prebuilt 77 MB bundle')
+															])),
+														$elm$html$Html$text(' via '),
 														A2(
 														$elm$html$Html$a,
 														_List_fromArray(
@@ -14525,7 +14533,7 @@ var $author$project$Views$homeView = function (model) {
 															[
 																$elm$html$Html$text('jiayaoqijia/rattle-arm')
 															])),
-														$elm$html$Html$text(' ('),
+														$elm$html$Html$text(' (zero Homebrew, zero Rust, zero Bazel — '),
 														A2(
 														$elm$html$Html$a,
 														_List_fromArray(
@@ -14994,8 +15002,10 @@ var $author$project$Views$homeView = function (model) {
 var $author$project$Views$toolchainCard = F2(
 	function (copiedCmd, t) {
 		var repoUrl = (!$elm$core$String$isEmpty(t.cq)) ? t.cq : ((!$elm$core$String$isEmpty(t.bL)) ? t.bL : 'https://github.com/anthropics/rattle');
-		var isSource = (t.bt === 'source') || (t.cC === 'aarch64-darwin');
-		var cmd = isSource ? 'curl -fsSL https://maraca.dev/install.sh | sh' : ('maraca toolchain install ' + t.av);
+		var isSource = (t.bt === 'source') && $elm$core$String$isEmpty(t.bo);
+		var isMacArm = t.cC === 'aarch64-darwin';
+		var extLabel = isMacArm ? '.tar.gz' : '.tar.zst';
+		var cmd = isMacArm ? ('maraca toolchain install ' + (t.av + ' --target aarch64-darwin')) : ('maraca toolchain install ' + t.av);
 		return A2(
 			$elm$html$Html$div,
 			_List_fromArray(
@@ -15035,13 +15045,13 @@ var $author$project$Views$toolchainCard = F2(
 									_List_fromArray(
 										[
 											$elm$html$Html$Attributes$class(
-											isSource ? 'kind-pill kind-root' : 'kind-pill kind-lib')
+											isMacArm ? 'kind-pill kind-root' : 'kind-pill kind-lib')
 										]),
 									_List_fromArray(
 										[
 											$elm$html$Html$text(t.cC)
 										])),
-									isSource ? A2(
+									isMacArm ? A2(
 									$elm$html$Html$span,
 									_List_fromArray(
 										[
@@ -15049,8 +15059,18 @@ var $author$project$Views$toolchainCard = F2(
 										]),
 									_List_fromArray(
 										[
-											$elm$html$Html$text('Apple Silicon · Community Port')
+											$elm$html$Html$text('Apple Silicon · Prebuilt · Zero Homebrew')
 										])) : A2(
+									$elm$html$Html$span,
+									_List_fromArray(
+										[
+											$elm$html$Html$Attributes$class('kind-pill kind-lib')
+										]),
+									_List_fromArray(
+										[
+											$elm$html$Html$text('Zero External Deps')
+										])),
+									(t.a8 > 0) ? A2(
 									$elm$html$Html$span,
 									_List_fromArray(
 										[
@@ -15060,7 +15080,7 @@ var $author$project$Views$toolchainCard = F2(
 										[
 											$elm$html$Html$text(
 											$author$project$Views$formatBytes(t.a8))
-										]))
+										])) : $elm$html$Html$text('')
 								])),
 							A2(
 							$elm$html$Html$div,
@@ -15105,7 +15125,7 @@ var $author$project$Views$toolchainCard = F2(
 										]),
 									_List_fromArray(
 										[
-											$elm$html$Html$text('Download .tar.zst')
+											$elm$html$Html$text('Download ' + extLabel)
 										]))
 								]))
 						])),
@@ -15154,8 +15174,7 @@ var $author$project$Views$toolchainCard = F2(
 								[
 									$elm$html$Html$text('Proof scope & requirements: ')
 								])),
-							$elm$html$Html$text(t.bu),
-							$elm$html$Html$text(' Requires Apple Silicon macOS 14.4+, Xcode CLT, Homebrew (bash, coreutils, findutils, gawk, gnu-sed), and rustup; install.sh detects macOS arm64 automatically.')
+							$elm$html$Html$text(t.bu)
 						])) : $elm$html$Html$text(''),
 					isSource ? $elm$html$Html$text('') : A2(
 					$elm$html$Html$div,
@@ -15181,7 +15200,8 @@ var $author$project$Views$toolchainCard = F2(
 										]),
 									_List_fromArray(
 										[
-											$elm$html$Html$text('Stage-5 rattle SHA-256')
+											$elm$html$Html$text(
+											isMacArm ? 'Arm64 rattle SHA-256' : 'Stage-5 rattle SHA-256')
 										])),
 									A2(
 									$elm$html$Html$code,
@@ -15239,7 +15259,7 @@ var $author$project$Views$toolchainCard = F2(
 										]),
 									_List_fromArray(
 										[
-											$elm$html$Html$text('Archive .tar.zst SHA-256')
+											$elm$html$Html$text('Archive ' + (extLabel + ' SHA-256'))
 										])),
 									A2(
 									$elm$html$Html$code,
