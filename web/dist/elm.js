@@ -8614,6 +8614,7 @@ var $elm$html$Html$Attributes$href = function (url) {
 		_VirtualDom_noJavaScriptUri(url));
 };
 var $elm$html$Html$span = _VirtualDom_node('span');
+var $elm$html$Html$strong = _VirtualDom_node('strong');
 var $elm$html$Html$Attributes$target = $elm$html$Html$Attributes$stringProperty('target');
 var $author$project$Views$disclaimerBar = A2(
 	$elm$html$Html$div,
@@ -8639,7 +8640,7 @@ var $author$project$Views$disclaimerBar = A2(
 						]),
 					_List_fromArray(
 						[
-							$elm$html$Html$text('RESEARCH PREVIEW')
+							$elm$html$Html$text('UNOFFICIAL · RESEARCH PREVIEW')
 						])),
 					A2(
 					$elm$html$Html$span,
@@ -8649,7 +8650,14 @@ var $author$project$Views$disclaimerBar = A2(
 						]),
 					_List_fromArray(
 						[
-							$elm$html$Html$text('Do not use in production. Rattle, AnTT, and Maraca are not security audited, contain known holes, and should not be used for production deployments or untrusted/malicious code. '),
+							A2(
+							$elm$html$Html$strong,
+							_List_Nil,
+							_List_fromArray(
+								[
+									$elm$html$Html$text('Independent community project — not by or affiliated with Anthropic. ')
+								])),
+							$elm$html$Html$text('Do not use in production: Rattle, AnTT, and Maraca are unaudited research previews with known holes. '),
 							A2(
 							$elm$html$Html$a,
 							_List_fromArray(
@@ -8685,7 +8693,6 @@ var $elm$html$Html$Events$onClick = function (msg) {
 		'click',
 		$elm$json$Json$Decode$succeed(msg));
 };
-var $elm$html$Html$strong = _VirtualDom_node('strong');
 var $author$project$Views$footerView = function (model) {
 	return A2(
 		$elm$html$Html$footer,
@@ -8733,7 +8740,7 @@ var $author$project$Views$footerView = function (model) {
 								_List_Nil,
 								_List_fromArray(
 									[
-										$elm$html$Html$text('The Rattle Seed & AnTT Root Registry')
+										$elm$html$Html$text('Unofficial community Rattle registry (not affiliated with Anthropic)')
 									])),
 								A2(
 								$elm$html$Html$span,
@@ -14473,7 +14480,15 @@ var $author$project$Views$homeView = function (model) {
 													]),
 												_List_fromArray(
 													[
-														$elm$html$Html$text('On Linux x86-64: downloads static '),
+														$elm$html$Html$text('On Linux x86-64: '),
+														A2(
+														$elm$html$Html$strong,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('zero external dependencies')
+															])),
+														$elm$html$Html$text(' — downloads static '),
 														A2(
 														$elm$html$Html$code,
 														_List_Nil,
@@ -14481,7 +14496,7 @@ var $author$project$Views$homeView = function (model) {
 															[
 																$elm$html$Html$text('maraca')
 															])),
-														$elm$html$Html$text(' + prebuilt Stage-5 '),
+														$elm$html$Html$text(' + static Stage-5 '),
 														A2(
 														$elm$html$Html$code,
 														_List_Nil,
@@ -14497,15 +14512,7 @@ var $author$project$Views$homeView = function (model) {
 															[
 																$elm$html$Html$text('antt')
 															])),
-														$elm$html$Html$text(' (385 MB) and auto-installs '),
-														A2(
-														$elm$html$Html$code,
-														_List_Nil,
-														_List_fromArray(
-															[
-																$elm$html$Html$text('bazel')
-															])),
-														$elm$html$Html$text('. On Apple Silicon macOS (arm64): auto-installs via '),
+														$elm$html$Html$text(' (no Bazel, no gcc, no zstd, no Rust; ~2s verified builds). On Apple Silicon macOS (arm64): powered by '),
 														A2(
 														$elm$html$Html$a,
 														_List_fromArray(

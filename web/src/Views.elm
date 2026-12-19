@@ -213,9 +213,10 @@ disclaimerBar : Html msg
 disclaimerBar =
     div [ class "disclaimer-bar" ]
         [ div [ class "disclaimer-inner" ]
-            [ span [ class "disclaimer-badge" ] [ text "RESEARCH PREVIEW" ]
+            [ span [ class "disclaimer-badge" ] [ text "UNOFFICIAL · RESEARCH PREVIEW" ]
             , span [ class "disclaimer-text" ]
-                [ text "Do not use in production. Rattle, AnTT, and Maraca are not security audited, contain known holes, and should not be used for production deployments or untrusted/malicious code. "
+                [ strong [] [ text "Independent community project — not by or affiliated with Anthropic. " ]
+                , text "Do not use in production: Rattle, AnTT, and Maraca are unaudited research previews with known holes. "
                 , a [ href "https://github.com/anthropics/rattle#security-considerations", target "_blank" ]
                     [ text "Security & threat model ↗" ]
                 ]
@@ -347,15 +348,15 @@ homeView model =
                             [ text "1. Download maraca + Rattle 0.1.0 (x86-64 Linux · macOS Apple Silicon)" ]
                         , copySnippet model.copiedCmd "curl -fsSL https://maraca.dev/install.sh | sh"
                         , div [ class "hero-install-sub" ]
-                            [ text "On Linux x86-64: downloads static "
+                            [ text "On Linux x86-64: "
+                            , strong [] [ text "zero external dependencies" ]
+                            , text " — downloads static "
                             , code [] [ text "maraca" ]
-                            , text " + prebuilt Stage-5 "
+                            , text " + static Stage-5 "
                             , code [] [ text "rattle" ]
                             , text " + "
                             , code [] [ text "antt" ]
-                            , text " (385 MB) and auto-installs "
-                            , code [] [ text "bazel" ]
-                            , text ". On Apple Silicon macOS (arm64): auto-installs via "
+                            , text " (no Bazel, no gcc, no zstd, no Rust; ~2s verified builds). On Apple Silicon macOS (arm64): powered by "
                             , a [ class "hero-ext-link", href "https://github.com/jiayaoqijia/rattle-arm", target "_blank" ]
                                 [ text "jiayaoqijia/rattle-arm" ]
                             , text " ("
@@ -2148,7 +2149,7 @@ footerView model =
             [ div [ class "footer-left" ]
                 [ strong [] [ text "maraca.dev" ]
                 , span [ class "footer-sep" ] [ text "·" ]
-                , span [] [ text "The Rattle Seed & AnTT Root Registry" ]
+                , span [] [ text "Unofficial community Rattle registry (not affiliated with Anthropic)" ]
                 , span [ class "footer-sep" ] [ text "·" ]
                 , span [ class "mono" ]
                     [ text (String.fromInt model.health.verified_seeds ++ "/" ++ String.fromInt model.health.total_seeds ++ " proved") ]
