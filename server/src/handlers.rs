@@ -1138,6 +1138,12 @@ fn extract_rattle_public_interface(src: &str) -> Vec<String> {
         }
         prefix.reverse();
 
+        // Skip unit-test functions (`#[test] pub fn ...`) from public API exports & proof counts.
+        if prefix.iter().any(|p| p.trim() == "#[test]") {
+            i += 1;
+            continue;
+        }
+
         let mut block = String::new();
         for p in prefix {
             block.push_str(p);
@@ -1393,6 +1399,88 @@ pub async fn seed_interface(
 
     let closure = ClosureVerification::compute(seed, &all_seeds);
     let mut guarantees: Vec<String> = Vec::new();
+    let mut not_proven: Vec<String> = Vec::new();
+    let (proof_tier, proof_tier_label, proof_tier_explanation) = if seed.kind == "root" {
+        not_proven.push(
+            "Pure AnTT specification/theorem root (no executable machine code).".to_string(),
+        );
+        (
+            "proof_root",
+            "AnTT Proof Library",
+            "Pure mathematical definitions and theorems checked by the AnTT kernel with zero proof holes; reusable as formal specs by downstream seeds.".to_string(),
+        )
+    } else if pub_fn_count > 0 && contract_fns.len() >= pub_fn_count {
+        if unconfined_fn_count > 0 {
+            not_proven.push(
+                "OS/network syscalls inside #[unconfined] functions are trusted outside the AnTT kernel.".to_string(),
+            );
+        }
+        (
+            "full_functional",
+            "Fully Functionally Verified",
+            format!(
+                "Highest verification bar: all {} of {} public functions carry machine-checked AnTT requires/ensures functional contracts against specs/*.antt for all inputs.",
+                contract_fns.len(),
+                pub_fn_count
+            ),
+        )
+    } else if !contract_fns.is_empty() {
+        let rem = pub_fn_count.saturating_sub(contract_fns.len());
+        not_proven.push(format!(
+            "{} of {} public function(s) do NOT yet have functional ensures contracts — their end-to-end input/output correctness is checked by unit tests rather than AnTT specs.",
+            rem, pub_fn_count
+        ));
+        if unconfined_fn_count > 0 {
+            not_proven.push(
+                "OS/network syscalls inside #[unconfined] functions are trusted outside the AnTT kernel.".to_string(),
+            );
+        }
+        (
+            "partial_functional",
+            "Partial Functional Proofs",
+            format!(
+                "Partial functional verification: {} of {} public functions carry machine-checked AnTT ensures contracts; the remaining {} public function(s) are proved memory-safe{} and tested, not yet functionally proved.",
+                contract_fns.len(),
+                pub_fn_count,
+                rem,
+                if crate_total || (pub_fn_count > 0 && total_fn_count == pub_fn_count) {
+                    " & total"
+                } else {
+                    ""
+                }
+            ),
+        )
+    } else if crate_total || (pub_fn_count > 0 && total_fn_count == pub_fn_count && unconfined_fn_count == 0) {
+        not_proven.push(
+            "No functional ensures postconditions yet; input/output equivalence to external RFCs/specs is checked by executable test vectors rather than AnTT theorems.".to_string(),
+        );
+        (
+            "total_safe",
+            "Total & Panic-Free",
+            "Termination, memory safety, bounds safety, and integer overflow freedom are formally proved for all public functions (#[total]); functional behavior is validated by unit tests.".to_string(),
+        )
+    } else {
+        not_proven.push(
+            "No functional ensures postconditions yet; protocol/parser input-output behavior is validated by executable tests rather than AnTT theorems.".to_string(),
+        );
+        if unconfined_fn_count > 0 {
+            not_proven.push(
+                "OS kernel syscalls (TCP sockets, filesystem, getrandom) inside #[unconfined] functions are trusted outside the AnTT kernel.".to_string(),
+            );
+            (
+                "memory_safe_io",
+                "Memory Safe (IO)",
+                "Memory safety, bounds safety, and IO confinement are formally proved; pure protocol logic is proved #[total], while OS/network IO entrypoints are #[partial] #[unconfined].".to_string(),
+            )
+        } else {
+            (
+                "memory_safe_io",
+                "Memory & Bounds Safe",
+                "Memory safety and bounds safety are formally proved across all functions; non-recursive helpers are proved #[total] while recursive functions are #[partial].".to_string(),
+            )
+        }
+    };
+
     if seed.kind == "root" {
         guarantees.push(format!(
             "Machine-checked AnTT proof library: {} theorem/definition module(s) verified by the AnTT kernel with zero proof holes.",
@@ -1460,6 +1548,9 @@ pub async fn seed_interface(
             "verification": latest.verification,
             "closure_verification": closure,
             "proof_summary": {
+                "proof_tier": proof_tier,
+                "proof_tier_label": proof_tier_label,
+                "proof_tier_explanation": proof_tier_explanation,
                 "crate_total": crate_total,
                 "has_unsafe": has_unsafe,
                 "pub_fn_count": pub_fn_count,
@@ -1467,6 +1558,7 @@ pub async fn seed_interface(
                 "never_panics_fn_count": never_panics_fn_count,
                 "unconfined_fn_count": unconfined_fn_count,
                 "guarantees": guarantees,
+                "not_proven": not_proven,
                 "contract_fns": contract_fns,
                 "spec_theorems": spec_theorems,
             },

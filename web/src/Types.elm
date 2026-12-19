@@ -257,13 +257,17 @@ type alias SpecFile =
 
 
 type alias ProofSummary =
-    { crate_total : Bool
+    { proof_tier : String
+    , proof_tier_label : String
+    , proof_tier_explanation : String
+    , crate_total : Bool
     , has_unsafe : Bool
     , pub_fn_count : Int
     , total_fn_count : Int
     , never_panics_fn_count : Int
     , unconfined_fn_count : Int
     , guarantees : List String
+    , not_proven : List String
     , contract_fns : List ProofItem
     , spec_theorems : List ProofItem
     }
@@ -523,6 +527,9 @@ specFileDecoder =
 proofSummaryDecoder : Json.Decoder ProofSummary
 proofSummaryDecoder =
     Json.succeed ProofSummary
+        |> andMap (Json.oneOf [ Json.field "proof_tier" Json.string, Json.succeed "total_safe" ])
+        |> andMap (Json.oneOf [ Json.field "proof_tier_label" Json.string, Json.succeed "Total & Panic-Free" ])
+        |> andMap (Json.oneOf [ Json.field "proof_tier_explanation" Json.string, Json.succeed "" ])
         |> andMap (Json.field "crate_total" Json.bool)
         |> andMap (Json.field "has_unsafe" Json.bool)
         |> andMap (Json.field "pub_fn_count" Json.int)
@@ -530,6 +537,7 @@ proofSummaryDecoder =
         |> andMap (Json.field "never_panics_fn_count" Json.int)
         |> andMap (Json.field "unconfined_fn_count" Json.int)
         |> andMap (Json.field "guarantees" (Json.list Json.string))
+        |> andMap (Json.oneOf [ Json.field "not_proven" (Json.list Json.string), Json.succeed [] ])
         |> andMap (Json.field "contract_fns" (Json.list proofItemDecoder))
         |> andMap (Json.field "spec_theorems" (Json.list proofItemDecoder))
 

@@ -824,8 +824,12 @@ detailView model d =
 
                                 Nothing ->
                                     text ""
-                            , div [ class "panel readme-panel" ]
-                                [ div [ class "readme-body" ] (renderMarkdown d.readme) ]
+                            , if String.isEmpty (String.trim d.readme) then
+                                text ""
+
+                              else
+                                div [ class "panel readme-panel" ]
+                                    [ div [ class "readme-body" ] (renderMarkdown d.readme) ]
                             ]
 
                     TabCertificate ->
@@ -967,6 +971,29 @@ compactCertStrip isRoot closure v =
         ]
 
 
+proofTierBadge : ProofSummary -> Html msg
+proofTierBadge ps =
+    let
+        ( cls, icon ) =
+            case ps.proof_tier of
+                "full_functional" ->
+                    ( "proof-tier-pill proof-tier-functional", "★ " )
+
+                "partial_functional" ->
+                    ( "proof-tier-pill proof-tier-partial", "◐ " )
+
+                "proof_root" ->
+                    ( "proof-tier-pill proof-tier-root", "⊢ " )
+
+                "total_safe" ->
+                    ( "proof-tier-pill proof-tier-total", "✓ " )
+
+                _ ->
+                    ( "proof-tier-pill proof-tier-io", "◈ " )
+    in
+    span [ class cls ] [ text (icon ++ ps.proof_tier_label) ]
+
+
 provenSummaryCard : SeedInterfaceData -> Html Msg
 provenSummaryCard iface =
     let
@@ -994,10 +1021,18 @@ provenSummaryCard iface =
     in
     div [ class "panel proven-summary-panel" ]
         [ div [ class "proven-summary-head" ]
-            [ h3 [ class "proven-summary-title" ] [ text "What Is Proven" ]
+            [ div [ class "proven-title-group" ]
+                [ h3 [ class "proven-summary-title" ] [ text "What Is Proven" ]
+                , proofTierBadge ps
+                ]
             , button [ class "cert-strip-link", type_ "button", onClick (SelectDetailTab TabCertificate) ]
                 [ text inspectLabel ]
             ]
+        , if String.isEmpty ps.proof_tier_explanation then
+            text ""
+
+          else
+            p [ class "proven-tier-expl" ] [ text ps.proof_tier_explanation ]
         , ul [ class "proven-guarantees-list" ]
             (List.map
                 (\g ->
@@ -1008,6 +1043,23 @@ provenSummaryCard iface =
                 )
                 ps.guarantees
             )
+        , if List.isEmpty ps.not_proven then
+            text ""
+
+          else
+            div [ class "proven-scope-note" ]
+                [ div [ class "proven-scope-label" ] [ text "Scope / Not Proved by AnTT" ]
+                , ul [ class "proven-not-list" ]
+                    (List.map
+                        (\n ->
+                            li [ class "proven-not-item" ]
+                                [ span [ class "proven-info-mark" ] [ text "ℹ" ]
+                                , span [] [ text n ]
+                                ]
+                        )
+                        ps.not_proven
+                    )
+                ]
         ]
 
 
@@ -1090,7 +1142,15 @@ provenDetailsSection iface =
     in
     div []
         [ div [ class "panel cert-panel" ]
-            [ h2 [ class "panel-h2" ] [ text "What Exactly Was Proven" ]
+            [ div [ class "proven-summary-head" ]
+                [ h2 [ class "panel-h2", style "margin" "0" ] [ text "What Exactly Was Proven" ]
+                , proofTierBadge ps
+                ]
+            , if String.isEmpty ps.proof_tier_explanation then
+                text ""
+
+              else
+                p [ class "proven-tier-expl" ] [ text ps.proof_tier_explanation ]
             , ul [ class "proven-guarantees-list" ]
                 (List.map
                     (\g ->
@@ -1101,6 +1161,23 @@ provenDetailsSection iface =
                     )
                     ps.guarantees
                 )
+            , if List.isEmpty ps.not_proven then
+                text ""
+
+              else
+                div [ class "proven-scope-note" ]
+                    [ div [ class "proven-scope-label" ] [ text "Scope / Not Proved by AnTT" ]
+                    , ul [ class "proven-not-list" ]
+                        (List.map
+                            (\n ->
+                                li [ class "proven-not-item" ]
+                                    [ span [ class "proven-info-mark" ] [ text "ℹ" ]
+                                    , span [] [ text n ]
+                                    ]
+                            )
+                            ps.not_proven
+                        )
+                    ]
             ]
         , if List.isEmpty ps.contract_fns then
             text ""
