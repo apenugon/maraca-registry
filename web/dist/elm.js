@@ -10097,57 +10097,6 @@ var $author$project$Views$compactRow = function (s) {
 					]))
 			]));
 };
-var $author$project$Views$heroStat = F3(
-	function (num, label, sub) {
-		return A2(
-			$elm$html$Html$div,
-			_List_fromArray(
-				[
-					$elm$html$Html$Attributes$class('hero-stat')
-				]),
-			_List_fromArray(
-				[
-					A2(
-					$elm$html$Html$div,
-					_List_fromArray(
-						[
-							$elm$html$Html$Attributes$class('hero-stat-num')
-						]),
-					_List_fromArray(
-						[
-							$elm$html$Html$text(num)
-						])),
-					A2(
-					$elm$html$Html$div,
-					_List_fromArray(
-						[
-							$elm$html$Html$Attributes$class('hero-stat-meta')
-						]),
-					_List_fromArray(
-						[
-							A2(
-							$elm$html$Html$div,
-							_List_fromArray(
-								[
-									$elm$html$Html$Attributes$class('hero-stat-label')
-								]),
-							_List_fromArray(
-								[
-									$elm$html$Html$text(label)
-								])),
-							A2(
-							$elm$html$Html$div,
-							_List_fromArray(
-								[
-									$elm$html$Html$Attributes$class('hero-stat-sub')
-								]),
-							_List_fromArray(
-								[
-									$elm$html$Html$text(sub)
-								]))
-						]))
-				]));
-	});
 var $elm$core$List$takeReverse = F3(
 	function (n, list, kept) {
 		takeReverse:
@@ -10364,7 +10313,7 @@ var $author$project$Views$homeView = function (model) {
 											]),
 										_List_fromArray(
 											[
-												$elm$html$Html$text('Package manager & toolchain for Rattle')
+												$elm$html$Html$text('Install Rattle in 30 seconds.')
 											])),
 										A2(
 										$elm$html$Html$p,
@@ -10386,7 +10335,7 @@ var $author$project$Views$homeView = function (model) {
 													[
 														$elm$html$Html$text('Rattle')
 													])),
-												$elm$html$Html$text(' is a Rust-like, dependently-typed language for end-to-end verification of general-purpose programs down to x86-64 Linux bytes. '),
+												$elm$html$Html$text(' is Anthropic\'s new Rust-like language where the compiler mathematically proves your code correct down to x86-64 Linux machine code. Building it from source takes 4–6 hours — '),
 												A2(
 												$elm$html$Html$strong,
 												_List_Nil,
@@ -10394,23 +10343,7 @@ var $author$project$Views$homeView = function (model) {
 													[
 														$elm$html$Html$text('maraca')
 													])),
-												$elm$html$Html$text(' installs the prebuilt Stage-5 compiler + AnTT prover (skipping the 4–6 hour bootstrap) and distributes proof-carrying '),
-												A2(
-												$elm$html$Html$strong,
-												_List_Nil,
-												_List_fromArray(
-													[
-														$elm$html$Html$text('seeds')
-													])),
-												$elm$html$Html$text(' and pure AnTT '),
-												A2(
-												$elm$html$Html$strong,
-												_List_Nil,
-												_List_fromArray(
-													[
-														$elm$html$Html$text('roots')
-													])),
-												$elm$html$Html$text('.')
+												$elm$html$Html$text(' downloads the prebuilt compiler, prover, and package manager in one command.')
 											])),
 										A2(
 										$elm$html$Html$div,
@@ -10428,7 +10361,7 @@ var $author$project$Views$homeView = function (model) {
 													]),
 												_List_fromArray(
 													[
-														$elm$html$Html$text('Install maraca + Rattle 0.1.0 (x86-64 Linux)')
+														$elm$html$Html$text('1. Download maraca + prebuilt Rattle 0.1.0 compiler (x86-64 Linux)')
 													])),
 												A2($author$project$Views$copySnippet, model.af, 'curl -fsSL https://maraca.dev/install.sh | sh'),
 												A2(
@@ -10439,7 +10372,7 @@ var $author$project$Views$homeView = function (model) {
 													]),
 												_List_fromArray(
 													[
-														$elm$html$Html$text('Installs '),
+														$elm$html$Html$text('Downloads static '),
 														A2(
 														$elm$html$Html$code,
 														_List_Nil,
@@ -10455,13 +10388,13 @@ var $author$project$Views$homeView = function (model) {
 															[
 																$elm$html$Html$text('~/.local/bin')
 															])),
-														$elm$html$Html$text(' and downloads the SHA-256 verified Stage-5 '),
+														$elm$html$Html$text(' and verifies + installs the Stage-5 '),
 														A2(
 														$elm$html$Html$code,
 														_List_Nil,
 														_List_fromArray(
 															[
-																$elm$html$Html$text('rattle 0.1.0')
+																$elm$html$Html$text('rattle')
 															])),
 														$elm$html$Html$text(' + '),
 														A2(
@@ -10471,7 +10404,7 @@ var $author$project$Views$homeView = function (model) {
 															[
 																$elm$html$Html$text('antt')
 															])),
-														$elm$html$Html$text(' toolchain (93.2 MB). Requires Bazelisk ('),
+														$elm$html$Html$text(' toolchain (93.2 MB). Needs '),
 														A2(
 														$elm$html$Html$code,
 														_List_Nil,
@@ -10479,7 +10412,7 @@ var $author$project$Views$homeView = function (model) {
 															[
 																$elm$html$Html$text('bazel')
 															])),
-														$elm$html$Html$text(') and '),
+														$elm$html$Html$text(' (Bazelisk) and '),
 														A2(
 														$elm$html$Html$code,
 														_List_Nil,
@@ -10503,13 +10436,13 @@ var $author$project$Views$homeView = function (model) {
 												_List_fromArray(
 													[
 														$elm$html$Html$Attributes$class('btn-gold'),
-														$elm$html$Html$Attributes$href('#/quickstart'),
+														$elm$html$Html$Attributes$href('#/toolchains'),
 														$elm$html$Html$Events$onClick(
-														$author$project$Types$NavigateTo($author$project$Types$QuickStart))
+														$author$project$Types$NavigateTo($author$project$Types$Toolchains))
 													]),
 												_List_fromArray(
 													[
-														$elm$html$Html$text('Getting Started')
+														$elm$html$Html$text('Toolchain Tarball')
 													])),
 												A2(
 												$elm$html$Html$a,
@@ -10553,30 +10486,194 @@ var $author$project$Views$homeView = function (model) {
 								$elm$html$Html$div,
 								_List_fromArray(
 									[
-										$elm$html$Html$Attributes$class('hero-stats')
+										$elm$html$Html$Attributes$class('hero-quickstart-card')
 									]),
 								_List_fromArray(
 									[
-										A3(
-										$author$project$Views$heroStat,
-										$elm$core$String$fromInt(h.bC),
-										'Verified Seeds',
-										'Executable Rattle crates'),
-										A3(
-										$author$project$Views$heroStat,
-										$elm$core$String$fromInt(h.bF),
-										'AnTT Roots',
-										'Mathlib & logic theories'),
-										A3(
-										$author$project$Views$heroStat,
-										$elm$core$String$fromInt(h.bN) + ('/' + $elm$core$String$fromInt(h.bG)),
-										'Verified Together',
-										'Full dep closures · same compiler'),
-										A3(
-										$author$project$Views$heroStat,
-										$author$project$Views$formatCount(h.bD),
-										'Downloads',
-										'Seeds, roots & toolchains')
+										A2(
+										$elm$html$Html$div,
+										_List_fromArray(
+											[
+												$elm$html$Html$Attributes$class('hero-qs-head')
+											]),
+										_List_fromArray(
+											[
+												A2(
+												$elm$html$Html$span,
+												_List_fromArray(
+													[
+														$elm$html$Html$Attributes$class('hero-qs-title')
+													]),
+												_List_fromArray(
+													[
+														$elm$html$Html$text('2. Build & prove your first program')
+													])),
+												A2(
+												$elm$html$Html$a,
+												_List_fromArray(
+													[
+														$elm$html$Html$Attributes$class('hero-qs-link'),
+														$elm$html$Html$Attributes$href('#/quickstart'),
+														$elm$html$Html$Events$onClick(
+														$author$project$Types$NavigateTo($author$project$Types$QuickStart))
+													]),
+												_List_fromArray(
+													[
+														$elm$html$Html$text('Full guide →')
+													]))
+											])),
+										A2(
+										$elm$html$Html$pre,
+										_List_fromArray(
+											[
+												$elm$html$Html$Attributes$class('hero-qs-code')
+											]),
+										_List_fromArray(
+											[
+												A2(
+												$elm$html$Html$code,
+												_List_Nil,
+												_List_fromArray(
+													[
+														$elm$html$Html$text('# Create a new Rattle project\n' + ('maraca new hello_rattle && cd hello_rattle\n\n' + ('# Add a verified library (a \"seed\")\n' + ('maraca add fin_money\n\n' + ('# Compile, check all proofs, and run tests\n' + 'maraca shake')))))
+													]))
+											])),
+										A2(
+										$elm$html$Html$div,
+										_List_fromArray(
+											[
+												$elm$html$Html$Attributes$class('hero-qs-foot')
+											]),
+										_List_fromArray(
+											[
+												A2(
+												$elm$html$Html$span,
+												_List_Nil,
+												_List_fromArray(
+													[
+														$elm$html$Html$text('Everything below is already proved & ready to import.')
+													]))
+											]))
+									]))
+							]))
+					])),
+				A2(
+				$elm$html$Html$div,
+				_List_fromArray(
+					[
+						$elm$html$Html$Attributes$class('stats-ribbon')
+					]),
+				_List_fromArray(
+					[
+						A2(
+						$elm$html$Html$div,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('stats-ribbon-inner')
+							]),
+						_List_fromArray(
+							[
+								A2(
+								$elm$html$Html$span,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('ribbon-item')
+									]),
+								_List_fromArray(
+									[
+										A2(
+										$elm$html$Html$strong,
+										_List_Nil,
+										_List_fromArray(
+											[
+												$elm$html$Html$text(
+												$elm$core$String$fromInt(h.bC))
+											])),
+										$elm$html$Html$text(' Rattle Seeds (verified libraries)')
+									])),
+								A2(
+								$elm$html$Html$span,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('ribbon-dot')
+									]),
+								_List_fromArray(
+									[
+										$elm$html$Html$text('·')
+									])),
+								A2(
+								$elm$html$Html$span,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('ribbon-item')
+									]),
+								_List_fromArray(
+									[
+										A2(
+										$elm$html$Html$strong,
+										_List_Nil,
+										_List_fromArray(
+											[
+												$elm$html$Html$text(
+												$elm$core$String$fromInt(h.bF))
+											])),
+										$elm$html$Html$text(' AnTT Roots (pure proof & mathlib theories)')
+									])),
+								A2(
+								$elm$html$Html$span,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('ribbon-dot')
+									]),
+								_List_fromArray(
+									[
+										$elm$html$Html$text('·')
+									])),
+								A2(
+								$elm$html$Html$span,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('ribbon-item ribbon-ok')
+									]),
+								_List_fromArray(
+									[
+										A2(
+										$elm$html$Html$strong,
+										_List_Nil,
+										_List_fromArray(
+											[
+												$elm$html$Html$text(
+												$elm$core$String$fromInt(h.bN) + ('/' + $elm$core$String$fromInt(h.bG)))
+											])),
+										$elm$html$Html$text(' Verified Together (identical compiler SHA-256)')
+									])),
+								A2(
+								$elm$html$Html$span,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('ribbon-dot')
+									]),
+								_List_fromArray(
+									[
+										$elm$html$Html$text('·')
+									])),
+								A2(
+								$elm$html$Html$span,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('ribbon-item')
+									]),
+								_List_fromArray(
+									[
+										A2(
+										$elm$html$Html$strong,
+										_List_Nil,
+										_List_fromArray(
+											[
+												$elm$html$Html$text(
+												$author$project$Views$formatCount(h.bD))
+											])),
+										$elm$html$Html$text(' downloads')
 									]))
 							]))
 					])),

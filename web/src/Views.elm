@@ -310,40 +310,36 @@ homeView model =
         [ section [ class "hero-band" ]
             [ div [ class "hero-inner" ]
                 [ div [ class "hero-left" ]
-                    [ h1 [ class "hero-heading" ] [ text "Package manager & toolchain for Rattle" ]
+                    [ h1 [ class "hero-heading" ] [ text "Install Rattle in 30 seconds." ]
                     , p [ class "hero-lead" ]
                         [ a [ class "hero-ext-link", href "https://github.com/anthropics/rattle", target "_blank" ] [ text "Rattle" ]
-                        , text " is a Rust-like, dependently-typed language for end-to-end verification of general-purpose programs down to x86-64 Linux bytes. "
+                        , text " is Anthropic's new Rust-like language where the compiler mathematically proves your code correct down to x86-64 Linux machine code. Building it from source takes 4–6 hours — "
                         , strong [] [ text "maraca" ]
-                        , text " installs the prebuilt Stage-5 compiler + AnTT prover (skipping the 4–6 hour bootstrap) and distributes proof-carrying "
-                        , strong [] [ text "seeds" ]
-                        , text " and pure AnTT "
-                        , strong [] [ text "roots" ]
-                        , text "."
+                        , text " downloads the prebuilt compiler, prover, and package manager in one command."
                         ]
                     , div [ class "hero-install-block" ]
                         [ div [ class "hero-install-label" ]
-                            [ text "Install maraca + Rattle 0.1.0 (x86-64 Linux)" ]
+                            [ text "1. Download maraca + prebuilt Rattle 0.1.0 compiler (x86-64 Linux)" ]
                         , copySnippet model.copiedCmd "curl -fsSL https://maraca.dev/install.sh | sh"
                         , div [ class "hero-install-sub" ]
-                            [ text "Installs "
+                            [ text "Downloads static "
                             , code [] [ text "maraca" ]
                             , text " to "
                             , code [] [ text "~/.local/bin" ]
-                            , text " and downloads the SHA-256 verified Stage-5 "
-                            , code [] [ text "rattle 0.1.0" ]
+                            , text " and verifies + installs the Stage-5 "
+                            , code [] [ text "rattle" ]
                             , text " + "
                             , code [] [ text "antt" ]
-                            , text " toolchain (93.2 MB). Requires Bazelisk ("
+                            , text " toolchain (93.2 MB). Needs "
                             , code [] [ text "bazel" ]
-                            , text ") and "
+                            , text " (Bazelisk) and "
                             , code [] [ text "gcc" ]
                             , text "."
                             ]
                         ]
                     , div [ class "hero-links-row" ]
-                        [ a [ class "btn-gold", href "#/quickstart", onClick (NavigateTo QuickStart) ]
-                            [ text "Getting Started" ]
+                        [ a [ class "btn-gold", href "#/toolchains", onClick (NavigateTo Toolchains) ]
+                            [ text "Toolchain Tarball" ]
                         , a [ class "btn-outline-light", href "https://github.com/apenugon/maraca", target "_blank" ]
                             [ text "maraca CLI ↗" ]
                         , a [ class "btn-outline-light", href "https://github.com/apenugon/maraca-registry", target "_blank" ]
@@ -352,11 +348,48 @@ homeView model =
                             [ text "Rattle Repo ↗" ]
                         ]
                     ]
-                , div [ class "hero-stats" ]
-                    [ heroStat (String.fromInt h.total_code_seeds) "Verified Seeds" "Executable Rattle crates"
-                    , heroStat (String.fromInt h.total_roots) "AnTT Roots" "Mathlib & logic theories"
-                    , heroStat (String.fromInt h.verified_together_seeds ++ "/" ++ String.fromInt h.total_seeds) "Verified Together" "Full dep closures · same compiler"
-                    , heroStat (formatCount h.total_downloads) "Downloads" "Seeds, roots & toolchains"
+                , div [ class "hero-quickstart-card" ]
+                    [ div [ class "hero-qs-head" ]
+                        [ span [ class "hero-qs-title" ] [ text "2. Build & prove your first program" ]
+                        , a [ class "hero-qs-link", href "#/quickstart", onClick (NavigateTo QuickStart) ] [ text "Full guide →" ]
+                        ]
+                    , pre [ class "hero-qs-code" ]
+                        [ code []
+                            [ text
+                                ("# Create a new Rattle project\n"
+                                    ++ "maraca new hello_rattle && cd hello_rattle\n\n"
+                                    ++ "# Add a verified library (a \"seed\")\n"
+                                    ++ "maraca add fin_money\n\n"
+                                    ++ "# Compile, check all proofs, and run tests\n"
+                                    ++ "maraca shake"
+                                )
+                            ]
+                        ]
+                    , div [ class "hero-qs-foot" ]
+                        [ span [] [ text "Everything below is already proved & ready to import." ] ]
+                    ]
+                ]
+            ]
+        , div [ class "stats-ribbon" ]
+            [ div [ class "stats-ribbon-inner" ]
+                [ span [ class "ribbon-item" ]
+                    [ strong [] [ text (String.fromInt h.total_code_seeds) ]
+                    , text " Rattle Seeds (verified libraries)"
+                    ]
+                , span [ class "ribbon-dot" ] [ text "·" ]
+                , span [ class "ribbon-item" ]
+                    [ strong [] [ text (String.fromInt h.total_roots) ]
+                    , text " AnTT Roots (pure proof & mathlib theories)"
+                    ]
+                , span [ class "ribbon-dot" ] [ text "·" ]
+                , span [ class "ribbon-item ribbon-ok" ]
+                    [ strong [] [ text (String.fromInt h.verified_together_seeds ++ "/" ++ String.fromInt h.total_seeds) ]
+                    , text " Verified Together (identical compiler SHA-256)"
+                    ]
+                , span [ class "ribbon-dot" ] [ text "·" ]
+                , span [ class "ribbon-item" ]
+                    [ strong [] [ text (formatCount h.total_downloads) ]
+                    , text " downloads"
                     ]
                 ]
             ]
