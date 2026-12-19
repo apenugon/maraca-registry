@@ -8562,7 +8562,7 @@ var $author$project$Views$proofInline = F2(
 				]),
 			_List_fromArray(
 				[
-					$elm$html$Html$text('✓ Proved · 0 axioms')
+					$elm$html$Html$text('✓ Verified')
 				])) : (proved ? A2(
 			$elm$html$Html$span,
 			_List_fromArray(
@@ -8572,7 +8572,7 @@ var $author$project$Views$proofInline = F2(
 			_List_fromArray(
 				[
 					$elm$html$Html$text(
-					'✓ Proved · ' + ($elm$core$String$fromInt(axioms) + ' axioms'))
+					'✓ Verified · ' + ($elm$core$String$fromInt(axioms) + ' axioms'))
 				])) : A2(
 			$elm$html$Html$span,
 			_List_fromArray(
@@ -8862,8 +8862,11 @@ var $author$project$Views$detailView = F2(
 													_List_fromArray(
 														[
 															$elm$html$Html$text(
-															(d.a2.aR && ($elm$core$List$length(d.a2.a1) > 1)) ? ('✓ Verified Together (' + ($elm$core$String$fromInt(
-																$elm$core$List$length(d.a2.a1)) + (' pkgs) · ' + ($elm$core$String$fromInt(d.a2.aQ) + ' axioms')))) : (d.a2.aR ? ('✓ Verified · ' + ($elm$core$String$fromInt(d.a2.aQ) + ' axioms')) : '! Closure Unverified'))
+															function () {
+																var axSuffix = (!d.a2.aQ) ? '' : (' · ' + ($elm$core$String$fromInt(d.a2.aQ) + ' axioms'));
+																return (d.a2.aR && ($elm$core$List$length(d.a2.a1) > 1)) ? ('✓ Verified Together (' + ($elm$core$String$fromInt(
+																	$elm$core$List$length(d.a2.a1)) + (' pkgs)' + axSuffix))) : (d.a2.aR ? ('✓ Verified' + axSuffix) : '! Closure Unverified');
+															}())
 														]))
 												])),
 											A2(
@@ -9234,7 +9237,7 @@ var $elm$html$Html$Attributes$checked = $elm$html$Html$Attributes$boolProperty('
 var $author$project$Views$proofInlineSummary = function (s) {
 	if (s.aR) {
 		var label = (s.a3 > 1) ? ('✓ Verified together (' + ($elm$core$String$fromInt(s.a3) + ')')) : '✓ Verified';
-		var axText = (!s.aQ) ? ' · 0 axioms' : (' · ' + ($elm$core$String$fromInt(s.aQ) + ' axioms'));
+		var axText = (!s.aQ) ? '' : (' · ' + ($elm$core$String$fromInt(s.aQ) + ' axioms'));
 		return A2(
 			$elm$html$Html$span,
 			_List_fromArray(

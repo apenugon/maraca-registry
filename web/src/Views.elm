@@ -137,7 +137,7 @@ proofInlineSummary s =
 
             axText =
                 if s.transitive_axioms == 0 then
-                    " · 0 axioms"
+                    ""
 
                 else
                     " · " ++ String.fromInt s.transitive_axioms ++ " axioms"
@@ -167,11 +167,11 @@ proofInlineSummary s =
 proofInline : Bool -> Int -> Html msg
 proofInline proved axioms =
     if proved && axioms == 0 then
-        span [ class "proof-inline proof-ok" ] [ text "✓ Proved · 0 axioms" ]
+        span [ class "proof-inline proof-ok" ] [ text "✓ Verified" ]
 
     else if proved then
         span [ class "proof-inline proof-axioms" ]
-            [ text ("✓ Proved · " ++ String.fromInt axioms ++ " axioms") ]
+            [ text ("✓ Verified · " ++ String.fromInt axioms ++ " axioms") ]
 
     else
         span [ class "proof-inline proof-warn" ] [ text "! Unproved" ]
@@ -741,15 +741,22 @@ detailView model d =
                                 )
                             ]
                             [ text
-                                (if d.closure.verified_together && List.length d.closure.checked_packages > 1 then
+                                (let
+                                    axSuffix =
+                                        if d.closure.transitive_axioms == 0 then
+                                            ""
+
+                                        else
+                                            " · " ++ String.fromInt d.closure.transitive_axioms ++ " axioms"
+                                 in
+                                 if d.closure.verified_together && List.length d.closure.checked_packages > 1 then
                                     "✓ Verified Together ("
                                         ++ String.fromInt (List.length d.closure.checked_packages)
-                                        ++ " pkgs) · "
-                                        ++ String.fromInt d.closure.transitive_axioms
-                                        ++ " axioms"
+                                        ++ " pkgs)"
+                                        ++ axSuffix
 
                                  else if d.closure.verified_together then
-                                    "✓ Verified · " ++ String.fromInt d.closure.transitive_axioms ++ " axioms"
+                                    "✓ Verified" ++ axSuffix
 
                                  else
                                     "! Closure Unverified"
