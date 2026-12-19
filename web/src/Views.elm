@@ -548,7 +548,7 @@ directoryView isRoots model =
 
         sub =
             if isRoots then
-                "Pure .antt libraries checked directly by AnTT. Seeds grow from roots."
+                "Pure .antt proof libraries checked directly by AnTT. Roots grow from seeds."
 
             else
                 "Executable proof-carrying Rattle libraries and binaries with machine-checked contracts."
@@ -1171,7 +1171,7 @@ docsView model =
             [ h2 [ class "docs-heading" ] [ text "Seeds & Roots: Two Kinds of Packages" ]
             , p [ class "docs-lead" ]
                 [ text "In maraca, "
-                , strong [] [ text "seeds grow from roots" ]
+                , strong [] [ text "roots grow from seeds" ]
                 , text ". Executable Rattle libraries are "
                 , strong [] [ text "seeds" ]
                 , text ", while the pure mathematical theories and proof libraries they build on are "

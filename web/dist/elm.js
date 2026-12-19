@@ -11207,7 +11207,7 @@ var $author$project$Views$sortFromString = function (v) {
 };
 var $author$project$Views$directoryView = F2(
 	function (isRoots, model) {
-		var sub = isRoots ? 'Pure .antt libraries checked directly by AnTT. Seeds grow from roots.' : 'Executable proof-carrying Rattle libraries and binaries with machine-checked contracts.';
+		var sub = isRoots ? 'Pure .antt proof libraries checked directly by AnTT. Roots grow from seeds.' : 'Executable proof-carrying Rattle libraries and binaries with machine-checked contracts.';
 		var keywords = isRoots ? _List_fromArray(
 			['mathlib', 'cubical', 'reals', 'algebra', 'solver', 'seplogic', 'rattle', 'semantics', 'floats']) : _List_fromArray(
 			['finance', 'money', 'allocation', 'ledger', 'lots', 'settlement', 'accounting', 'verified']);
@@ -11753,7 +11753,7 @@ var $author$project$Views$docsView = function (model) {
 								_List_Nil,
 								_List_fromArray(
 									[
-										$elm$html$Html$text('seeds grow from roots')
+										$elm$html$Html$text('roots grow from seeds')
 									])),
 								$elm$html$Html$text('. Executable Rattle libraries are '),
 								A2(
