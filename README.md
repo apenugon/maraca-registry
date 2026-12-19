@@ -61,3 +61,6 @@ cargo test
 Integration tests (`tests/api.rs`) cover publish, SHA-256 mismatch rejection,
 search + verified filter, detail + reverse deps, download counter increment,
 sparse index, toolchain upload/download, and auth gating.
+## License
+
+Licensed under the [Apache License, Version 2.0](LICENSE).
