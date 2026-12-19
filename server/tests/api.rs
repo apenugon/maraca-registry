@@ -1,0 +1,435 @@
+//! Integration tests exercising the full HTTP surface via `tower::ServiceExt::oneshot`.
+use std::sync::Arc;
+
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use maraca_registry::{build_app, AppConfig};
+use maraca_registry::storage::Storage;
+use tower::ServiceExt;
+
+use base64::Engine;
+
+fn make_app(dir: &std::path::Path) -> axum::Router {
+    let storage = Storage::new(dir.to_path_buf());
+    let config = Arc::new(AppConfig { auth_token: None });
+    build_app(storage, config, &dir.join("web").to_string_lossy().into_owned())
+}
+
+fn publish_body(name: &str, version: &str, tarball: &[u8], sha: &str) -> String {
+    serde_json::to_string(&serde_json::json!({
+        "name": name,
+        "version": version,
+        "edition": "2026",
+        "kind": "lib",
+        "description": "money lib",
+        "license": "Apache-2.0",
+        "repository": "https://example.com/repo",
+        "keywords": ["finance"],
+        "readme": "# readme",
+        "dependencies": [{"name": "fin_money", "version_req": "0.1.0", "optional": false}],
+        "verification": {
+            "proved": true,
+            "axioms": 0,
+            "unproved_modules": 0,
+            "proof_holes": 0,
+            "spec_files": 3,
+            "proof_files": 2,
+            "tests_passed": 19,
+            "rattle_version": "0.1.0",
+            "compiler_sha256": "abc",
+            "verified_at": "2026-12-19T00:00:00Z"
+        },
+        "tarball_base64": base64::engine::general_purpose::STANDARD.encode(tarball),
+        "tarball_sha256": sha,
+    }))
+    .unwrap()
+}
+
+fn sha256(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    h.update(bytes);
+    hex::encode(h.finalize())
+}
+
+async fn body_string(response: axum::response::Response) -> String {
+    let body = axum::body::to_bytes(response.into_body(), 64 * 1024 * 1024)
+        .await
+        .unwrap();
+    String::from_utf8(body.to_vec()).unwrap()
+}
+
+async fn get_json(app: axum::Router, uri: &str) -> (StatusCode, serde_json::Value) {
+    let resp = app
+        .oneshot(Request::get(uri).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let status = resp.status();
+    let text = body_string(resp).await;
+    (status, serde_json::from_str(&text).unwrap_or_default())
+}
+
+async fn put_text(app: axum::Router, uri: &str, body: &str) -> (StatusCode, String) {
+    let resp = app
+        .oneshot(
+            Request::put(uri)
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = resp.status();
+    (status, body_string(resp).await)
+}
+
+#[tokio::test]
+async fn health_starts_empty() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = make_app(dir.path());
+    let (status, json) = get_json(app, "/api/v1/health").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["status"], "ok");
+    assert_eq!(json["total_seeds"], 0);
+    assert_eq!(json["toolchains"], 0);
+}
+
+#[tokio::test]
+async fn publish_validates_sha_and_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = make_app(dir.path());
+    let tarball = b"fake tarball bytes".to_vec();
+
+    // Mismatched SHA -> 400
+    let (status, _) = put_text(
+        app.clone(),
+        "/api/v1/seeds/publish",
+        &publish_body("fin_money", "0.1.0", &tarball, "deadbeef"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // Invalid name -> 400
+    let (status, _) = put_text(
+        app.clone(),
+        "/api/v1/seeds/publish",
+        &publish_body("Bad Name!", "0.1.0", &tarball, &sha256(&tarball)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // Valid publish -> 201
+    let (status, body) = put_text(
+        app.clone(),
+        "/api/v1/seeds/publish",
+        &publish_body("fin_money", "0.1.0", &tarball, &sha256(&tarball)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let json: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(json["ok"], true);
+    assert_eq!(json["sha256"], sha256(&tarball));
+
+    // Blob on disk
+    assert!(dir.path().join("blobs/seeds/fin_money-0.1.0.tar.gz").exists());
+    // db.json persisted
+    assert!(dir.path().join("db.json").exists());
+
+    // Idempotent re-publish of same version
+    let (status, _) = put_text(
+        app.clone(),
+        "/api/v1/seeds/publish",
+        &publish_body("fin_money", "0.1.0", &tarball, &sha256(&tarball)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, json) = get_json(app, "/api/v1/seeds/fin_money").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["versions"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn search_verified_filter_and_sort() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = make_app(dir.path());
+    let tarball = b"seed".to_vec();
+
+    for (name, proved) in [("alpha", true), ("beta", false)] {
+        let mut body: serde_json::Value =
+            serde_json::from_str(&publish_body(name, "0.1.0", &tarball, &sha256(&tarball)))
+                .unwrap();
+        body["verification"]["proved"] = serde_json::json!(proved);
+        let (status, _) = put_text(
+            app.clone(),
+            "/api/v1/seeds/publish",
+            &serde_json::to_string(&body).unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+    }
+
+    let (status, json) = get_json(app.clone(), "/api/v1/seeds").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["total"], 2);
+
+    let (status, json) = get_json(app.clone(), "/api/v1/seeds?verified=true").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["total"], 1);
+    assert_eq!(json["seeds"][0]["name"], "alpha");
+
+    let (_, json) = get_json(app, "/api/v1/seeds?q=beta").await;
+    assert_eq!(json["total"], 1);
+}
+
+#[tokio::test]
+async fn detail_reverse_deps_and_download_counter() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = make_app(dir.path());
+    let tarball = b"seed-bytes".to_vec();
+
+    // Publish `fin_money`, then `rattle_dinero` which depends on it.
+    for (name, deps) in [
+        ("fin_money", vec![] as Vec<serde_json::Value>),
+        (
+            "rattle_dinero",
+            vec![serde_json::json!({"name": "fin_money", "version_req": "0.1.0", "optional": false})],
+        ),
+    ] {
+        let mut body: serde_json::Value =
+            serde_json::from_str(&publish_body(name, "0.1.0", &tarball, &sha256(&tarball)))
+                .unwrap();
+        body["dependencies"] = serde_json::json!(deps);
+        let (status, _) = put_text(
+            app.clone(),
+            "/api/v1/seeds/publish",
+            &serde_json::to_string(&body).unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+    }
+
+    // 404 for unknown seed
+    let (status, _) = get_json(app.clone(), "/api/v1/seeds/nope").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Detail includes reverse dependency
+    let (status, json) = get_json(app.clone(), "/api/v1/seeds/fin_money").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["reverse_dependencies"][0], "rattle_dinero");
+    assert_eq!(json["latest_version"], "0.1.0");
+
+    // Download: headers + counter increment
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::get("/api/v1/seeds/fin_money/0.1.0/download")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_eq!(
+        resp.headers()["content-type"],
+        "application/gzip"
+    );
+    assert_eq!(
+        resp.headers()["content-disposition"],
+        "attachment; filename=\"fin_money-0.1.0.tar.gz\""
+    );
+    assert_eq!(
+        resp.headers()["x-seed-sha256"],
+        sha256(&tarball)
+    );
+    let bytes = axum::body::to_bytes(resp.into_body(), 1024 * 1024)
+        .await
+        .unwrap();
+    assert_eq!(bytes.as_ref(), &tarball[..]);
+
+    let (_, json) = get_json(app.clone(), "/api/v1/seeds/fin_money").await;
+    assert_eq!(json["downloads"], 1);
+
+    // Second download -> 2
+    let resp = app.clone()
+        .oneshot(
+            Request::get("/api/v1/seeds/fin_money/0.1.0/download")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let (_, json) = body_json(app, "/api/v1/seeds/fin_money").await;
+    assert_eq!(json["downloads"], 2);
+}
+
+async fn body_json(app: axum::Router, uri: &str) -> (StatusCode, serde_json::Value) {
+    get_json(app, uri).await
+}
+
+#[tokio::test]
+async fn sparse_index_endpoints() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = make_app(dir.path());
+    let tarball = b"idx".to_vec();
+    let (status, _) = put_text(
+        app.clone(),
+        "/api/v1/seeds/publish",
+        &publish_body("fin_money", "0.1.0", &tarball, &sha256(&tarball)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    for uri in [
+        "/index/fin_money",
+        "/index/1/fin_money",
+        "/index/2/fin_money",
+        "/index/3/f/fin_money",
+    ] {
+        let resp = app
+            .clone()
+            .oneshot(Request::get(uri).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK, "uri: {uri}");
+        let text = body_string(resp).await;
+        let line: serde_json::Value =
+            serde_json::from_str(text.trim()).unwrap();
+        assert_eq!(line["name"], "fin_money");
+        assert_eq!(line["vers"], "0.1.0");
+        assert_eq!(line["cksum"], sha256(&tarball));
+        assert_eq!(line["proved"], true);
+        assert_eq!(line["axioms"], 0);
+        assert_eq!(line["yanked"], false);
+    }
+
+    // Unknown seed -> 404
+    let resp = app
+        .oneshot(Request::get("/index/nothing").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn toolchain_upload_download() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = make_app(dir.path());
+    let archive = b"zstd-archive-bytes".to_vec();
+    let archive_sha = sha256(&archive);
+
+    // Mismatched archive sha -> 400
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::put("/api/v1/toolchains/0.1.0/x86_64-linux")
+                .header("x-rattle-sha256", "ra")
+                .header("x-antt-sha256", "an")
+                .header("x-archive-sha256", "mismatch")
+                .body(Body::from(archive.clone()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+
+    // Valid upload -> 201
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::put("/api/v1/toolchains/0.1.0/x86_64-linux")
+                .header("x-rattle-sha256", "ra")
+                .header("x-antt-sha256", "an")
+                .header("x-archive-sha256", &archive_sha)
+                .body(Body::from(archive.clone()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let json: serde_json::Value = serde_json::from_str(&body_string(resp).await).unwrap();
+    assert_eq!(json["ok"], true);
+    assert_eq!(json["archive_sha256"], archive_sha);
+
+    // List
+    let (status, json) = get_json(app.clone(), "/api/v1/toolchains").await;
+    assert_eq!(status, StatusCode::OK);
+    let t = &json["toolchains"][0];
+    assert_eq!(t["version"], "0.1.0");
+    assert_eq!(t["target"], "x86_64-linux");
+    assert_eq!(
+        t["download_url"],
+        "/api/v1/toolchains/0.1.0/x86_64-linux/download"
+    );
+
+    // Download
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::get("/api/v1/toolchains/0.1.0/x86_64-linux/download")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_eq!(resp.headers()["content-type"], "application/zstd");
+    assert_eq!(resp.headers()["x-archive-sha256"], archive_sha);
+    let bytes = axum::body::to_bytes(resp.into_body(), 1024 * 1024)
+        .await
+        .unwrap();
+    assert_eq!(bytes.as_ref(), &archive[..]);
+
+    // Counter incremented
+    let (_, json) = get_json(app, "/api/v1/toolchains").await;
+    assert_eq!(json["toolchains"][0]["downloads"], 1);
+
+    // Health reflects toolchain count even after reloading from disk
+    let reloaded = Storage::new(dir.path().to_path_buf());
+    reloaded.load().await.unwrap();
+    let app2 = build_app(
+        reloaded,
+        Arc::new(AppConfig { auth_token: None }),
+        &dir.path().join("web").to_string_lossy().into_owned(),
+    );
+    let (_, json) = get_json(app2, "/api/v1/health").await;
+    assert_eq!(json["toolchains"], 1);
+}
+
+#[tokio::test]
+async fn auth_token_gates_puts() {
+    let dir = tempfile::tempdir().unwrap();
+    let storage = Storage::new(dir.path().to_path_buf());
+    let config = Arc::new(AppConfig {
+        auth_token: Some("secret".into()),
+    });
+    let app = build_app(storage, config, &dir.path().join("web").to_string_lossy().into_owned());
+
+    let tarball = b"auth".to_vec();
+    // No token -> 401
+    let (status, _) = put_text(
+        app.clone(),
+        "/api/v1/seeds/publish",
+        &publish_body("auth_seed", "0.1.0", &tarball, &sha256(&tarball)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    // Good token -> 201
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::put("/api/v1/seeds/publish")
+                .header("authorization", "Bearer secret")
+                .body(Body::from(publish_body(
+                    "auth_seed",
+                    "0.1.0",
+                    &tarball,
+                    &sha256(&tarball),
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+}

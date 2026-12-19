@@ -1,0 +1,1173 @@
+module Views exposing (routeToHash, view)
+
+import Html exposing (..)
+import Html.Attributes exposing (..)
+import Html.Events exposing (on, onClick, onInput, onSubmit)
+import Json.Decode as Decode
+import Types exposing (..)
+
+
+
+-- HELPERS
+
+
+formatCount : Int -> String
+formatCount n =
+    if n >= 1000000 then
+        trimFloat (toFloat n / 1000000) ++ "M"
+
+    else if n >= 1000 then
+        trimFloat (toFloat n / 1000) ++ "k"
+
+    else
+        String.fromInt n
+
+
+trimFloat : Float -> String
+trimFloat f =
+    let
+        tenths =
+            round (f * 10)
+
+        whole =
+            tenths // 10
+
+        frac =
+            modBy 10 tenths
+    in
+    if frac == 0 then
+        String.fromInt whole
+
+    else
+        String.fromInt whole ++ "." ++ String.fromInt frac
+
+
+formatBytes : Int -> String
+formatBytes b =
+    if b >= 1024 * 1024 * 1024 then
+        trimFloat (toFloat b / 1024 / 1024 / 1024) ++ " GB"
+
+    else if b >= 1024 * 1024 then
+        trimFloat (toFloat b / 1024 / 1024) ++ " MB"
+
+    else if b >= 1024 then
+        trimFloat (toFloat b / 1024) ++ " KB"
+
+    else
+        String.fromInt b ++ " B"
+
+
+shortHash : String -> String
+shortHash h =
+    if String.length h > 16 then
+        String.left 16 h ++ "…"
+
+    else
+        h
+
+
+shortTimestamp : String -> String
+shortTimestamp ts =
+    if String.length ts >= 16 then
+        String.left 10 ts ++ " " ++ String.slice 11 16 ts ++ " UTC"
+
+    else
+        ts
+
+
+routeToHash : Route -> String
+routeToHash r =
+    case r of
+        Home ->
+            "#/"
+
+        SeedsList ->
+            "#/seeds"
+
+        Roots ->
+            "#/roots"
+
+        SeedDetail n ->
+            "#/seeds/" ++ n
+
+        Toolchains ->
+            "#/toolchains"
+
+        QuickStart ->
+            "#/quickstart"
+
+
+installCmdFor : String -> String -> String
+installCmdFor kind name =
+    if kind == "root" then
+        "maraca add --root " ++ name
+
+    else
+        "maraca add " ++ name
+
+
+copySnippet : Maybe String -> String -> Html Msg
+copySnippet copiedCmd cmd =
+    let
+        isCopied =
+            copiedCmd == Just cmd
+    in
+    div [ class "cmd-bar" ]
+        [ code [ class "cmd-text" ] [ text cmd ]
+        , button
+            [ class "cmd-copy"
+            , type_ "button"
+            , onClick (CopyInstall cmd)
+            , title "Copy command"
+            ]
+            [ text (if isCopied then "Copied" else "Copy") ]
+        ]
+
+
+proofInline : Bool -> Int -> Html msg
+proofInline proved axioms =
+    if proved && axioms == 0 then
+        span [ class "proof-inline proof-ok" ] [ text "✓ Proved · 0 axioms" ]
+
+    else if proved then
+        span [ class "proof-inline proof-axioms" ]
+            [ text ("✓ Proved · " ++ String.fromInt axioms ++ " axioms") ]
+
+    else
+        span [ class "proof-inline proof-warn" ] [ text "! Unproved" ]
+
+
+kindPill : String -> Html msg
+kindPill kind =
+    if kind == "root" then
+        span [ class "kind-pill kind-root" ] [ text "root" ]
+
+    else if kind == "bin" then
+        span [ class "kind-pill kind-bin" ] [ text "bin" ]
+
+    else
+        span [ class "kind-pill kind-lib" ] [ text "seed" ]
+
+
+
+-- ROOT LAYOUT
+
+
+view : Data -> Html Msg
+view model =
+    div [ class "site" ]
+        [ topHeader model
+        , main_ [ class "site-main" ] [ pageView model ]
+        , footerView model
+        ]
+
+
+topHeader : Data -> Html Msg
+topHeader model =
+    header [ class "topbar" ]
+        [ div [ class "topbar-inner" ]
+            [ a [ class "topbar-brand", href "#/", onClick (NavigateTo Home) ]
+                [ span [ class "brand-mark" ] []
+                , span [ class "brand-word" ] [ text "maraca.dev" ]
+                ]
+            , Html.form [ class "topbar-search", onSubmit SubmitSearch ]
+                [ input
+                    [ class "topbar-search-input"
+                    , type_ "search"
+                    , placeholder "Search seeds and AnTT roots (e.g. fin_money, antt_reals)…"
+                    , value model.query
+                    , onInput QueryChanged
+                    ]
+                    []
+                , button [ class "topbar-search-btn", type_ "submit" ] [ text "Search" ]
+                ]
+            , nav [ class "topbar-nav" ]
+                [ topLink model.route SeedsList "Browse Seeds"
+                , topLink model.route Roots "AnTT Roots"
+                , topLink model.route Toolchains "Toolchains"
+                , topLink model.route QuickStart "Docs"
+                ]
+            ]
+        ]
+
+
+topLink : Route -> Route -> String -> Html Msg
+topLink current target label =
+    a
+        [ class ("topbar-link" ++ (if current == target then " topbar-link-active" else ""))
+        , href (routeToHash target)
+        , onClick (NavigateTo target)
+        ]
+        [ text label ]
+
+
+pageView : Data -> Html Msg
+pageView model =
+    case model.route of
+        Home ->
+            homeView model
+
+        SeedsList ->
+            directoryView False model
+
+        Roots ->
+            directoryView True model
+
+        SeedDetail _ ->
+            case model.seedDetail of
+                Loaded d ->
+                    detailView model d
+
+                DetailLoading ->
+                    div [ class "container" ] [ div [ class "state-box" ] [ text "Loading package metadata and verification certificate…" ] ]
+
+                NotRequested ->
+                    div [ class "container" ] [ div [ class "state-box" ] [ text "Loading package…" ] ]
+
+                DetailFailed _ ->
+                    div [ class "container" ] [ div [ class "state-box state-err" ] [ text "Package not found in registry." ] ]
+
+        Toolchains ->
+            toolchainsView model
+
+        QuickStart ->
+            docsView model
+
+
+
+-- HOME (crates.io + PyPI inspired overview)
+
+
+homeView : Data -> Html Msg
+homeView model =
+    let
+        h =
+            model.health
+
+        codeSeeds =
+            List.filter (\s -> s.kind /= "root") model.allPackages
+
+        rootLibs =
+            List.filter (\s -> s.kind == "root") model.allPackages
+    in
+    div []
+        [ section [ class "hero-band" ]
+            [ div [ class "hero-inner" ]
+                [ div [ class "hero-left" ]
+                    [ h1 [ class "hero-heading" ] [ text "The Rattle package & proof registry" ]
+                    , p [ class "hero-lead" ]
+                        [ text "Install machine-checked Rattle "
+                        , strong [] [ text "seeds" ]
+                        , text ", pure AnTT "
+                        , strong [] [ text "roots" ]
+                        , text " (mathlib & program logics), and prebuilt Stage-5 compiler toolchains."
+                        ]
+                    , div [ class "hero-cta-row" ]
+                        [ a [ class "btn-gold", href "#/toolchains", onClick (NavigateTo Toolchains) ]
+                            [ text "Install Rattle 0.1.0" ]
+                        , a [ class "btn-outline-light", href "#/quickstart", onClick (NavigateTo QuickStart) ]
+                            [ text "Getting Started" ]
+                        ]
+                    , div [ class "hero-cmd-wrap" ]
+                        [ copySnippet model.copiedCmd "maraca toolchain install 0.1.0 && maraca add fin_money" ]
+                    ]
+                , div [ class "hero-stats" ]
+                    [ heroStat (String.fromInt h.total_code_seeds) "Verified Seeds" "Executable Rattle crates"
+                    , heroStat (String.fromInt h.total_roots) "AnTT Roots" "Mathlib & logic theories"
+                    , heroStat (String.fromInt h.verified_seeds ++ "/" ++ String.fromInt h.total_seeds) "Machine-Checked" "100% proved packages"
+                    , heroStat (formatCount h.total_downloads) "Downloads" "Seeds, roots & toolchains"
+                    ]
+                ]
+            ]
+        , div [ class "container home-body" ]
+            [ div [ class "home-columns" ]
+                [ div [ class "dir-panel" ]
+                    [ div [ class "dir-panel-head" ]
+                        [ h2 [ class "dir-panel-title" ] [ text "Verified Rattle Seeds" ]
+                        , a [ class "dir-panel-more", href "#/seeds", onClick (NavigateTo SeedsList) ]
+                            [ text ("View all " ++ String.fromInt (List.length codeSeeds) ++ " →") ]
+                        ]
+                    , div [ class "pkg-list" ]
+                        (if List.isEmpty codeSeeds then
+                            [ div [ class "pkg-empty" ] [ text "Loading seeds…" ] ]
+
+                         else
+                            List.map compactRow (List.take 9 codeSeeds)
+                        )
+                    ]
+                , div [ class "dir-panel" ]
+                    [ div [ class "dir-panel-head" ]
+                        [ h2 [ class "dir-panel-title" ] [ text "AnTT Mathlib & Logic Roots" ]
+                        , a [ class "dir-panel-more", href "#/roots", onClick (NavigateTo Roots) ]
+                            [ text ("View all " ++ String.fromInt (List.length rootLibs) ++ " →") ]
+                        ]
+                    , div [ class "pkg-list" ]
+                        (if List.isEmpty rootLibs then
+                            [ div [ class "pkg-empty" ] [ text "Loading AnTT roots…" ] ]
+
+                         else
+                            List.map compactRow (List.take 9 rootLibs)
+                        )
+                    ]
+                ]
+            , section [ class "topics-section" ]
+                [ div [ class "dir-panel-head" ]
+                    [ h2 [ class "dir-panel-title" ] [ text "Browse by Topic" ]
+                    ]
+                , div [ class "topics-grid" ]
+                    [ topicTile SeedsList "finance" "Verified money, ledgers & settlement"
+                    , topicTile SeedsList "allocation" "Hamilton largest-remainder proofs"
+                    , topicTile SeedsList "ledger" "Double-entry AllCurZero invariants"
+                    , topicTile SeedsList "lots" "FIFO / LIFO / HIFO cost basis"
+                    , topicTile Roots "mathlib" "Core AnTT stdlib, algebra & analysis"
+                    , topicTile Roots "cubical" "Cubical HoTT, HITs & univalence"
+                    , topicTile Roots "reals" "Constructive & classical real numbers"
+                    , topicTile Roots "seplogic" "Iris separation logic & ownership"
+                    ]
+                ]
+            ]
+        ]
+
+
+heroStat : String -> String -> String -> Html msg
+heroStat num label sub =
+    div [ class "hero-stat" ]
+        [ div [ class "hero-stat-num" ] [ text num ]
+        , div [ class "hero-stat-meta" ]
+            [ div [ class "hero-stat-label" ] [ text label ]
+            , div [ class "hero-stat-sub" ] [ text sub ]
+            ]
+        ]
+
+
+compactRow : SeedSummary -> Html Msg
+compactRow s =
+    a [ class "compact-row", href (routeToHash (SeedDetail s.name)), onClick (NavigateTo (SeedDetail s.name)) ]
+        [ div [ class "compact-row-main" ]
+            [ div [ class "compact-row-top" ]
+                [ span [ class "pkg-name" ] [ text s.name ]
+                , span [ class "pkg-ver" ] [ text ("v" ++ s.latest_version) ]
+                , proofInline s.proved s.axioms
+                ]
+            , p [ class "compact-row-desc" ] [ text s.description ]
+            ]
+        , div [ class "compact-row-right" ]
+            [ span [ class "row-stat-primary" ]
+                [ text
+                    (if s.kind == "root" then
+                        formatCount s.tests_passed ++ " decls"
+
+                     else
+                        String.fromInt s.tests_passed ++ " tests"
+                    )
+                ]
+            , span [ class "row-stat-sub" ] [ text (formatCount s.downloads ++ " dl") ]
+            ]
+        ]
+
+
+topicTile : Route -> String -> String -> Html Msg
+topicTile targetRoute kw desc =
+    button
+        [ class "topic-tile"
+        , type_ "button"
+        , onClick (FilterByKeyword targetRoute kw)
+        ]
+        [ span [ class "topic-name" ] [ text ("#" ++ kw) ]
+        , span [ class "topic-desc" ] [ text desc ]
+        ]
+
+
+
+-- DIRECTORY VIEW (crates.io/crates & PyPI search list)
+
+
+directoryView : Bool -> Data -> Html Msg
+directoryView isRoots model =
+    let
+        filtered =
+            if model.zeroAxiomsOnly then
+                List.filter (\s -> s.axioms == 0) model.seeds
+
+            else
+                model.seeds
+
+        keywords =
+            if isRoots then
+                [ "mathlib", "cubical", "reals", "algebra", "solver", "seplogic", "rattle", "semantics", "floats" ]
+
+            else
+                [ "finance", "money", "allocation", "ledger", "lots", "settlement", "accounting", "verified" ]
+
+        heading =
+            if isRoots then
+                "AnTT Roots — Pure Proof & Mathlib Libraries"
+
+            else
+                "Verified Rattle Seeds"
+
+        sub =
+            if isRoots then
+                "Pure .antt libraries checked directly by AnTT. Seeds grow from roots."
+
+            else
+                "Executable proof-carrying Rattle libraries and binaries with machine-checked contracts."
+    in
+    div [ class "container dir-page" ]
+        [ div [ class "dir-header" ]
+            [ div []
+                [ h1 [ class "dir-title" ] [ text heading ]
+                , p [ class "dir-sub" ] [ text sub ]
+                ]
+            ]
+        , div [ class "dir-layout" ]
+            [ aside [ class "dir-sidebar" ]
+                [ div [ class "filter-box" ]
+                    [ h3 [ class "filter-title" ] [ text "Package Type" ]
+                    , div [ class "filter-links" ]
+                        [ a
+                            [ class ("filter-link" ++ (if not isRoots then " filter-link-active" else ""))
+                            , href "#/seeds"
+                            , onClick (NavigateTo SeedsList)
+                            ]
+                            [ span [] [ text "Rattle Seeds" ]
+                            , span [ class "filter-count" ] [ text (String.fromInt model.health.total_code_seeds) ]
+                            ]
+                        , a
+                            [ class ("filter-link" ++ (if isRoots then " filter-link-active" else ""))
+                            , href "#/roots"
+                            , onClick (NavigateTo Roots)
+                            ]
+                            [ span [] [ text "AnTT Roots" ]
+                            , span [ class "filter-count" ] [ text (String.fromInt model.health.total_roots) ]
+                            ]
+                        ]
+                    ]
+                , div [ class "filter-box" ]
+                    [ h3 [ class "filter-title" ] [ text "Verification" ]
+                    , label [ class "check-row" ]
+                        [ input [ type_ "checkbox", checked model.verifiedOnly, onClick ToggleVerifiedOnly ] []
+                        , span [] [ text "Machine-checked only" ]
+                        ]
+                    , label [ class "check-row" ]
+                        [ input [ type_ "checkbox", checked model.zeroAxiomsOnly, onClick ToggleZeroAxiomsOnly ] []
+                        , span [] [ text "Zero axioms only" ]
+                        ]
+                    ]
+                , div [ class "filter-box" ]
+                    [ h3 [ class "filter-title" ] [ text "Keywords" ]
+                    , div [ class "filter-links" ]
+                        (button
+                            [ class ("filter-link" ++ (if model.keyword == Nothing then " filter-link-active" else ""))
+                            , type_ "button"
+                            , onClick (KeywordChanged Nothing)
+                            ]
+                            [ text "All topics" ]
+                            :: List.map
+                                (\kw ->
+                                    button
+                                        [ class ("filter-link" ++ (if model.keyword == Just kw then " filter-link-active" else ""))
+                                        , type_ "button"
+                                        , onClick (KeywordChanged (if model.keyword == Just kw then Nothing else Just kw))
+                                        ]
+                                        [ text ("#" ++ kw) ]
+                                )
+                                keywords
+                        )
+                    ]
+                ]
+            , div [ class "dir-results" ]
+                [ div [ class "results-bar" ]
+                    [ span [ class "results-count" ]
+                        [ text
+                            ("Showing "
+                                ++ String.fromInt (List.length filtered)
+                                ++ (if isRoots then " roots" else " seeds")
+                                ++ (case model.keyword of
+                                        Just kw ->
+                                            " tagged #" ++ kw
+
+                                        Nothing ->
+                                            ""
+                                   )
+                            )
+                        ]
+                    , div [ class "sort-wrap" ]
+                        [ span [ class "sort-label" ] [ text "Sort by" ]
+                        , select
+                            [ class "sort-select"
+                            , on "change" (Decode.map sortFromString (Decode.at [ "target", "value" ] Decode.string))
+                            ]
+                            [ option [ value "downloads", selected (model.sort == ByDownloads) ] [ text "Most Downloaded" ]
+                            , option [ value "name", selected (model.sort == ByName) ] [ text "Alphabetical" ]
+                            , option [ value "updated", selected (model.sort == ByUpdated) ] [ text "Recently Updated" ]
+                            ]
+                        ]
+                    ]
+                , if List.isEmpty filtered then
+                    div [ class "state-box" ] [ text "No matching packages found." ]
+
+                  else
+                    div [ class "results-list" ]
+                        (List.map (fullListRow model.copiedCmd) filtered)
+                ]
+            ]
+        ]
+
+
+fullListRow : Maybe String -> SeedSummary -> Html Msg
+fullListRow copiedCmd s =
+    let
+        cmd =
+            installCmdFor s.kind s.name
+    in
+    div [ class "list-row" ]
+        [ div [ class "list-row-left" ]
+            [ div [ class "list-row-title" ]
+                [ a [ class "pkg-name-lg", href (routeToHash (SeedDetail s.name)), onClick (NavigateTo (SeedDetail s.name)) ]
+                    [ text s.name ]
+                , span [ class "pkg-ver" ] [ text ("v" ++ s.latest_version) ]
+                , kindPill s.kind
+                , proofInline s.proved s.axioms
+                ]
+            , p [ class "list-row-desc" ] [ text s.description ]
+            , div [ class "list-row-meta" ]
+                [ span [ class "meta-item" ] [ text s.license ]
+                , div [ class "kw-inline-list" ]
+                    (List.map (\k -> span [ class "kw-pill" ] [ text ("#" ++ k) ]) s.keywords)
+                ]
+            ]
+        , div [ class "list-row-right" ]
+            [ div [ class "row-stats-stack" ]
+                [ div [ class "row-metric" ]
+                    [ strong []
+                        [ text
+                            (if s.kind == "root" then
+                                formatCount s.tests_passed
+
+                             else
+                                String.fromInt s.tests_passed
+                            )
+                        ]
+                    , span [] [ text (if s.kind == "root" then " declarations" else " tests") ]
+                    ]
+                , div [ class "row-metric" ]
+                    [ strong [] [ text (formatCount s.downloads) ]
+                    , span [] [ text " downloads" ]
+                    ]
+                ]
+            , button
+                [ class "row-copy-btn"
+                , type_ "button"
+                , onClick (CopyInstall cmd)
+                , title ("Copy `" ++ cmd ++ "`")
+                ]
+                [ text (if copiedCmd == Just cmd then "Copied ✓" else "Copy install") ]
+            ]
+        ]
+
+
+sortFromString : String -> Msg
+sortFromString v =
+    case v of
+        "name" ->
+            SortChanged ByName
+
+        "updated" ->
+            SortChanged ByUpdated
+
+        _ ->
+            SortChanged ByDownloads
+
+
+
+-- DETAIL VIEW (PyPI Banner + crates.io Tabbed Layout)
+
+
+detailView : Data -> SeedDetailData -> Html Msg
+detailView model d =
+    let
+        latest =
+            List.head (List.reverse d.versions)
+
+        isRoot =
+            d.kind == "root"
+
+        cmd =
+            installCmdFor d.kind d.name
+
+        depsCount =
+            latest |> Maybe.map (\v -> List.length v.dependencies) |> Maybe.withDefault 0
+    in
+    div []
+        [ section [ class "pkg-banner" ]
+            [ div [ class "pkg-banner-inner" ]
+                [ div [ class "pkg-banner-left" ]
+                    [ div [ class "breadcrumb" ]
+                        [ a [ href "#/", onClick (NavigateTo Home) ] [ text "maraca.dev" ]
+                        , span [] [ text " / " ]
+                        , a
+                            [ href (if isRoot then "#/roots" else "#/seeds")
+                            , onClick (NavigateTo (if isRoot then Roots else SeedsList))
+                            ]
+                            [ text (if isRoot then "AnTT Roots" else "Seeds") ]
+                        , span [] [ text (" / " ++ d.name) ]
+                        ]
+                    , div [ class "pkg-banner-title-row" ]
+                        [ h1 [ class "pkg-banner-name" ] [ text d.name ]
+                        , span [ class "pkg-banner-ver" ] [ text d.latest_version ]
+                        , kindPill d.kind
+                        , case latest of
+                            Just v ->
+                                span [ class "banner-proof-badge" ]
+                                    [ text
+                                        (if v.verification.proved && v.verification.axioms == 0 then
+                                            "✓ Machine-Checked · 0 Axioms"
+
+                                         else if v.verification.proved then
+                                            "✓ Machine-Checked · " ++ String.fromInt v.verification.axioms ++ " Axioms"
+
+                                         else
+                                            "Unproved"
+                                        )
+                                    ]
+
+                            Nothing ->
+                                text ""
+                        ]
+                    , p [ class "pkg-banner-desc" ] [ text d.description ]
+                    ]
+                , div [ class "pkg-banner-right" ]
+                    [ copySnippet model.copiedCmd cmd ]
+                ]
+            ]
+        , div [ class "tabs-bar" ]
+            [ div [ class "tabs-inner" ]
+                [ tabBtn model.detailTab TabReadme "Readme"
+                , tabBtn model.detailTab TabCertificate "Verification Certificate"
+                , tabBtn model.detailTab TabDeps ("Dependencies (" ++ String.fromInt depsCount ++ ")")
+                , tabBtn model.detailTab TabVersions ("Versions (" ++ String.fromInt (List.length d.versions) ++ ")")
+                ]
+            ]
+        , div [ class "container detail-body" ]
+            [ div [ class "detail-main" ]
+                [ case model.detailTab of
+                    TabReadme ->
+                        div []
+                            [ case latest of
+                                Just v ->
+                                    compactCertStrip isRoot v
+
+                                Nothing ->
+                                    text ""
+                            , div [ class "panel readme-panel" ]
+                                [ div [ class "readme-body" ] (renderMarkdown d.readme) ]
+                            ]
+
+                    TabCertificate ->
+                        case latest of
+                            Just v ->
+                                fullCertificatePanel isRoot v
+
+                            Nothing ->
+                                div [ class "state-box" ] [ text "No verification certificate available." ]
+
+                    TabDeps ->
+                        dependenciesPanel d latest
+
+                    TabVersions ->
+                        versionsPanel d
+                ]
+            , aside [ class "detail-sidebar" ]
+                [ div [ class "side-card" ]
+                    [ h3 [ class "side-title" ] [ text "Install" ]
+                    , p [ class "side-note" ] [ text "Run the following maraca command in your project directory:" ]
+                    , copySnippet model.copiedCmd cmd
+                    , p [ class "side-note" ] [ text "Or add the following line to your Seed.toml:" ]
+                    , pre [ class "toml-box" ]
+                        [ text (d.name ++ " = \"" ++ d.latest_version ++ "\"") ]
+                    ]
+                , div [ class "side-card" ]
+                    [ h3 [ class "side-title" ] [ text "Metadata" ]
+                    , dl [ class "meta-dl" ]
+                        [ metaRow "Version" d.latest_version
+                        , metaRow "Kind" (if isRoot then "AnTT Root (proof library)" else "Rattle Seed (" ++ d.kind ++ ")")
+                        , metaRow "License" d.license
+                        , metaRow "Downloads" (formatCount d.downloads)
+                        , case latest of
+                            Just v ->
+                                metaRow "Archive Size" (formatBytes v.size_bytes)
+
+                            Nothing ->
+                                text ""
+                        , case latest of
+                            Just v ->
+                                metaRow "Verified" (shortTimestamp v.verification.verified_at)
+
+                            Nothing ->
+                                text ""
+                        ]
+                    , div [ class "side-actions" ]
+                        [ a
+                            [ class "btn-primary-full"
+                            , href ("/api/v1/seeds/" ++ d.name ++ "/" ++ d.latest_version ++ "/download")
+                            , target "_blank"
+                            ]
+                            [ text ("Download " ++ d.name ++ "-" ++ d.latest_version ++ ".tar.gz") ]
+                        , if String.isEmpty d.repository then
+                            text ""
+
+                          else
+                            a [ class "btn-secondary-full", href d.repository, target "_blank" ]
+                                [ text "Repository ↗" ]
+                        ]
+                    ]
+                , div [ class "side-card" ]
+                    [ h3 [ class "side-title" ] [ text ("Used By (" ++ String.fromInt (List.length d.reverse_dependencies) ++ ")") ]
+                    , if List.isEmpty d.reverse_dependencies then
+                        p [ class "side-note" ] [ text "No published dependents yet." ]
+
+                      else
+                        ul [ class "side-dep-list" ]
+                            (List.map
+                                (\n ->
+                                    li []
+                                        [ a [ class "side-dep-link", href (routeToHash (SeedDetail n)), onClick (NavigateTo (SeedDetail n)) ]
+                                            [ text n ]
+                                        ]
+                                )
+                                d.reverse_dependencies
+                            )
+                    ]
+                ]
+            ]
+        ]
+
+
+tabBtn : DetailTab -> DetailTab -> String -> Html Msg
+tabBtn active target label =
+    button
+        [ class ("tab-btn" ++ (if active == target then " tab-btn-active" else ""))
+        , type_ "button"
+        , onClick (SelectDetailTab target)
+        ]
+        [ text label ]
+
+
+metaRow : String -> String -> Html msg
+metaRow k v =
+    div [ class "meta-dl-row" ]
+        [ dt [] [ text k ]
+        , dd [] [ text v ]
+        ]
+
+
+compactCertStrip : Bool -> SeedVersion -> Html Msg
+compactCertStrip isRoot v =
+    let
+        ver =
+            v.verification
+    in
+    div [ class "cert-strip" ]
+        [ div [ class "cert-strip-items" ]
+            [ span [ class "cert-strip-ok" ] [ text "✓ Machine-Checked Proved" ]
+            , span [ class "cert-strip-item" ] [ strong [] [ text (String.fromInt ver.axioms) ], text " axioms" ]
+            , span [ class "cert-strip-item" ] [ strong [] [ text (String.fromInt ver.proof_holes) ], text " holes" ]
+            , span [ class "cert-strip-item" ]
+                [ strong [] [ text (String.fromInt ver.tests_passed) ]
+                , text (if isRoot then " declarations" else " tests")
+                ]
+            , span [ class "cert-strip-item mono" ] [ text ("sha256:" ++ String.left 10 ver.compiler_sha256) ]
+            ]
+        , button [ class "cert-strip-link", type_ "button", onClick (SelectDetailTab TabCertificate) ]
+            [ text "Full certificate →" ]
+        ]
+
+
+fullCertificatePanel : Bool -> SeedVersion -> Html msg
+fullCertificatePanel isRoot v =
+    let
+        ver =
+            v.verification
+    in
+    div [ class "panel cert-panel" ]
+        [ div [ class "cert-panel-head" ]
+            [ h2 [ class "panel-h2" ] [ text "Formal Verification Certificate" ]
+            , proofInline ver.proved ver.axioms
+            ]
+        , div [ class "cert-kv-grid" ]
+            [ certCell "Proved" (if ver.proved then "Yes (machine-checked)" else "No")
+            , certCell "Axioms" (String.fromInt ver.axioms)
+            , certCell "Unproved Modules" (String.fromInt ver.unproved_modules)
+            , certCell "Proof Holes" (String.fromInt ver.proof_holes)
+            , certCell (if isRoot then "Declarations Admitted" else "Unit Tests Passed") (String.fromInt ver.tests_passed)
+            , certCell (if isRoot then "AnTT Modules" else "Spec Files") (String.fromInt ver.spec_files)
+            , certCell "Proof Files" (String.fromInt ver.proof_files)
+            , certCell "Verified At" (shortTimestamp ver.verified_at)
+            ]
+        , div [ class "cert-hashes" ]
+            [ div [ class "hash-row" ]
+                [ span [ class "hash-k" ] [ text (if isRoot then "AnTT Prover SHA-256" else "Rattle Compiler SHA-256") ]
+                , code [ class "hash-v" ] [ text ver.compiler_sha256 ]
+                ]
+            , div [ class "hash-row" ]
+                [ span [ class "hash-k" ] [ text "Tarball SHA-256" ]
+                , code [ class "hash-v" ] [ text v.tarball_sha256 ]
+                ]
+            ]
+        ]
+
+
+certCell : String -> String -> Html msg
+certCell k v =
+    div [ class "cert-cell" ]
+        [ div [ class "cert-cell-k" ] [ text k ]
+        , div [ class "cert-cell-v" ] [ text v ]
+        ]
+
+
+dependenciesPanel : SeedDetailData -> Maybe SeedVersion -> Html Msg
+dependenciesPanel d latest =
+    let
+        deps =
+            latest |> Maybe.map .dependencies |> Maybe.withDefault []
+    in
+    div [ class "panel" ]
+        [ h2 [ class "panel-h2" ] [ text ("Direct Dependencies (" ++ String.fromInt (List.length deps) ++ ")") ]
+        , if List.isEmpty deps then
+            p [ class "muted-p" ] [ text "This package has zero external dependencies." ]
+
+          else
+            div [ class "dep-table" ]
+                (List.map
+                    (\dep ->
+                        div [ class "dep-table-row" ]
+                            [ a [ class "pkg-name", href (routeToHash (SeedDetail dep.name)), onClick (NavigateTo (SeedDetail dep.name)) ]
+                                [ text dep.name ]
+                            , span [ class "pkg-ver" ] [ text dep.version_req ]
+                            ]
+                    )
+                    deps
+                )
+        , h2 [ class "panel-h2 panel-h2-spaced" ]
+            [ text ("Dependents (" ++ String.fromInt (List.length d.reverse_dependencies) ++ ")") ]
+        , if List.isEmpty d.reverse_dependencies then
+            p [ class "muted-p" ] [ text "No published packages depend on this yet." ]
+
+          else
+            div [ class "dep-table" ]
+                (List.map
+                    (\rev ->
+                        div [ class "dep-table-row" ]
+                            [ a [ class "pkg-name", href (routeToHash (SeedDetail rev)), onClick (NavigateTo (SeedDetail rev)) ]
+                                [ text rev ]
+                            ]
+                    )
+                    d.reverse_dependencies
+                )
+        ]
+
+
+versionsPanel : SeedDetailData -> Html msg
+versionsPanel d =
+    div [ class "panel" ]
+        [ h2 [ class "panel-h2" ] [ text "Published Versions" ]
+        , table [ class "data-table" ]
+            [ thead []
+                [ tr []
+                    [ th [] [ text "Version" ]
+                    , th [] [ text "Published" ]
+                    , th [] [ text "Size" ]
+                    , th [] [ text "Proof Status" ]
+                    , th [] [ text "SHA-256" ]
+                    ]
+                ]
+            , tbody []
+                (List.map
+                    (\v ->
+                        tr []
+                            [ td [ class "mono" ] [ text v.version ]
+                            , td [] [ text (shortTimestamp v.published_at) ]
+                            , td [] [ text (formatBytes v.size_bytes) ]
+                            , td [] [ proofInline v.verification.proved v.verification.axioms ]
+                            , td [ class "mono muted-cell", title v.tarball_sha256 ] [ text (shortHash v.tarball_sha256) ]
+                            ]
+                    )
+                    (List.reverse d.versions)
+                )
+            ]
+        ]
+
+
+
+-- TOOLCHAINS VIEW
+
+
+toolchainsView : Data -> Html Msg
+toolchainsView model =
+    div [ class "container dir-page" ]
+        [ div [ class "dir-header" ]
+            [ h1 [ class "dir-title" ] [ text "Prebuilt Rattle + AnTT Toolchains" ]
+            , p [ class "dir-sub" ]
+                [ text "Self-contained deterministic Stage-5 Rattle compiler, AnTT prover, x86-model, and standard libraries — verified by SHA-256 on install." ]
+            ]
+        , if List.isEmpty model.toolchains then
+            div [ class "state-box" ] [ text "Loading toolchains…" ]
+
+          else
+            div [ class "tc-list" ]
+                (List.map (toolchainCard model.copiedCmd) model.toolchains)
+        ]
+
+
+toolchainCard : Maybe String -> Toolchain -> Html Msg
+toolchainCard copiedCmd t =
+    let
+        cmd =
+            "maraca toolchain install " ++ t.version
+    in
+    div [ class "panel tc-card" ]
+        [ div [ class "tc-head" ]
+            [ div [ class "tc-title-group" ]
+                [ h2 [ class "tc-title" ] [ text ("rattle " ++ t.version) ]
+                , span [ class "kind-pill kind-lib" ] [ text t.target ]
+                , span [ class "pkg-ver" ] [ text (formatBytes t.size_bytes) ]
+                ]
+            , div [ class "tc-head-right" ]
+                [ span [ class "muted-cell" ] [ text (formatCount t.downloads ++ " downloads · " ++ shortTimestamp t.published_at) ]
+                , a [ class "btn-gold-sm", href t.download_url, target "_blank" ] [ text "Download .tar.zst" ]
+                ]
+            ]
+        , copySnippet copiedCmd cmd
+        , div [ class "cert-hashes" ]
+            [ div [ class "hash-row" ]
+                [ span [ class "hash-k" ] [ text "Stage-5 rattle SHA-256" ]
+                , code [ class "hash-v" ] [ text t.rattle_sha256 ]
+                ]
+            , div [ class "hash-row" ]
+                [ span [ class "hash-k" ] [ text "AnTT prover SHA-256" ]
+                , code [ class "hash-v" ] [ text t.antt_sha256 ]
+                ]
+            , div [ class "hash-row" ]
+                [ span [ class "hash-k" ] [ text "Archive .tar.zst SHA-256" ]
+                , code [ class "hash-v" ] [ text t.archive_sha256 ]
+                ]
+            ]
+        ]
+
+
+
+-- DOCS / QUICK START VIEW
+
+
+docsView : Data -> Html Msg
+docsView model =
+    div [ class "container dir-page" ]
+        [ div [ class "dir-header" ]
+            [ h1 [ class "dir-title" ] [ text "Getting Started with maraca" ]
+            , p [ class "dir-sub" ]
+                [ text "From zero to a formally verified Rattle seed or AnTT root in five commands." ]
+            ]
+        , div [ class "docs-steps" ]
+            [ docStep model.copiedCmd "1" "Install the prebuilt Stage-5 Rattle + AnTT toolchain"
+                "Downloads, SHA-256 verifies, and activates the self-contained Rattle 0.1.0 toolchain in ~/.maraca/toolchains/."
+                "maraca toolchain install 0.1.0"
+            , docStep model.copiedCmd "2" "Create a new Rattle seed (or pure AnTT root)"
+                "Scaffolds Seed.toml, src/, specs/, and proofs/. Pass --root for a pure AnTT proof library."
+                "maraca new my_wallet --lib"
+            , docStep model.copiedCmd "3" "Add verified dependencies from maraca.dev"
+                "Resolves dependencies, enforces proved == true && axioms == 0, verifies SHA-256, and updates Seed.lock."
+                "maraca add fin_money && maraca add fin_allocate"
+            , docStep model.copiedCmd "4" "Verify contracts, proofs, and tests"
+                "Audits every .antt module for zero axioms and zero holes, builds with Rattle, runs all tests, and prints a Verification Certificate."
+                "maraca shake"
+            , docStep model.copiedCmd "5" "Publish your verified seed or root"
+                "Runs maraca verify first, packages a deterministic .tar.gz, and uploads it with its machine-checked Verification Certificate."
+                "maraca publish"
+            ]
+        ]
+
+
+docStep : Maybe String -> String -> String -> String -> String -> Html Msg
+docStep copiedCmd num title desc cmd =
+    div [ class "panel doc-step" ]
+        [ div [ class "doc-num" ] [ text num ]
+        , div [ class "doc-step-body" ]
+            [ h3 [ class "doc-step-title" ] [ text title ]
+            , p [ class "doc-step-desc" ] [ text desc ]
+            , copySnippet copiedCmd cmd
+            ]
+        ]
+
+
+
+-- MARKDOWN RENDERER (headings, fenced code, lists, inline `code` & **bold**)
+
+
+renderMarkdown : String -> List (Html msg)
+renderMarkdown md =
+    parseBlocks (String.lines (String.replace "\r\n" "\n" md)) []
+
+
+parseBlocks : List String -> List (Html msg) -> List (Html msg)
+parseBlocks lines acc =
+    case lines of
+        [] ->
+            List.reverse acc
+
+        line :: rest ->
+            let
+                t =
+                    String.trim line
+            in
+            if String.startsWith "```" t then
+                let
+                    ( codeLines, after ) =
+                        pullCode rest []
+                in
+                parseBlocks after
+                    (pre [ class "md-code" ] [ code [] [ text (String.join "\n" codeLines) ] ] :: acc)
+
+            else if String.startsWith "### " t then
+                parseBlocks rest (h3 [ class "md-h3" ] (renderInline (String.dropLeft 4 t)) :: acc)
+
+            else if String.startsWith "## " t then
+                parseBlocks rest (h2 [ class "md-h2" ] (renderInline (String.dropLeft 3 t)) :: acc)
+
+            else if String.startsWith "# " t then
+                parseBlocks rest (h1 [ class "md-h1" ] (renderInline (String.dropLeft 2 t)) :: acc)
+
+            else if String.startsWith "- " t || String.startsWith "* " t then
+                let
+                    ( items, after ) =
+                        pullList rest [ String.dropLeft 2 t ]
+                in
+                parseBlocks after
+                    (ul [ class "md-ul" ] (List.map (\i -> li [] (renderInline i)) items) :: acc)
+
+            else if String.isEmpty t then
+                parseBlocks rest acc
+
+            else
+                let
+                    ( paraLines, after ) =
+                        pullPara rest [ t ]
+                in
+                parseBlocks after
+                    (p [ class "md-p" ] (renderInline (String.join " " paraLines)) :: acc)
+
+
+pullCode : List String -> List String -> ( List String, List String )
+pullCode lines acc =
+    case lines of
+        [] ->
+            ( List.reverse acc, [] )
+
+        l :: rest ->
+            if String.startsWith "```" (String.trim l) then
+                ( List.reverse acc, rest )
+
+            else
+                pullCode rest (l :: acc)
+
+
+pullList : List String -> List String -> ( List String, List String )
+pullList lines acc =
+    case lines of
+        [] ->
+            ( List.reverse acc, [] )
+
+        l :: rest ->
+            let
+                t =
+                    String.trim l
+            in
+            if String.startsWith "- " t || String.startsWith "* " t then
+                pullList rest (String.dropLeft 2 t :: acc)
+
+            else
+                ( List.reverse acc, lines )
+
+
+pullPara : List String -> List String -> ( List String, List String )
+pullPara lines acc =
+    case lines of
+        [] ->
+            ( List.reverse acc, [] )
+
+        l :: rest ->
+            let
+                t =
+                    String.trim l
+            in
+            if
+                String.isEmpty t
+                    || String.startsWith "#" t
+                    || String.startsWith "```" t
+                    || String.startsWith "- " t
+                    || String.startsWith "* " t
+            then
+                ( List.reverse acc, lines )
+
+            else
+                pullPara rest (t :: acc)
+
+
+renderInline : String -> List (Html msg)
+renderInline str =
+    renderInlineCode (String.split "`" str) False
+
+
+renderInlineCode : List String -> Bool -> List (Html msg)
+renderInlineCode parts inCode =
+    case parts of
+        [] ->
+            []
+
+        part :: rest ->
+            if inCode then
+                code [ class "md-inline-code" ] [ text part ] :: renderInlineCode rest False
+
+            else
+                renderBold (String.split "**" part) False ++ renderInlineCode rest True
+
+
+renderBold : List String -> Bool -> List (Html msg)
+renderBold parts inBold =
+    case parts of
+        [] ->
+            []
+
+        part :: rest ->
+            if inBold then
+                strong [] [ text part ] :: renderBold rest False
+
+            else
+                text part :: renderBold rest True
+
+
+
+-- FOOTER
+
+
+footerView : Data -> Html Msg
+footerView model =
+    footer [ class "site-footer" ]
+        [ div [ class "footer-inner" ]
+            [ div [ class "footer-left" ]
+                [ strong [] [ text "maraca.dev" ]
+                , span [ class "footer-sep" ] [ text "·" ]
+                , span [] [ text "The Rattle Seed & AnTT Root Registry" ]
+                , span [ class "footer-sep" ] [ text "·" ]
+                , span [ class "mono" ]
+                    [ text (String.fromInt model.health.verified_seeds ++ "/" ++ String.fromInt model.health.total_seeds ++ " proved") ]
+                ]
+            , div [ class "footer-links" ]
+                [ a [ href "#/seeds", onClick (NavigateTo SeedsList) ] [ text "Seeds" ]
+                , a [ href "#/roots", onClick (NavigateTo Roots) ] [ text "AnTT Roots" ]
+                , a [ href "#/toolchains", onClick (NavigateTo Toolchains) ] [ text "Toolchains" ]
+                , a [ href "#/quickstart", onClick (NavigateTo QuickStart) ] [ text "Docs" ]
+                , a [ href "/api/v1/health", target "_blank" ] [ text "API" ]
+                ]
+            ]
+        ]

@@ -1,0 +1,300 @@
+module Types exposing (..)
+
+import Browser
+import Browser.Navigation as Nav
+import Http
+import Json.Decode as Json
+import Url
+
+
+type Route
+    = Home
+    | SeedsList
+    | Roots
+    | SeedDetail String
+    | Toolchains
+    | QuickStart
+
+
+type DetailTab
+    = TabReadme
+    | TabCertificate
+    | TabDeps
+    | TabVersions
+
+
+type SortKey
+    = ByDownloads
+    | ByName
+    | ByUpdated
+
+
+type SeedStatus
+    = NotRequested
+    | DetailLoading
+    | DetailFailed Http.Error
+    | Loaded SeedDetailData
+
+
+type Model
+    = Loading Nav.Key
+    | LoadFailed Nav.Key Http.Error
+    | Ready Nav.Key Data
+
+
+type alias Data =
+    { route : Route
+    , health : Health
+    , allPackages : List SeedSummary
+    , seeds : List SeedSummary
+    , seedsTotal : Int
+    , query : String
+    , verifiedOnly : Bool
+    , zeroAxiomsOnly : Bool
+    , keyword : Maybe String
+    , sort : SortKey
+    , seedDetail : SeedStatus
+    , detailTab : DetailTab
+    , toolchains : List Toolchain
+    , copiedCmd : Maybe String
+    , seedRequest : Int
+    }
+
+
+type alias Health =
+    { status : String
+    , total_seeds : Int
+    , total_code_seeds : Int
+    , total_roots : Int
+    , verified_seeds : Int
+    , total_downloads : Int
+    , toolchains : Int
+    }
+
+
+type alias SeedSummary =
+    { name : String
+    , latest_version : String
+    , kind : String
+    , description : String
+    , license : String
+    , repository : String
+    , keywords : List String
+    , downloads : Int
+    , proved : Bool
+    , axioms : Int
+    , proof_holes : Int
+    , tests_passed : Int
+    , updated_at : String
+    }
+
+
+type alias SeedSearchResponse =
+    { seeds : List SeedSummary
+    , total : Int
+    }
+
+
+type alias SeedDetailData =
+    { name : String
+    , kind : String
+    , description : String
+    , license : String
+    , repository : String
+    , keywords : List String
+    , downloads : Int
+    , latest_version : String
+    , readme : String
+    , reverse_dependencies : List String
+    , versions : List SeedVersion
+    }
+
+
+type alias SeedVersion =
+    { version : String
+    , edition : String
+    , tarball_sha256 : String
+    , size_bytes : Int
+    , downloads : Int
+    , published_at : String
+    , dependencies : List Dependency
+    , verification : Verification
+    }
+
+
+type alias Dependency =
+    { name : String
+    , version_req : String
+    , optional : Bool
+    }
+
+
+type alias Verification =
+    { proved : Bool
+    , axioms : Int
+    , unproved_modules : Int
+    , proof_holes : Int
+    , spec_files : Int
+    , proof_files : Int
+    , tests_passed : Int
+    , rattle_version : String
+    , compiler_sha256 : String
+    , verified_at : String
+    }
+
+
+type alias Toolchain =
+    { version : String
+    , target : String
+    , rattle_sha256 : String
+    , antt_sha256 : String
+    , archive_sha256 : String
+    , size_bytes : Int
+    , downloads : Int
+    , published_at : String
+    , download_url : String
+    }
+
+
+type alias ToolchainResponse =
+    { toolchains : List Toolchain }
+
+
+type Msg
+    = NoOp
+    | GotHealth (Result Http.Error Health)
+    | GotAllPackages (Result Http.Error SeedSearchResponse)
+    | GotSeeds (Result Http.Error SeedSearchResponse)
+    | GotSeedDetail (Result Http.Error SeedDetailData)
+    | GotToolchains (Result Http.Error ToolchainResponse)
+    | QueryChanged String
+    | SubmitSearch
+    | ToggleVerifiedOnly
+    | ToggleZeroAxiomsOnly
+    | KeywordChanged (Maybe String)
+    | FilterByKeyword Route String
+    | SortChanged SortKey
+    | SelectDetailTab DetailTab
+    | NavigateTo Route
+    | CopyInstall String
+    | CopyDone Bool
+    | UrlChanged Url.Url
+    | ClickedLink Browser.UrlRequest
+
+
+
+-- DECODERS
+
+
+andMap : Json.Decoder a -> Json.Decoder (a -> b) -> Json.Decoder b
+andMap =
+    Json.map2 (|>)
+
+
+healthDecoder : Json.Decoder Health
+healthDecoder =
+    Json.succeed Health
+        |> andMap (Json.field "status" Json.string)
+        |> andMap (Json.field "total_seeds" Json.int)
+        |> andMap (Json.oneOf [ Json.field "total_code_seeds" Json.int, Json.field "total_seeds" Json.int ])
+        |> andMap (Json.oneOf [ Json.field "total_roots" Json.int, Json.succeed 0 ])
+        |> andMap (Json.field "verified_seeds" Json.int)
+        |> andMap (Json.field "total_downloads" Json.int)
+        |> andMap (Json.field "toolchains" Json.int)
+
+
+seedSummaryDecoder : Json.Decoder SeedSummary
+seedSummaryDecoder =
+    Json.succeed SeedSummary
+        |> andMap (Json.field "name" Json.string)
+        |> andMap (Json.field "latest_version" Json.string)
+        |> andMap (Json.field "kind" Json.string)
+        |> andMap (Json.field "description" Json.string)
+        |> andMap (Json.field "license" Json.string)
+        |> andMap (Json.field "repository" Json.string)
+        |> andMap (Json.field "keywords" (Json.list Json.string))
+        |> andMap (Json.field "downloads" Json.int)
+        |> andMap (Json.field "proved" Json.bool)
+        |> andMap (Json.field "axioms" Json.int)
+        |> andMap (Json.field "proof_holes" Json.int)
+        |> andMap (Json.field "tests_passed" Json.int)
+        |> andMap (Json.field "updated_at" Json.string)
+
+
+seedSearchDecoder : Json.Decoder SeedSearchResponse
+seedSearchDecoder =
+    Json.map2 SeedSearchResponse
+        (Json.field "seeds" (Json.list seedSummaryDecoder))
+        (Json.field "total" Json.int)
+
+
+dependencyDecoder : Json.Decoder Dependency
+dependencyDecoder =
+    Json.map3 Dependency
+        (Json.field "name" Json.string)
+        (Json.field "version_req" Json.string)
+        (Json.field "optional" Json.bool)
+
+
+verificationDecoder : Json.Decoder Verification
+verificationDecoder =
+    Json.succeed Verification
+        |> andMap (Json.field "proved" Json.bool)
+        |> andMap (Json.field "axioms" Json.int)
+        |> andMap (Json.field "unproved_modules" Json.int)
+        |> andMap (Json.field "proof_holes" Json.int)
+        |> andMap (Json.field "spec_files" Json.int)
+        |> andMap (Json.field "proof_files" Json.int)
+        |> andMap (Json.field "tests_passed" Json.int)
+        |> andMap (Json.field "rattle_version" Json.string)
+        |> andMap (Json.field "compiler_sha256" Json.string)
+        |> andMap (Json.field "verified_at" Json.string)
+
+
+seedVersionDecoder : Json.Decoder SeedVersion
+seedVersionDecoder =
+    Json.succeed SeedVersion
+        |> andMap (Json.field "version" Json.string)
+        |> andMap (Json.field "edition" Json.string)
+        |> andMap (Json.field "tarball_sha256" Json.string)
+        |> andMap (Json.field "size_bytes" Json.int)
+        |> andMap (Json.field "downloads" Json.int)
+        |> andMap (Json.field "published_at" Json.string)
+        |> andMap (Json.field "dependencies" (Json.list dependencyDecoder))
+        |> andMap (Json.field "verification" verificationDecoder)
+
+
+seedDetailDecoder : Json.Decoder SeedDetailData
+seedDetailDecoder =
+    Json.succeed SeedDetailData
+        |> andMap (Json.field "name" Json.string)
+        |> andMap (Json.field "kind" Json.string)
+        |> andMap (Json.field "description" Json.string)
+        |> andMap (Json.field "license" Json.string)
+        |> andMap (Json.field "repository" Json.string)
+        |> andMap (Json.field "keywords" (Json.list Json.string))
+        |> andMap (Json.field "downloads" Json.int)
+        |> andMap (Json.field "latest_version" Json.string)
+        |> andMap (Json.field "readme" Json.string)
+        |> andMap (Json.field "reverse_dependencies" (Json.list Json.string))
+        |> andMap (Json.field "versions" (Json.list seedVersionDecoder))
+
+
+toolchainDecoder : Json.Decoder Toolchain
+toolchainDecoder =
+    Json.succeed Toolchain
+        |> andMap (Json.field "version" Json.string)
+        |> andMap (Json.field "target" Json.string)
+        |> andMap (Json.field "rattle_sha256" Json.string)
+        |> andMap (Json.field "antt_sha256" Json.string)
+        |> andMap (Json.field "archive_sha256" Json.string)
+        |> andMap (Json.field "size_bytes" Json.int)
+        |> andMap (Json.field "downloads" Json.int)
+        |> andMap (Json.field "published_at" Json.string)
+        |> andMap (Json.field "download_url" Json.string)
+
+
+toolchainResponseDecoder : Json.Decoder ToolchainResponse
+toolchainResponseDecoder =
+    Json.map ToolchainResponse
+        (Json.field "toolchains" (Json.list toolchainDecoder))

@@ -1,0 +1,411 @@
+port module Main exposing (main)
+
+import Api
+import Browser
+import Browser.Navigation as Nav
+import Html
+import Types exposing (..)
+import Url
+import Views exposing (view)
+
+
+port copyToClipboard : String -> Cmd msg
+
+
+port copyDone : (Bool -> msg) -> Sub msg
+
+
+main : Program () Model Msg
+main =
+    Browser.application
+        { init = init
+        , view = viewDocument
+        , update = update
+        , subscriptions = \_ -> copyDone CopyDone
+        , onUrlChange = UrlChanged
+        , onUrlRequest = ClickedLink
+        }
+
+
+viewDocument : Model -> Browser.Document Msg
+viewDocument model =
+    case model of
+        Loading _ ->
+            { title = "maraca.dev — Rattle Package & Proof Registry"
+            , body = [ Html.text "Loading maraca.dev..." ]
+            }
+
+        LoadFailed _ _ ->
+            { title = "maraca.dev — Rattle Package & Proof Registry"
+            , body = [ Html.text "Failed to load registry." ]
+            }
+
+        Ready _ data ->
+            { title =
+                case data.route of
+                    Home ->
+                        "maraca.dev — The Rattle Package & Proof Registry"
+
+                    SeedsList ->
+                        "Seeds — maraca.dev"
+
+                    Roots ->
+                        "AnTT Roots — maraca.dev"
+
+                    SeedDetail name ->
+                        name ++ " — maraca.dev"
+
+                    Toolchains ->
+                        "Toolchains — maraca.dev"
+
+                    QuickStart ->
+                        "Getting Started — maraca.dev"
+            , body = [ view data ]
+            }
+
+
+
+-- INIT
+
+
+init : () -> Url.Url -> Nav.Key -> ( Model, Cmd Msg )
+init _ url key =
+    let
+        route =
+            parseRoute url
+    in
+    ( Ready key (emptyData route)
+    , Cmd.batch
+        [ Api.fetchHealth GotHealth
+        , Api.fetchSeeds "" False Nothing Nothing ByDownloads GotAllPackages
+        , fetchForRoute route "" False Nothing ByDownloads
+        , Api.fetchToolchains GotToolchains
+        , loadDetail route
+        ]
+    )
+
+
+kindForRoute : Route -> Maybe String
+kindForRoute route =
+    case route of
+        Roots ->
+            Just "root"
+
+        SeedsList ->
+            Just "seed"
+
+        _ ->
+            Nothing
+
+
+fetchForRoute : Route -> String -> Bool -> Maybe String -> SortKey -> Cmd Msg
+fetchForRoute route q verifiedOnly keyword sort =
+    Api.fetchSeeds q verifiedOnly keyword (kindForRoute route) sort GotSeeds
+
+
+parseRoute : Url.Url -> Route
+parseRoute url =
+    let
+        raw =
+            case url.fragment of
+                Just frag ->
+                    if String.isEmpty frag then
+                        url.path
+
+                    else
+                        frag
+
+                Nothing ->
+                    url.path
+
+        cleaned =
+            raw
+                |> String.trim
+                |> String.split "/"
+                |> List.filter (\s -> not (String.isEmpty s))
+    in
+    case cleaned of
+        [] ->
+            Home
+
+        [ "seeds" ] ->
+            SeedsList
+
+        [ "roots" ] ->
+            Roots
+
+        [ "toolchains" ] ->
+            Toolchains
+
+        [ "quickstart" ] ->
+            QuickStart
+
+        [ "docs" ] ->
+            QuickStart
+
+        [ "seeds", name ] ->
+            SeedDetail name
+
+        [ "seed", name ] ->
+            SeedDetail name
+
+        _ ->
+            Home
+
+
+loadDetail : Route -> Cmd Msg
+loadDetail route =
+    case route of
+        SeedDetail name ->
+            Api.fetchSeedDetail name GotSeedDetail
+
+        _ ->
+            Cmd.none
+
+
+
+-- UPDATE
+
+
+update : Msg -> Model -> ( Model, Cmd Msg )
+update msg model =
+    case model of
+        Loading key ->
+            readyUpdate key msg (emptyData Home)
+
+        LoadFailed key err ->
+            ( LoadFailed key err, Cmd.none )
+
+        Ready key data ->
+            readyUpdate key msg data
+
+
+emptyData : Route -> Data
+emptyData route =
+    { route = route
+    , health = placeholderHealth
+    , allPackages = []
+    , seeds = []
+    , seedsTotal = 0
+    , query = ""
+    , verifiedOnly = False
+    , zeroAxiomsOnly = False
+    , keyword = Nothing
+    , sort = ByDownloads
+    , seedDetail = detailFor route
+    , detailTab = TabReadme
+    , toolchains = []
+    , copiedCmd = Nothing
+    , seedRequest = 0
+    }
+
+
+placeholderHealth : Health
+placeholderHealth =
+    Health "ok" 0 0 0 0 0 0
+
+
+detailFor : Route -> SeedStatus
+detailFor route =
+    case route of
+        SeedDetail _ ->
+            DetailLoading
+
+        _ ->
+            NotRequested
+
+
+readyUpdate : Nav.Key -> Msg -> Data -> ( Model, Cmd Msg )
+readyUpdate key msg data =
+    case msg of
+        NoOp ->
+            ( Ready key data, Cmd.none )
+
+        UrlChanged url ->
+            let
+                route =
+                    parseRoute url
+            in
+            ( Ready key { data | route = route, detailTab = TabReadme, seedDetail = detailFor route }
+            , Cmd.batch
+                [ loadDetail route
+                , case route of
+                    SeedsList ->
+                        fetchForRoute SeedsList data.query data.verifiedOnly data.keyword data.sort
+
+                    Roots ->
+                        fetchForRoute Roots data.query data.verifiedOnly data.keyword data.sort
+
+                    _ ->
+                        Cmd.none
+                ]
+            )
+
+        ClickedLink request ->
+            case request of
+                Browser.Internal url ->
+                    if String.startsWith "/api/" url.path then
+                        ( Ready key data, Nav.load (Url.toString url) )
+
+                    else
+                        ( Ready key data, Nav.pushUrl key (Url.toString url) )
+
+                Browser.External url ->
+                    ( Ready key data, Nav.load url )
+
+        NavigateTo route ->
+            let
+                keepQuery =
+                    case route of
+                        SeedsList ->
+                            data.query
+
+                        Roots ->
+                            data.query
+
+                        _ ->
+                            ""
+            in
+            ( Ready key
+                { data
+                    | route = route
+                    , query = keepQuery
+                    , keyword = Nothing
+                    , detailTab = TabReadme
+                    , seedDetail = detailFor route
+                }
+            , Cmd.batch
+                [ loadDetail route
+                , Nav.pushUrl key (Views.routeToHash route)
+                , case route of
+                    SeedsList ->
+                        fetchForRoute SeedsList keepQuery data.verifiedOnly Nothing data.sort
+
+                    Roots ->
+                        fetchForRoute Roots keepQuery data.verifiedOnly Nothing data.sort
+
+                    _ ->
+                        Cmd.none
+                ]
+            )
+
+        FilterByKeyword targetRoute kw ->
+            ( Ready key
+                { data
+                    | route = targetRoute
+                    , keyword = Just kw
+                    , query = ""
+                }
+            , Cmd.batch
+                [ Nav.pushUrl key (Views.routeToHash targetRoute)
+                , fetchForRoute targetRoute "" data.verifiedOnly (Just kw) data.sort
+                ]
+            )
+
+        GotHealth (Ok health) ->
+            ( Ready key { data | health = health }, Cmd.none )
+
+        GotHealth (Err _) ->
+            ( Ready key data, Cmd.none )
+
+        GotAllPackages (Ok resp) ->
+            ( Ready key { data | allPackages = resp.seeds }, Cmd.none )
+
+        GotAllPackages (Err _) ->
+            ( Ready key data, Cmd.none )
+
+        GotSeeds (Ok resp) ->
+            ( Ready key { data | seeds = resp.seeds, seedsTotal = resp.total }, Cmd.none )
+
+        GotSeeds (Err _) ->
+            ( Ready key data, Cmd.none )
+
+        GotSeedDetail (Ok detail) ->
+            ( Ready key { data | seedDetail = Loaded detail }, Cmd.none )
+
+        GotSeedDetail (Err err) ->
+            ( Ready key { data | seedDetail = DetailFailed err }, Cmd.none )
+
+        GotToolchains (Ok resp) ->
+            ( Ready key { data | toolchains = resp.toolchains }, Cmd.none )
+
+        GotToolchains (Err _) ->
+            ( Ready key data, Cmd.none )
+
+        QueryChanged q ->
+            let
+                targetRoute =
+                    case data.route of
+                        Roots ->
+                            Roots
+
+                        SeedsList ->
+                            SeedsList
+
+                        _ ->
+                            if String.isEmpty (String.trim q) then
+                                data.route
+
+                            else
+                                SeedsList
+            in
+            ( Ready key { data | route = targetRoute, query = q, seedRequest = data.seedRequest + 1 }
+            , Cmd.batch
+                [ if targetRoute /= data.route then
+                    Nav.pushUrl key (Views.routeToHash targetRoute)
+
+                  else
+                    Cmd.none
+                , fetchForRoute targetRoute q data.verifiedOnly data.keyword data.sort
+                ]
+            )
+
+        SubmitSearch ->
+            let
+                targetRoute =
+                    case data.route of
+                        Roots ->
+                            Roots
+
+                        _ ->
+                            SeedsList
+            in
+            ( Ready key { data | route = targetRoute }
+            , Cmd.batch
+                [ Nav.pushUrl key (Views.routeToHash targetRoute)
+                , fetchForRoute targetRoute data.query data.verifiedOnly data.keyword data.sort
+                ]
+            )
+
+        ToggleVerifiedOnly ->
+            let
+                v =
+                    not data.verifiedOnly
+            in
+            ( Ready key { data | verifiedOnly = v, seedRequest = data.seedRequest + 1 }
+            , fetchForRoute data.route data.query v data.keyword data.sort
+            )
+
+        ToggleZeroAxiomsOnly ->
+            ( Ready key { data | zeroAxiomsOnly = not data.zeroAxiomsOnly }
+            , Cmd.none
+            )
+
+        KeywordChanged kw ->
+            ( Ready key { data | keyword = kw, seedRequest = data.seedRequest + 1 }
+            , fetchForRoute data.route data.query data.verifiedOnly kw data.sort
+            )
+
+        SortChanged s ->
+            ( Ready key { data | sort = s, seedRequest = data.seedRequest + 1 }
+            , fetchForRoute data.route data.query data.verifiedOnly data.keyword s
+            )
+
+        SelectDetailTab tab ->
+            ( Ready key { data | detailTab = tab }, Cmd.none )
+
+        CopyInstall cmd ->
+            ( Ready key { data | copiedCmd = Just cmd }, copyToClipboard cmd )
+
+        CopyDone _ ->
+            ( Ready key data, Cmd.none )
