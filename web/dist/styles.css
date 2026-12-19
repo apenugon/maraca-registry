@@ -674,10 +674,16 @@ a:hover {
   border-radius: 3px;
 }
 
-.kind-lib, .kind-bin {
+.kind-lib {
   background: #EFECE4;
   color: #4A4842;
   border: 1px solid #D8D3C6;
+}
+
+.kind-bin {
+  background: #FEF3D6;
+  color: #7A4B08;
+  border: 1px solid #E8C568;
 }
 
 .kind-root {
@@ -2158,6 +2164,124 @@ a:hover {
   background: #fef3c7;
   color: #78350f;
   border: 1px solid #fcd34d;
+}
+.proof-tier-unproved {
+  background: #fef3c7;
+  color: #8F540F;
+  border: 1px solid #f59e0b;
+}
+.cert-strip-warn {
+  background: #FDF3E1;
+  border-color: #E8C568;
+}
+.cert-strip-warn-label {
+  font-weight: 700;
+  color: #8F540F;
+}
+.banner-proof-warn {
+  background: rgba(240, 180, 41, 0.22);
+  border-color: rgba(240, 180, 41, 0.55);
+  color: #FFE9A8;
+}
+.tc-credit-box {
+  background: #EEF6F0;
+  border: 1px solid #B5DFC6;
+  border-radius: 5px;
+  padding: 10px 13px;
+  font-size: 13.2px;
+  color: #1A3A26;
+}
+.tc-caveat-box {
+  background: #FFF6DF;
+  border: 1px solid #E8D090;
+  border-radius: 5px;
+  padding: 10px 13px;
+  font-size: 12.8px;
+  color: #4A3508;
+  line-height: 1.5;
+}
+.bench-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: #F4F7FB;
+  border: 1px solid #C9D8EE;
+  border-radius: 6px;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  font-size: 13px;
+}
+.bench-strip-left {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.bench-strip-title {
+  font-weight: 700;
+  color: #1F4478;
+}
+.bench-strip-hw {
+  font-size: 12px;
+  color: var(--ink-muted);
+  font-family: var(--mono);
+}
+.bench-strip-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.bench-pill {
+  background: #FFFFFF;
+  border: 1px solid #D3DFEE;
+  border-radius: 4px;
+  padding: 2px 8px;
+  font-size: 12px;
+  color: var(--ink);
+}
+.bench-pill code {
+  font-family: var(--mono);
+  font-weight: 700;
+  color: var(--link);
+}
+.bench-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.bench-run-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.bench-hw-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.bench-hw-cpu {
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--ink);
+}
+.bench-meta-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.bench-notes {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--ink-secondary);
 }
 .proven-tier-expl {
   margin: 0 0 12px;

@@ -763,6 +763,26 @@ pub async fn list_toolchains(State(state): State<S>) -> Response {
     let toolchains: Vec<serde_json::Value> = tcs
         .into_iter()
         .map(|t| {
+            let is_macos_arm = t.target == "aarch64-darwin";
+            let (build_mode, source_repo, credit, caveat) = if is_macos_arm {
+                (
+                    "source",
+                    if t.external_url.is_empty() {
+                        "https://github.com/jiayaoqijia/rattle-arm".to_string()
+                    } else {
+                        t.external_url.clone()
+                    },
+                    "Community Apple Silicon port by @jiayaoqijia (jiayaoqijia/rattle-arm)",
+                    "Proofs cover MIR via AnTT on macOS; arm64 executable lowering via mirc + clang + Linux syscall shim is tested, not formally proved.",
+                )
+            } else {
+                (
+                    "prebuilt",
+                    "https://github.com/anthropics/rattle".to_string(),
+                    "Prebuilt Stage-5 Rattle 0.1.0 + AnTT from anthropics/rattle",
+                    "",
+                )
+            };
             serde_json::json!({
                 "version": t.version,
                 "target": t.target,
@@ -773,6 +793,11 @@ pub async fn list_toolchains(State(state): State<S>) -> Response {
                 "downloads": t.downloads,
                 "published_at": t.published_at,
                 "download_url": format!("/api/v1/toolchains/{}/{}/download", t.version, t.target),
+                "external_url": t.external_url,
+                "build_mode": build_mode,
+                "source_repo": source_repo,
+                "credit": credit,
+                "caveat": caveat,
             })
         })
         .collect();
@@ -942,19 +967,22 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("> Search API JSON:              https://maraca.dev/api/v1/seeds?q=<query>&verified=true\n");
     out.push_str("> Public API + contracts JSON:  https://maraca.dev/api/v1/seeds/<name>/interface\n\n");
 
-    out.push_str("## Install (Linux x86_64; macOS coming soon)\n\n");
+    out.push_str("## Install (Linux x86_64 & macOS Apple Silicon arm64)\n\n");
     out.push_str("```sh\ncurl -fsSL https://maraca.dev/install.sh | sh\n```\n\n");
-    out.push_str("Installs the static `maraca` CLI + prebuilt Stage-5 Rattle 0.1.0 compiler + 38 pre-checked AnTT proof bundles (zero Rust download required; ~14s cold build).\n\n");
+    out.push_str("On Linux x86_64: installs static `maraca` CLI + prebuilt Stage-5 Rattle 0.1.0 compiler + pre-checked AnTT proofs (~14s cold build).\n");
+    out.push_str("On macOS Apple Silicon (arm64): installs `maraca` + `jiayaoqijia/rattle-arm` (independent macOS port; MIR proved via AnTT, arm64 lowering tested not proved).\n\n");
 
     out.push_str("## Agent CLI Workflow\n\n");
     out.push_str("- `maraca search [query] --json`          — find existing verified seeds BEFORE writing from scratch\n");
     out.push_str("- `maraca inspect <seed> [--json]`        — print public types, `pub fn`, `requires`/`ensures` contracts, and `specs/*.antt`\n");
     out.push_str("- `maraca new <name> [--lib | --root]`    — scaffold a verified Rattle project\n");
-    out.push_str("- `maraca add <seed> [--json]`            — download, SHA-256 verify, and wire a seed + transitive deps\n");
+    out.push_str("- `maraca add <seed> [--json]`            — download, SHA-256 verify, and wire a library seed + transitive deps\n");
+    out.push_str("- `maraca install <bin_seed>`             — download, build, and install a published binary seed into `~/.local/bin`\n");
+    out.push_str("- `maraca bench --publish`                — measure & publish hardware-tagged function latency/throughput to maraca.dev (requires API token)\n");
     out.push_str("- `maraca shake --brief`                  — compile + check AnTT proofs + run tests with compact error output (saves tokens)\n");
     out.push_str("- `maraca shake --json`                   — machine-readable verification certificate\n");
     out.push_str("- `maraca run`                            — execute binary quietly (pass `-v` for Bazel logs)\n");
-    out.push_str("- `MARACA_TOKEN=mrc_... maraca publish --json` — sandboxed server-side verification & publish (`lib` or `root` only)\n\n");
+    out.push_str("- `MARACA_TOKEN=mrc_... maraca publish --json` — sandboxed server-side verification & publish (`lib`, `bin`, or `root`)\n\n");
 
     out.push_str("## Rattle 0.1.0 Authoring Cheat Sheet (Avoid Common Pitfalls)\n\n");
     out.push_str("1. Put `#![targets(\"x86_64-linux\")]` and `#![total(derives)]` at the top of `src/lib.rt`.\n");
@@ -1018,8 +1046,11 @@ description: Search, inspect, compose, formally verify, and publish Rattle + AnT
 ## Quick Start
 
 ```sh
-# Install maraca + prebuilt Stage-5 Rattle 0.1.0 (Linux x86_64, zero Rust required)
+# Install maraca + Rattle 0.1.0 (Linux x86_64 prebuilt, or macOS arm64 via jiayaoqijia/rattle-arm)
 curl -fsSL https://maraca.dev/install.sh | sh
+
+# Install a published binary seed directly to ~/.local/bin
+maraca install <bin_seed>
 ```
 
 ## Golden Rule: Search & Inspect Before Reimplementing
@@ -1403,7 +1434,16 @@ pub async fn seed_interface(
     let closure = ClosureVerification::compute(seed, &all_seeds);
     let mut guarantees: Vec<String> = Vec::new();
     let mut not_proven: Vec<String> = Vec::new();
-    let (proof_tier, proof_tier_label, proof_tier_explanation) = if seed.kind == "root" {
+    let (proof_tier, proof_tier_label, proof_tier_explanation) = if !latest.verification.proved {
+        not_proven.push(
+            "Built with `proved = false` (no AnTT proof verdict checked). Memory safety and functional correctness are NOT formally proved by Rattle/AnTT yet.".to_string(),
+        );
+        (
+            "unproved_bin",
+            "Compiled (Unproved)",
+            "Compiled to a native Rattle 0.1.0 executable inside the offline registry sandbox without AnTT proofs (`proved = false`). Installable via `maraca install`, but no formal verification theorem covers this binary yet.".to_string(),
+        )
+    } else if seed.kind == "root" {
         not_proven.push(
             "Pure AnTT specification/theorem root (no executable machine code).".to_string(),
         );
@@ -1411,6 +1451,17 @@ pub async fn seed_interface(
             "proof_root",
             "AnTT Proof Library",
             "Pure mathematical definitions and theorems checked by the AnTT kernel with zero proof holes; reusable as formal specs by downstream seeds.".to_string(),
+        )
+    } else if seed.kind == "bin" && pub_fn_count == 0 {
+        if unconfined_fn_count > 0 {
+            not_proven.push(
+                "OS/CLI syscalls inside #[unconfined] entrypoints (such as fn main) are trusted outside the AnTT kernel.".to_string(),
+            );
+        }
+        (
+            "verified_bin",
+            "Verified Binary",
+            "Executable binary seed formally proved by Rattle + AnTT down to x86-64 Linux machine code with zero proof holes, built on verified seed dependencies.".to_string(),
         )
     } else if pub_fn_count > 0 && contract_fns.len() >= pub_fn_count {
         if unconfined_fn_count > 0 {
@@ -1484,7 +1535,9 @@ pub async fn seed_interface(
         }
     };
 
-    if seed.kind == "root" {
+    if !latest.verification.proved {
+        guarantees.push("Compiled cleanly from Rattle source inside the offline registry sandbox (`rattle_binary`, `proved = False`).".to_string());
+    } else if seed.kind == "root" {
         guarantees.push(format!(
             "Machine-checked AnTT proof library: {} theorem/definition module(s) verified by the AnTT kernel with zero proof holes.",
             latest.verification.spec_files.max(specs_by_file.len() as u64)
@@ -1571,4 +1624,156 @@ pub async fn seed_interface(
         })),
     )
         .into_response()
+}
+
+// ---------- performance benchmarks ----------
+
+#[derive(Debug, Deserialize)]
+pub struct SubmitBenchmarkRequest {
+    #[serde(default)]
+    pub seed_version: String,
+    pub hardware_cpu: String,
+    pub hardware_arch: String,
+    #[serde(default)]
+    pub hardware_cores: u32,
+    pub hardware_os: String,
+    #[serde(default)]
+    pub compiler_sha256: String,
+    #[serde(default)]
+    pub notes: String,
+    pub entries: Vec<BenchmarkEntry>,
+}
+
+pub async fn list_benchmarks(State(state): State<S>, Path(name): Path<String>) -> Response {
+    match state
+        .storage
+        .list_all_seeds()
+        .map(|v| v.into_iter().any(|s| s.name == name))
+    {
+        Ok(true) => {}
+        Ok(false) => return err_json(StatusCode::NOT_FOUND, format!("seed `{name}` not found")),
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
+    }
+    match state.storage.list_benchmarks(&name) {
+        Ok(runs) => Json(serde_json::json!({
+            "seed": name,
+            "benchmarks": runs,
+        }))
+        .into_response(),
+        Err(e) => err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
+    }
+}
+
+pub async fn submit_benchmark(
+    State(state): State<S>,
+    Path(name): Path<String>,
+    headers: HeaderMap,
+    Json(req): Json<SubmitBenchmarkRequest>,
+) -> Response {
+    let auth = match state.authorize_seed_publish(&headers) {
+        Ok(a) => a,
+        Err(resp) => return resp,
+    };
+
+    let seed = match state
+        .storage
+        .list_all_seeds()
+        .map(|v| v.into_iter().find(|s| s.name == name))
+    {
+        Ok(Some(s)) => s,
+        Ok(None) => return err_json(StatusCode::NOT_FOUND, format!("seed `{name}` not found")),
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
+    };
+
+    if req.entries.is_empty() || req.entries.len() > 64 {
+        return err_json(
+            StatusCode::BAD_REQUEST,
+            "benchmark submission must contain between 1 and 64 entries",
+        );
+    }
+
+    let cpu = req.hardware_cpu.trim();
+    let arch = req.hardware_arch.trim();
+    let os_str = req.hardware_os.trim();
+    if cpu.is_empty() || cpu.len() > 160 || arch.is_empty() || arch.len() > 48 || os_str.is_empty() || os_str.len() > 80 {
+        return err_json(
+            StatusCode::BAD_REQUEST,
+            "hardware_cpu, hardware_arch, and hardware_os are required",
+        );
+    }
+
+    let seed_version = if req.seed_version.trim().is_empty() {
+        seed.versions
+            .last()
+            .map(|v| v.version.clone())
+            .unwrap_or_else(|| "0.1.0".to_string())
+    } else {
+        req.seed_version.trim().to_string()
+    };
+
+    let mut clean_entries = Vec::with_capacity(req.entries.len());
+    for mut e in req.entries {
+        e.function = e.function.trim().chars().take(120).collect();
+        e.label = e.label.trim().chars().take(200).collect();
+        e.baseline_name = e.baseline_name.trim().chars().take(120).collect();
+        if e.function.is_empty() || !e.ns_per_op.is_finite() || e.ns_per_op <= 0.0 {
+            return err_json(
+                StatusCode::BAD_REQUEST,
+                "each benchmark entry requires a non-empty `function` and positive finite `ns_per_op`",
+            );
+        }
+        if let Some(mb) = e.throughput_mb_s {
+            if !mb.is_finite() || mb < 0.0 {
+                e.throughput_mb_s = None;
+            }
+        }
+        if let Some(bns) = e.baseline_ns_per_op {
+            if !bns.is_finite() || bns <= 0.0 {
+                e.baseline_ns_per_op = None;
+            } else if e.speedup_x.is_none() {
+                e.speedup_x = Some((bns / e.ns_per_op * 100.0).round() / 100.0);
+            }
+        }
+        if let Some(sx) = e.speedup_x {
+            if !sx.is_finite() || sx <= 0.0 {
+                e.speedup_x = None;
+            }
+        }
+        clean_entries.push(e);
+    }
+
+    let submitted_by = match auth.as_ref() {
+        Some(AuthIdentity::User { username, .. }) => username.clone(),
+        Some(AuthIdentity::StaticAdmin) | None => "maraca-official".to_string(),
+    };
+
+    let run = BenchmarkRun {
+        id: 0,
+        seed_name: name.clone(),
+        seed_version,
+        submitted_by: submitted_by.clone(),
+        hardware_cpu: cpu.to_string(),
+        hardware_arch: arch.to_string(),
+        hardware_cores: req.hardware_cores,
+        hardware_os: os_str.to_string(),
+        compiler_sha256: req.compiler_sha256.trim().chars().take(64).collect(),
+        notes: req.notes.trim().chars().take(400).collect(),
+        entries: clean_entries,
+        created_at: now_rfc3339(),
+    };
+
+    match state.storage.insert_benchmark(&run) {
+        Ok(id) => (
+            StatusCode::CREATED,
+            Json(serde_json::json!({
+                "ok": true,
+                "id": id,
+                "seed": name,
+                "submitted_by": submitted_by,
+                "entries": run.entries.len(),
+            })),
+        )
+            .into_response(),
+        Err(e) => err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
+    }
 }

@@ -161,6 +161,10 @@ pub fn build_app_with_verifier(
             get(handlers::seed_interface),
         )
         .route(
+            "/api/v1/seeds/:name/benchmarks",
+            get(handlers::list_benchmarks).post(handlers::submit_benchmark),
+        )
+        .route(
             "/api/v1/seeds/:name/:version",
             delete(handlers::delete_seed_version),
         )

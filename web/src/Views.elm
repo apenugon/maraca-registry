@@ -105,6 +105,9 @@ installCmdFor kind name =
     if kind == "root" then
         "maraca add --root " ++ name
 
+    else if kind == "bin" then
+        "maraca install " ++ name
+
     else
         "maraca add " ++ name
 
@@ -177,7 +180,7 @@ proofInline proved axioms =
             [ text ("✓ Verified · " ++ String.fromInt axioms ++ " axioms") ]
 
     else
-        span [ class "proof-inline proof-warn" ] [ text "! Unproved" ]
+        span [ class "proof-inline proof-warn" ] [ text "Compiled · Unproved" ]
 
 
 kindPill : String -> Html msg
@@ -341,26 +344,24 @@ homeView model =
                         ]
                     , div [ class "hero-install-block" ]
                         [ div [ class "hero-install-label" ]
-                            [ text "1. Download maraca + prebuilt Rattle 0.1.0 compiler (x86-64 Linux · macOS coming soon)" ]
+                            [ text "1. Download maraca + Rattle 0.1.0 (x86-64 Linux · macOS Apple Silicon)" ]
                         , copySnippet model.copiedCmd "curl -fsSL https://maraca.dev/install.sh | sh"
                         , div [ class "hero-install-sub" ]
-                            [ text "Downloads static "
+                            [ text "On Linux x86-64: downloads static "
                             , code [] [ text "maraca" ]
-                            , text " to "
-                            , code [] [ text "~/.local/bin" ]
-                            , text " and verifies + installs the Stage-5 "
+                            , text " + prebuilt Stage-5 "
                             , code [] [ text "rattle" ]
                             , text " + "
                             , code [] [ text "antt" ]
-                            , text " toolchain (385 MB, incl. pre-checked stdlib proofs). Auto-installs "
+                            , text " (385 MB) and auto-installs "
                             , code [] [ text "bazel" ]
-                            , text " (Bazelisk on Linux, native "
-                            , code [] [ text "bazel_9" ]
-                            , text " on NixOS) if missing; needs "
-                            , code [] [ text "gcc" ]
-                            , text " and "
-                            , code [] [ text "zstd" ]
-                            , text "."
+                            , text ". On Apple Silicon macOS (arm64): auto-installs via "
+                            , a [ class "hero-ext-link", href "https://github.com/jiayaoqijia/rattle-arm", target "_blank" ]
+                                [ text "jiayaoqijia/rattle-arm" ]
+                            , text " ("
+                            , a [ class "hero-ext-link", href "#/toolchains", onClick (NavigateTo Toolchains) ]
+                                [ text "details" ]
+                            , text ")."
                             ]
                         ]
                     , div [ class "hero-links-row" ]
@@ -784,6 +785,9 @@ detailView model d =
                                  else if d.closure.verified_together then
                                     "✓ Verified" ++ axSuffix
 
+                                 else if Maybe.map (\v -> not v.verification.proved) latest == Just True then
+                                    "Compiled · Unproved"
+
                                  else
                                     "! Closure Unverified"
                                 )
@@ -799,6 +803,7 @@ detailView model d =
             [ div [ class "tabs-inner" ]
                 [ tabBtn model.detailTab TabReadme "Readme"
                 , tabBtn model.detailTab TabCertificate "Proofs & Verification"
+                , tabBtn model.detailTab TabBenchmarks ("Benchmarks (" ++ String.fromInt (List.length model.seedBenchmarks) ++ ")")
                 , tabBtn model.detailTab TabDeps ("Dependencies (" ++ String.fromInt depsCount ++ ")")
                 , tabBtn model.detailTab TabVersions ("Versions (" ++ String.fromInt (List.length d.versions) ++ ")")
                 ]
@@ -824,6 +829,12 @@ detailView model d =
 
                                 Nothing ->
                                     text ""
+                            , case model.seedBenchmarks of
+                                firstRun :: _ ->
+                                    benchHighlightStrip firstRun
+
+                                [] ->
+                                    text ""
                             , if String.isEmpty (String.trim d.readme) then
                                 text ""
 
@@ -840,6 +851,9 @@ detailView model d =
                             Nothing ->
                                 div [ class "state-box" ] [ text "No verification certificate available." ]
 
+                    TabBenchmarks ->
+                        benchmarksPanel model.copiedCmd d model.seedBenchmarks
+
                     TabDeps ->
                         dependenciesPanel d latest
 
@@ -849,11 +863,20 @@ detailView model d =
             , aside [ class "detail-sidebar" ]
                 [ div [ class "side-card" ]
                     [ h3 [ class "side-title" ] [ text "Install" ]
-                    , p [ class "side-note" ] [ text "Run the following maraca command in your project directory:" ]
-                    , copySnippet model.copiedCmd cmd
-                    , p [ class "side-note" ] [ text "Or add the following line to your Seed.toml:" ]
-                    , pre [ class "toml-box" ]
-                        [ text (d.name ++ " = \"" ++ d.latest_version ++ "\"") ]
+                    , if d.kind == "bin" then
+                        div []
+                            [ p [ class "side-note" ] [ text "Install this Rattle executable globally to ~/.local/bin:" ]
+                            , copySnippet model.copiedCmd cmd
+                            ]
+
+                      else
+                        div []
+                            [ p [ class "side-note" ] [ text "Run the following maraca command in your project directory:" ]
+                            , copySnippet model.copiedCmd cmd
+                            , p [ class "side-note" ] [ text "Or add the following line to your Seed.toml:" ]
+                            , pre [ class "toml-box" ]
+                                [ text (d.name ++ " = \"" ++ d.latest_version ++ "\"") ]
+                            ]
                     ]
                 , div [ class "side-card" ]
                     [ h3 [ class "side-title" ] [ text "Metadata" ]
@@ -940,11 +963,14 @@ compactCertStrip isRoot closure v =
         pkgCount =
             List.length closure.checked_packages
     in
-    div [ class "cert-strip" ]
+    div [ class (if ver.proved then "cert-strip" else "cert-strip cert-strip-warn") ]
         [ div [ class "cert-strip-items" ]
-            [ span [ class "cert-strip-ok" ]
+            [ span [ class (if ver.proved then "cert-strip-ok" else "cert-strip-warn-label") ]
                 [ text
-                    (if closure.verified_together && pkgCount > 1 then
+                    (if not ver.proved then
+                        "⚠ Compiled without AnTT proofs (proved = false)"
+
+                     else if closure.verified_together && pkgCount > 1 then
                         "✓ Verified Together (" ++ String.fromInt pkgCount ++ "/" ++ String.fromInt pkgCount ++ " pkgs · same build)"
 
                      else if closure.verified_together then
@@ -987,6 +1013,12 @@ proofTierBadge ps =
 
                 "total_safe" ->
                     ( "proof-tier-pill proof-tier-total", "✓ " )
+
+                "verified_bin" ->
+                    ( "proof-tier-pill proof-tier-functional", "✓ " )
+
+                "unproved_bin" ->
+                    ( "proof-tier-pill proof-tier-unproved", "⚠ " )
 
                 _ ->
                     ( "proof-tier-pill proof-tier-io", "◈ " )
@@ -1272,6 +1304,221 @@ dependenciesPanel d latest =
         ]
 
 
+benchHighlightStrip : BenchmarkRun -> Html Msg
+benchHighlightStrip run =
+    let
+        preview =
+            run.entries
+                |> List.take 3
+                |> List.map
+                    (\e ->
+                        let
+                            sp =
+                                case e.speedup_x of
+                                    Just x ->
+                                        if not (String.isEmpty e.baseline_name) then
+                                            " (" ++ formatSpeedup x ++ " vs " ++ e.baseline_name ++ ")"
+
+                                        else
+                                            " (" ++ formatSpeedup x ++ ")"
+
+                                    Nothing ->
+                                        ""
+                        in
+                        span [ class "bench-pill" ]
+                            [ code [] [ text e.function ]
+                            , text (": " ++ formatLatency e.ns_per_op ++ sp)
+                            ]
+                    )
+    in
+    div [ class "bench-strip" ]
+        [ div [ class "bench-strip-left" ]
+            [ span [ class "bench-strip-title" ] [ text "⚡ Performance" ]
+            , span [ class "bench-strip-hw" ] [ text (run.hardware_cpu ++ " · " ++ run.hardware_arch) ]
+            , div [ class "bench-strip-pills" ] preview
+            ]
+        , button [ class "cert-strip-link", type_ "button", onClick (SelectDetailTab TabBenchmarks) ]
+            [ text "All benchmarks →" ]
+        ]
+
+
+benchmarksPanel : Maybe String -> SeedDetailData -> List BenchmarkRun -> Html Msg
+benchmarksPanel copiedCmd d runs =
+    let
+        submitCmd =
+            "maraca bench --seed " ++ d.name ++ " --fn <function> --ns <ns_per_op> --publish"
+    in
+    div [ class "bench-stack" ]
+        ((if List.isEmpty runs then
+            [ div [ class "panel" ]
+                [ h2 [ class "panel-h2" ] [ text "Performance Benchmarks" ]
+                , p [ class "muted-p" ]
+                    [ text "No hardware-tagged benchmarks have been submitted for "
+                    , code [ class "md-inline-code" ] [ text d.name ]
+                    , text " yet. Run "
+                    , code [ class "md-inline-code" ] [ text "maraca bench --publish" ]
+                    , text " with your API token to share measured call latency and throughput on your hardware."
+                    ]
+                ]
+            ]
+
+          else
+            List.map benchmarkRunCard runs
+         )
+            ++ [ div [ class "panel" ]
+                    [ h3 [ class "panel-h2" ] [ text "Submit Benchmarks from Your Hardware" ]
+                    , p [ class "muted-p" ]
+                        [ text "Authenticate once via "
+                        , a [ href "#/tokens", onClick (NavigateTo Account) ] [ text "API Tokens" ]
+                        , text " ("
+                        , code [ class "md-inline-code" ] [ text "maraca login" ]
+                        , text "), then publish measured per-function latency, throughput, and baseline comparisons tagged with your CPU, architecture, OS, and compiler SHA-256:"
+                        ]
+                    , copySnippet copiedCmd submitCmd
+                    ]
+               ]
+        )
+
+
+benchmarkRunCard : BenchmarkRun -> Html msg
+benchmarkRunCard run =
+    div [ class "panel bench-run-card" ]
+        [ div [ class "bench-run-head" ]
+            [ div [ class "bench-hw-group" ]
+                [ span [ class "bench-hw-cpu" ] [ text run.hardware_cpu ]
+                , span [ class "kind-pill kind-lib" ] [ text run.hardware_arch ]
+                , if run.hardware_cores > 0 then
+                    span [ class "pkg-ver" ] [ text (String.fromInt run.hardware_cores ++ " cores") ]
+
+                  else
+                    text ""
+                , span [ class "pkg-ver" ] [ text run.hardware_os ]
+                ]
+            , div [ class "bench-meta-right" ]
+                [ span [ class "muted-cell" ]
+                    [ text ("v" ++ run.seed_version ++ " · @" ++ run.submitted_by ++ " · " ++ shortTimestamp run.created_at) ]
+                , if String.isEmpty run.compiler_sha256 then
+                    text ""
+
+                  else
+                    span [ class "muted-cell mono" ] [ text ("rattle:" ++ String.left 10 run.compiler_sha256) ]
+                ]
+            ]
+        , if String.isEmpty run.notes then
+            text ""
+
+          else
+            p [ class "bench-notes" ] [ text run.notes ]
+        , div [ class "table-wrap" ]
+            [ table [ class "data-table" ]
+                [ thead []
+                    [ tr []
+                        [ th [] [ text "Function" ]
+                        , th [] [ text "Workload" ]
+                        , th [] [ text "Latency" ]
+                        , th [] [ text "Throughput" ]
+                        , th [] [ text "vs Baseline" ]
+                        ]
+                    ]
+                , tbody []
+                    (List.map benchmarkEntryRow run.entries)
+                ]
+            ]
+        ]
+
+
+benchmarkEntryRow : BenchmarkEntry -> Html msg
+benchmarkEntryRow e =
+    tr []
+        [ td [ class "mono" ] [ text e.function ]
+        , td [] [ text (if String.isEmpty e.label then "—" else e.label) ]
+        , td [ class "mono" ] [ text (formatLatency e.ns_per_op) ]
+        , td [ class "mono" ]
+            [ text
+                (case e.throughput_mb_s of
+                    Just mb ->
+                        formatThroughput mb
+
+                    Nothing ->
+                        "—"
+                )
+            ]
+        , td []
+            [ case ( e.speedup_x, String.isEmpty e.baseline_name ) of
+                ( Just x, False ) ->
+                    span
+                        [ class
+                            (if x >= 1.0 then
+                                "proof-inline proof-ok"
+
+                             else
+                                "proof-inline proof-warn"
+                            )
+                        ]
+                        [ text (formatSpeedup x ++ " vs " ++ e.baseline_name) ]
+
+                ( Just x, True ) ->
+                    span [ class "proof-inline proof-ok" ] [ text (formatSpeedup x) ]
+
+                _ ->
+                    span [ class "muted-cell" ]
+                        [ text (if String.isEmpty e.baseline_name then "—" else e.baseline_name) ]
+            ]
+        ]
+
+
+formatLatency : Float -> String
+formatLatency ns =
+    if ns >= 1000000.0 then
+        format2 (ns / 1000000.0) ++ " ms"
+
+    else if ns >= 1000.0 then
+        format2 (ns / 1000.0) ++ " µs"
+
+    else
+        format2 ns ++ " ns"
+
+
+formatThroughput : Float -> String
+formatThroughput mb =
+    if mb >= 1000.0 then
+        format2 (mb / 1000.0) ++ " GB/s"
+
+    else
+        format2 mb ++ " MB/s"
+
+
+formatSpeedup : Float -> String
+formatSpeedup x =
+    if x >= 1.0 then
+        format2 x ++ "× faster"
+
+    else
+        format2 x ++ "×"
+
+
+format2 : Float -> String
+format2 x =
+    let
+        scaled =
+            round (x * 100.0)
+
+        whole =
+            scaled // 100
+
+        frac =
+            modBy 100 scaled
+
+        fracStr =
+            if frac < 10 then
+                "0" ++ String.fromInt frac
+
+            else
+                String.fromInt frac
+    in
+    String.fromInt whole ++ "." ++ fracStr
+
+
 versionsPanel : SeedDetailData -> Html msg
 versionsPanel d =
     div [ class "panel" ]
@@ -1313,9 +1560,12 @@ toolchainsView : Data -> Html Msg
 toolchainsView model =
     div [ class "container dir-page" ]
         [ div [ class "dir-header" ]
-            [ h1 [ class "dir-title" ] [ text "Prebuilt Rattle + AnTT Toolchains" ]
+            [ h1 [ class "dir-title" ] [ text "Rattle + AnTT Toolchains" ]
             , p [ class "dir-sub" ]
-                [ text "Self-contained deterministic Stage-5 Rattle compiler, AnTT prover, x86-model, and standard libraries — verified by SHA-256 on install. Available now for x86-64 Linux; macOS support coming soon." ]
+                [ text "Prebuilt Stage-5 Rattle + AnTT for x86-64 Linux (verified by SHA-256 on install), plus Apple Silicon macOS (aarch64-darwin) support powered by the community port "
+                , a [ href "https://github.com/jiayaoqijia/rattle-arm", target "_blank" ] [ text "jiayaoqijia/rattle-arm ↗" ]
+                , text "."
+                ]
             ]
         , if List.isEmpty model.toolchains then
             div [ class "state-box" ] [ text "Loading toolchains…" ]
@@ -1329,36 +1579,85 @@ toolchainsView model =
 toolchainCard : Maybe String -> Toolchain -> Html Msg
 toolchainCard copiedCmd t =
     let
+        isSource =
+            t.build_mode == "source" || t.target == "aarch64-darwin"
+
         cmd =
-            "maraca toolchain install " ++ t.version
+            if isSource then
+                "curl -fsSL https://maraca.dev/install.sh | sh"
+
+            else
+                "maraca toolchain install " ++ t.version
+
+        repoUrl =
+            if not (String.isEmpty t.source_repo) then
+                t.source_repo
+
+            else if not (String.isEmpty t.external_url) then
+                t.external_url
+
+            else
+                "https://github.com/anthropics/rattle"
     in
     div [ class "panel tc-card" ]
         [ div [ class "tc-head" ]
             [ div [ class "tc-title-group" ]
                 [ h2 [ class "tc-title" ] [ text ("rattle " ++ t.version) ]
-                , span [ class "kind-pill kind-lib" ] [ text t.target ]
-                , span [ class "pkg-ver" ] [ text (formatBytes t.size_bytes) ]
+                , span [ class (if isSource then "kind-pill kind-root" else "kind-pill kind-lib") ] [ text t.target ]
+                , if isSource then
+                    span [ class "kind-pill kind-bin" ] [ text "Apple Silicon · Community Port" ]
+
+                  else
+                    span [ class "pkg-ver" ] [ text (formatBytes t.size_bytes) ]
                 ]
             , div [ class "tc-head-right" ]
-                [ span [ class "muted-cell" ] [ text (formatCount t.downloads ++ " downloads · " ++ shortTimestamp t.published_at) ]
-                , a [ class "btn-gold-sm", href t.download_url, target "_blank" ] [ text "Download .tar.zst" ]
-                ]
+                (if isSource then
+                    [ a [ class "btn-gold-sm", href repoUrl, target "_blank" ] [ text "jiayaoqijia/rattle-arm ↗" ] ]
+
+                 else
+                    [ span [ class "muted-cell" ] [ text (formatCount t.downloads ++ " downloads · " ++ shortTimestamp t.published_at) ]
+                    , a [ class "btn-gold-sm", href t.download_url, target "_blank" ] [ text "Download .tar.zst" ]
+                    ]
+                )
             ]
+        , if not (String.isEmpty t.credit) then
+            div [ class "tc-credit-box" ]
+                [ strong [] [ text "Attribution: " ]
+                , text t.credit
+                , text " · "
+                , a [ href repoUrl, target "_blank" ] [ text (repoUrl ++ " ↗") ]
+                ]
+
+          else
+            text ""
         , copySnippet copiedCmd cmd
-        , div [ class "cert-hashes" ]
-            [ div [ class "hash-row" ]
-                [ span [ class "hash-k" ] [ text "Stage-5 rattle SHA-256" ]
-                , code [ class "hash-v" ] [ text t.rattle_sha256 ]
+        , if not (String.isEmpty t.caveat) then
+            div [ class "tc-caveat-box" ]
+                [ strong [] [ text "Proof scope & requirements: " ]
+                , text t.caveat
+                , text " Requires Apple Silicon macOS 14.4+, Xcode CLT, Homebrew (bash, coreutils, findutils, gawk, gnu-sed), and rustup; install.sh detects macOS arm64 automatically."
                 ]
-            , div [ class "hash-row" ]
-                [ span [ class "hash-k" ] [ text "AnTT prover SHA-256" ]
-                , code [ class "hash-v" ] [ text t.antt_sha256 ]
+
+          else
+            text ""
+        , if isSource then
+            text ""
+
+          else
+            div [ class "cert-hashes" ]
+                [ div [ class "hash-row" ]
+                    [ span [ class "hash-k" ] [ text "Stage-5 rattle SHA-256" ]
+                    , code [ class "hash-v" ] [ text t.rattle_sha256 ]
+                    ]
+                , div [ class "hash-row" ]
+                    [ span [ class "hash-k" ] [ text "AnTT prover SHA-256" ]
+                    , code [ class "hash-v" ] [ text t.antt_sha256 ]
+                    ]
+                , div [ class "hash-row" ]
+                    [ span [ class "hash-k" ] [ text "Archive .tar.zst SHA-256" ]
+                    , code [ class "hash-v" ] [ text t.archive_sha256 ]
+                    ]
                 ]
-            , div [ class "hash-row" ]
-                [ span [ class "hash-k" ] [ text "Archive .tar.zst SHA-256" ]
-                , code [ class "hash-v" ] [ text t.archive_sha256 ]
-                ]
-            ]
         ]
 
 
@@ -1415,13 +1714,15 @@ docsView model =
                             [ strong [] [ text "Library vs. Binary: " ]
                             , text "Use "
                             , code [] [ text "maraca new foo --lib" ]
-                            , text " for reusable libraries (publishable to maraca.dev and imported via "
-                            , code [] [ text "use foo::...;" ]
+                            , text " for reusable libraries (imported via "
+                            , code [] [ text "maraca add foo" ]
                             , text "), or "
                             , code [] [ text "maraca new app" ]
-                            , text " for local runnable binaries ("
-                            , code [] [ text "maraca run" ]
-                            , text "; binaries are not publishable yet)."
+                            , text " for runnable binaries (published as "
+                            , code [] [ text "kind = \"bin\"" ]
+                            , text " and installed globally via "
+                            , code [] [ text "maraca install app" ]
+                            , text ")."
                             ]
                         , li []
                             [ strong [] [ text "Examples: " ]

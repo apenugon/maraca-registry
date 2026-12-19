@@ -373,3 +373,39 @@ impl AuthIdentity {
         }
     }
 }
+
+/// A single measured function/operation entry in a benchmark submission.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BenchmarkEntry {
+    pub function: String,
+    #[serde(default)]
+    pub label: String,
+    pub ns_per_op: f64,
+    #[serde(default)]
+    pub throughput_mb_s: Option<f64>,
+    #[serde(default)]
+    pub baseline_name: String,
+    #[serde(default)]
+    pub baseline_ns_per_op: Option<f64>,
+    #[serde(default)]
+    pub speedup_x: Option<f64>,
+}
+
+/// A hardware-tagged benchmark run submitted for a published seed.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BenchmarkRun {
+    pub id: i64,
+    pub seed_name: String,
+    pub seed_version: String,
+    pub submitted_by: String,
+    pub hardware_cpu: String,
+    pub hardware_arch: String,
+    pub hardware_cores: u32,
+    pub hardware_os: String,
+    #[serde(default)]
+    pub compiler_sha256: String,
+    #[serde(default)]
+    pub notes: String,
+    pub entries: Vec<BenchmarkEntry>,
+    pub created_at: String,
+}

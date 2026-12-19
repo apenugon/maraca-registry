@@ -204,6 +204,7 @@ loadDetail route =
             Cmd.batch
                 [ Api.fetchSeedDetail name GotSeedDetail
                 , Api.fetchSeedInterface name GotSeedInterface
+                , Api.fetchSeedBenchmarks name GotSeedBenchmarks
                 ]
 
         _ ->
@@ -241,6 +242,7 @@ emptyData route =
     , sort = ByDownloads
     , seedDetail = detailFor route
     , seedInterface = Nothing
+    , seedBenchmarks = []
     , detailTab = TabReadme
     , toolchains = []
     , copiedCmd = Nothing
@@ -287,7 +289,7 @@ readyUpdate key msg data =
                 route =
                     parseRoute url
             in
-            ( Ready key { data | route = route, detailTab = TabReadme, seedDetail = detailFor route, seedInterface = Nothing }
+            ( Ready key { data | route = route, detailTab = TabReadme, seedDetail = detailFor route, seedInterface = Nothing, seedBenchmarks = [] }
             , Cmd.batch
                 [ loadDetail route
                 , case route of
@@ -335,6 +337,7 @@ readyUpdate key msg data =
                     , detailTab = TabReadme
                     , seedDetail = detailFor route
                     , seedInterface = Nothing
+                    , seedBenchmarks = []
                 }
             , Cmd.batch
                 [ loadDetail route
@@ -393,6 +396,12 @@ readyUpdate key msg data =
 
         GotSeedInterface (Err _) ->
             ( Ready key { data | seedInterface = Nothing }, Cmd.none )
+
+        GotSeedBenchmarks (Ok resp) ->
+            ( Ready key { data | seedBenchmarks = resp.benchmarks }, Cmd.none )
+
+        GotSeedBenchmarks (Err _) ->
+            ( Ready key { data | seedBenchmarks = [] }, Cmd.none )
 
         GotToolchains (Ok resp) ->
             ( Ready key { data | toolchains = resp.toolchains }, Cmd.none )

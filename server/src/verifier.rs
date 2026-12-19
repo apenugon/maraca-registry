@@ -1,7 +1,9 @@
 //! Sandboxed server-side publish validation & Rattle/AnTT proof verification.
 //!
 //! Security properties enforced on every publish:
-//! 1. Only `lib` seeds and `root` AnTT proof libraries may be published (`bin` rejected).
+//! 1. `lib` seeds, `bin` executable seeds, and `root` AnTT proof libraries may be published.
+//!    (`lib` and `root` must be fully proved; `bin` seeds may opt into `proved = false`
+//!    in `Seed.toml` and are clearly marked as Compiled / Unproved.)
 //! 2. Requires a non-placeholder description (>= 10 chars) and at least one `pub` export.
 //! 3. Tarball safety: <= 10 MB compressed, <= 50 MB uncompressed, <= 2000 entries,
 //!    strictly regular files & directories (NO symlinks, hardlinks, devices, absolute paths,
@@ -65,15 +67,10 @@ pub fn validate_publish_metadata(
     description: &str,
 ) -> std::result::Result<(), ValidationError> {
     match kind {
-        "lib" | "root" => {}
-        "bin" => {
-            return Err(ValidationError::new(
-                "binary seeds (`kind = \"bin\"`) cannot be published yet — only library seeds (`kind = \"lib\"`) and AnTT proof libraries (`kind = \"root\"`) are publishable",
-            ));
-        }
+        "lib" | "bin" | "root" => {}
         other => {
             return Err(ValidationError::new(format!(
-                "invalid seed kind `{}`: must be `lib` or `root`",
+                "invalid seed kind `{}`: must be `lib`, `bin`, or `root`",
                 other
             )));
         }
@@ -147,6 +144,8 @@ pub fn inspect_seed_tarball(
     let mut count = 0usize;
     let mut total_uncompressed = 0u64;
     let mut has_lib_rt = false;
+    let mut has_main_rt = false;
+    let mut has_fn_main = false;
     let mut has_pub_export = false;
     let mut has_root_antt = false;
 
@@ -206,6 +205,16 @@ pub fn inspect_seed_tarball(
                         has_pub_export = true;
                     }
                 }
+            } else if kind == "bin" && path_str == "src/main.rt" {
+                has_main_rt = true;
+                let mut text = String::new();
+                let _ = entry.take(512 * 1024).read_to_string(&mut text);
+                if text.lines().any(|l| {
+                    let t = l.trim_start();
+                    !t.starts_with("//") && (t.contains("fn main(") || t.contains("fn main ("))
+                }) {
+                    has_fn_main = true;
+                }
             } else if kind == "root" && path_str.starts_with("src/") && path_str.ends_with(".antt") {
                 has_root_antt = true;
                 if !has_pub_export {
@@ -228,6 +237,17 @@ pub fn inspect_seed_tarball(
         if !has_pub_export {
             return Err(ValidationError::new(
                 "library seed must export at least one `pub` function, type, or constant in `src/`",
+            ));
+        }
+    } else if kind == "bin" {
+        if !has_main_rt {
+            return Err(ValidationError::new(
+                "binary seed tarball must contain `src/main.rt`",
+            ));
+        }
+        if !has_fn_main {
+            return Err(ValidationError::new(
+                "binary seed `src/main.rt` must define `fn main(...)`",
             ));
         }
     } else if kind == "root" {
@@ -554,6 +574,13 @@ impl ServerVerifier {
         // Extract untrusted seed tarball while STRIPPING any uploaded Bazel build files.
         safe_extract_tarball(tarball, &workspace, true)?;
 
+        // Parse optional safe build flags from Seed.toml (`const_eval`, `o3`, `proved`).
+        let mut build_opts = read_seed_build_opts(&workspace);
+        // Only `bin` seeds may opt out of AnTT proofs (`proved = false`).
+        if kind != "bin" {
+            build_opts.proved = true;
+        }
+
         // Resolve transitive dependencies strictly from the registry's own verified seeds.
         let all_seeds = storage
             .list_all_seeds()
@@ -564,18 +591,27 @@ impl ServerVerifier {
 
         // Generate clean, strictly controlled Bazel workspace files.
         let include_tests = kind != "root" && has_rattle_tests(&workspace);
-        self.write_clean_bazel_files(&workspace, name, version, kind, deps, &resolved_deps, include_tests)?;
+        self.write_clean_bazel_files(
+            &workspace,
+            name,
+            version,
+            kind,
+            deps,
+            &resolved_deps,
+            include_tests,
+            &build_opts,
+        )?;
 
         // Server-side static AnTT audit.
         let mut audit = ServerAudit::default();
         audit_dir_recursive(&workspace, &workspace, &mut audit);
-        if audit.proof_holes > 0 {
+        if build_opts.proved && audit.proof_holes > 0 {
             return Err(ValidationError::new(format!(
                 "verification rejected: {} proof hole(s) (`?`) found in .antt files",
                 audit.proof_holes
             )));
         }
-        if audit.unproved_modules > 0 {
+        if build_opts.proved && audit.unproved_modules > 0 {
             return Err(ValidationError::new(format!(
                 "verification rejected: {} unproved module(s) found",
                 audit.unproved_modules
@@ -640,7 +676,7 @@ impl ServerVerifier {
         let now = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
 
         Ok(Verification {
-            proved: true,
+            proved: build_opts.proved,
             axioms: audit.axioms,
             unproved_modules: audit.unproved_modules,
             proof_holes: audit.proof_holes,
@@ -716,7 +752,8 @@ impl ServerVerifier {
             fs::write(dep_dir.join("MODULE.bazel"), dep_mod)
                 .map_err(|e| ValidationError::new(format!("writing dep MODULE.bazel: {e}")))?;
 
-            let dep_build = render_clean_build_bazel(&seed.name, &seed.kind, &sub_deps, false);
+            let dep_opts = read_seed_build_opts(&dep_dir);
+            let dep_build = render_clean_build_bazel(&seed.name, &seed.kind, &sub_deps, false, &dep_opts);
             fs::write(dep_dir.join("BUILD.bazel"), dep_build)
                 .map_err(|e| ValidationError::new(format!("writing dep BUILD.bazel: {e}")))?;
 
@@ -734,6 +771,7 @@ impl ServerVerifier {
         direct_deps: &[Dependency],
         all_deps: &BTreeMap<String, PathBuf>,
         include_tests: bool,
+        build_opts: &SeedBuildOpts,
     ) -> std::result::Result<(), ValidationError> {
         let mut module = format!(
             "module(\n    name = \"{}\",\n    version = \"{}\",\n)\n\nbazel_dep(name = \"rattle\")\nlocal_path_override(\n    module_name = \"rattle\",\n    path = \"{}\",\n)\n",
@@ -757,7 +795,7 @@ impl ServerVerifier {
             .filter(|d| !d.optional)
             .map(|d| d.name.clone())
             .collect();
-        let build = render_clean_build_bazel(name, kind, &direct_names, include_tests);
+        let build = render_clean_build_bazel(name, kind, &direct_names, include_tests, build_opts);
         fs::write(workspace.join("BUILD.bazel"), build)
             .map_err(|e| ValidationError::new(format!("writing BUILD.bazel: {e}")))?;
 
@@ -809,11 +847,70 @@ fn has_rattle_tests(root: &Path) -> bool {
     walk(&root.join("src"))
 }
 
+#[derive(Debug, Clone)]
+struct SeedBuildOpts {
+    const_eval: bool,
+    o3: bool,
+    proved: bool,
+    no_std: bool,
+}
+
+impl Default for SeedBuildOpts {
+    fn default() -> Self {
+        Self {
+            const_eval: false,
+            o3: false,
+            proved: true,
+            no_std: false,
+        }
+    }
+}
+
+/// Read safe boolean build flags (`const_eval`, `o3`, `proved`, `no_std`) from `Seed.toml`.
+fn read_seed_build_opts(dir: &Path) -> SeedBuildOpts {
+    let mut opts = SeedBuildOpts::default();
+    let Ok(text) = fs::read_to_string(dir.join("Seed.toml")) else {
+        return opts;
+    };
+    let mut in_seed_or_build = false;
+    for raw in text.lines() {
+        let line = raw.split('#').next().unwrap_or("").trim();
+        if line.is_empty() {
+            continue;
+        }
+        if line.starts_with('[') && line.ends_with(']') {
+            let sec = line.trim_matches(&['[', ']'][..]).trim();
+            in_seed_or_build = matches!(sec, "seed" | "build" | "toolchain");
+            continue;
+        }
+        if !in_seed_or_build {
+            continue;
+        }
+        if let Some((k, v)) = line.split_once('=') {
+            let k = k.trim();
+            let v = v.trim();
+            match (k, v) {
+                ("const_eval", "true") => opts.const_eval = true,
+                ("const_eval", "false") => opts.const_eval = false,
+                ("o3", "true") => opts.o3 = true,
+                ("o3", "false") => opts.o3 = false,
+                ("proved", "false") | ("require_proved", "false") => opts.proved = false,
+                ("proved", "true") | ("require_proved", "true") => opts.proved = true,
+                ("no_std", "true") => opts.no_std = true,
+                ("no_std", "false") => opts.no_std = false,
+                _ => {}
+            }
+        }
+    }
+    opts
+}
+
 fn render_clean_build_bazel(
     name: &str,
     kind: &str,
     dep_names: &[String],
     include_tests: bool,
+    opts: &SeedBuildOpts,
 ) -> String {
     if kind == "root" {
         let mut out = String::from(
@@ -829,19 +926,36 @@ fn render_clean_build_bazel(
         out.push_str("    ],\n)\n");
         out
     } else {
+        let rule = if kind == "bin" {
+            "rattle_binary"
+        } else {
+            "rattle_library"
+        };
         let mut out = if include_tests {
-            String::from(
-                "load(\"@rattle//bazel:rules.bzl\", \"rattle_library\", \"rattle_test\")\n\npackage(default_visibility = [\"//visibility:public\"])\n\n",
+            format!(
+                "load(\"@rattle//bazel:rules.bzl\", \"{}\", \"rattle_test\")\n\npackage(default_visibility = [\"//visibility:public\"])\n\n",
+                rule
             )
         } else {
-            String::from(
-                "load(\"@rattle//bazel:rules.bzl\", \"rattle_library\")\n\npackage(default_visibility = [\"//visibility:public\"])\n\n",
+            format!(
+                "load(\"@rattle//bazel:rules.bzl\", \"{}\")\n\npackage(default_visibility = [\"//visibility:public\"])\n\n",
+                rule
             )
         };
-        out.push_str(&format!(
-            "rattle_library(\n    name = \"{}\",\n    deps = [\n        \"@rattle//library/std\",\n",
-            name
-        ));
+        out.push_str(&format!("{}(\n    name = \"{}\",\n", rule, name));
+        if opts.const_eval {
+            out.push_str("    const_eval = True,\n");
+        }
+        if kind == "bin" && opts.o3 {
+            out.push_str("    o3 = True,\n");
+        }
+        if kind == "bin" && !opts.proved {
+            out.push_str("    proved = False,\n");
+        }
+        out.push_str("    deps = [\n");
+        if !opts.no_std {
+            out.push_str("        \"@rattle//library/std\",\n");
+        }
         for d in dep_names {
             out.push_str(&format!("        \"@{}//:{}\",\n", d, d));
         }

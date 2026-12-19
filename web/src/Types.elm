@@ -25,6 +25,7 @@ type AuthTab
 type DetailTab
     = TabReadme
     | TabCertificate
+    | TabBenchmarks
     | TabDeps
     | TabVersions
 
@@ -61,6 +62,7 @@ type alias Data =
     , sort : SortKey
     , seedDetail : SeedStatus
     , seedInterface : Maybe SeedInterfaceData
+    , seedBenchmarks : List BenchmarkRun
     , detailTab : DetailTab
     , toolchains : List Toolchain
     , copiedCmd : Maybe String
@@ -190,6 +192,11 @@ type alias Toolchain =
     , downloads : Int
     , published_at : String
     , download_url : String
+    , external_url : String
+    , build_mode : String
+    , source_repo : String
+    , credit : String
+    , caveat : String
     }
 
 
@@ -273,6 +280,39 @@ type alias ProofSummary =
     }
 
 
+type alias BenchmarkEntry =
+    { function : String
+    , label : String
+    , ns_per_op : Float
+    , throughput_mb_s : Maybe Float
+    , baseline_name : String
+    , baseline_ns_per_op : Maybe Float
+    , speedup_x : Maybe Float
+    }
+
+
+type alias BenchmarkRun =
+    { id : Int
+    , seed_name : String
+    , seed_version : String
+    , submitted_by : String
+    , hardware_cpu : String
+    , hardware_arch : String
+    , hardware_cores : Int
+    , hardware_os : String
+    , compiler_sha256 : String
+    , notes : String
+    , entries : List BenchmarkEntry
+    , created_at : String
+    }
+
+
+type alias BenchmarksResponse =
+    { seed : String
+    , benchmarks : List BenchmarkRun
+    }
+
+
 type alias SeedInterfaceData =
     { name : String
     , version : String
@@ -289,6 +329,7 @@ type Msg
     | GotSeeds (Result Http.Error SeedSearchResponse)
     | GotSeedDetail (Result Http.Error SeedDetailData)
     | GotSeedInterface (Result Http.Error SeedInterfaceData)
+    | GotSeedBenchmarks (Result Http.Error BenchmarksResponse)
     | GotToolchains (Result Http.Error ToolchainResponse)
     | QueryChanged String
     | SubmitSearch
@@ -450,6 +491,11 @@ toolchainDecoder =
         |> andMap (Json.field "downloads" Json.int)
         |> andMap (Json.field "published_at" Json.string)
         |> andMap (Json.field "download_url" Json.string)
+        |> andMap (Json.oneOf [ Json.field "external_url" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "build_mode" Json.string, Json.succeed "prebuilt" ])
+        |> andMap (Json.oneOf [ Json.field "source_repo" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "credit" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "caveat" Json.string, Json.succeed "" ])
 
 
 toolchainResponseDecoder : Json.Decoder ToolchainResponse
@@ -540,6 +586,42 @@ proofSummaryDecoder =
         |> andMap (Json.oneOf [ Json.field "not_proven" (Json.list Json.string), Json.succeed [] ])
         |> andMap (Json.field "contract_fns" (Json.list proofItemDecoder))
         |> andMap (Json.field "spec_theorems" (Json.list proofItemDecoder))
+
+
+benchmarkEntryDecoder : Json.Decoder BenchmarkEntry
+benchmarkEntryDecoder =
+    Json.succeed BenchmarkEntry
+        |> andMap (Json.field "function" Json.string)
+        |> andMap (Json.oneOf [ Json.field "label" Json.string, Json.succeed "" ])
+        |> andMap (Json.field "ns_per_op" Json.float)
+        |> andMap (Json.oneOf [ Json.field "throughput_mb_s" (Json.nullable Json.float), Json.succeed Nothing ])
+        |> andMap (Json.oneOf [ Json.field "baseline_name" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "baseline_ns_per_op" (Json.nullable Json.float), Json.succeed Nothing ])
+        |> andMap (Json.oneOf [ Json.field "speedup_x" (Json.nullable Json.float), Json.succeed Nothing ])
+
+
+benchmarkRunDecoder : Json.Decoder BenchmarkRun
+benchmarkRunDecoder =
+    Json.succeed BenchmarkRun
+        |> andMap (Json.field "id" Json.int)
+        |> andMap (Json.field "seed_name" Json.string)
+        |> andMap (Json.field "seed_version" Json.string)
+        |> andMap (Json.field "submitted_by" Json.string)
+        |> andMap (Json.field "hardware_cpu" Json.string)
+        |> andMap (Json.field "hardware_arch" Json.string)
+        |> andMap (Json.field "hardware_cores" Json.int)
+        |> andMap (Json.field "hardware_os" Json.string)
+        |> andMap (Json.oneOf [ Json.field "compiler_sha256" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "notes" Json.string, Json.succeed "" ])
+        |> andMap (Json.field "entries" (Json.list benchmarkEntryDecoder))
+        |> andMap (Json.field "created_at" Json.string)
+
+
+benchmarksResponseDecoder : Json.Decoder BenchmarksResponse
+benchmarksResponseDecoder =
+    Json.map2 BenchmarksResponse
+        (Json.field "seed" Json.string)
+        (Json.field "benchmarks" (Json.list benchmarkRunDecoder))
 
 
 seedInterfaceDecoder : Json.Decoder SeedInterfaceData
