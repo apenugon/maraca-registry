@@ -10538,7 +10538,7 @@ var $author$project$Views$homeView = function (model) {
 												_List_Nil,
 												_List_fromArray(
 													[
-														$elm$html$Html$text('# Create a new Rattle project\n' + ('maraca new hello_rattle && cd hello_rattle\n\n' + ('# Add a verified library (a \"seed\")\n' + ('maraca add fin_money\n\n' + ('# Compile, check all proofs, and run tests\n' + 'maraca shake')))))
+														$elm$html$Html$text('# Create a new Rattle project\n' + ('maraca new hello_rattle && cd hello_rattle\n\n' + ('# Prove the addition contract & run tests\n' + ('maraca shake\n\n' + ('# Run your verified binary\n' + 'maraca run')))))
 													]))
 											])),
 										A2(
