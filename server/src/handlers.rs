@@ -427,6 +427,10 @@ pub async fn download_seed(
                 header::CONTENT_DISPOSITION,
                 format!("attachment; filename=\"{name}-{version}.tar.gz\""),
             ),
+            (
+                header::CACHE_CONTROL,
+                "public, max-age=86400, immutable".to_string(),
+            ),
             (header::HeaderName::from_static("x-seed-sha256"), sha),
         ],
         Body::from(bytes),
@@ -689,6 +693,12 @@ pub async fn publish_toolchain(
         .get("X-Archive-Sha256")
         .and_then(|v| v.to_str().ok())
         .map(|s| s.to_string());
+    let external_url = headers
+        .get("X-External-Url")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .trim()
+        .to_string();
 
     let actual_sha = sha256_hex(&body);
     if let Some(expected) = &archive_sha_header {
@@ -723,6 +733,7 @@ pub async fn publish_toolchain(
         downloads: 0,
         published_at: now_rfc3339(),
         download_url: format!("/api/v1/toolchains/{version}/{target}/download"),
+        external_url,
     };
     if let Err(e) = state.storage.upsert_toolchain(&tc) {
         return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}"));
@@ -745,21 +756,36 @@ pub async fn download_toolchain(
     State(state): State<S>,
     Path((version, target)): Path<(String, String)>,
 ) -> Response {
-    let (archive_sha, rattle_sha) = match state.storage.bump_toolchain_download(&version, &target) {
-        Ok(Some(pair)) => pair,
-        Ok(None) => {
-            return (
-                StatusCode::NOT_FOUND,
-                Json(serde_json::json!({
-                    "error": "toolchain not found",
-                    "version": version,
-                    "target": target,
-                })),
-            )
-                .into_response();
-        }
-        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
-    };
+    let (archive_sha, rattle_sha, external_url) =
+        match state.storage.bump_toolchain_download(&version, &target) {
+            Ok(Some(triple)) => triple,
+            Ok(None) => {
+                return (
+                    StatusCode::NOT_FOUND,
+                    Json(serde_json::json!({
+                        "error": "toolchain not found",
+                        "version": version,
+                        "target": target,
+                    })),
+                )
+                    .into_response();
+            }
+            Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
+        };
+
+    if !external_url.is_empty() {
+        return (
+            StatusCode::FOUND,
+            [
+                (header::LOCATION, external_url),
+                (header::HeaderName::from_static("x-archive-sha256"), archive_sha),
+                (header::HeaderName::from_static("x-rattle-sha256"), rattle_sha),
+                (header::CACHE_CONTROL, "public, max-age=300".to_string()),
+            ],
+            Body::empty(),
+        )
+            .into_response();
+    }
 
     let blob_path = state.storage.toolchain_blob_path(&version, &target);
     let bytes = match state.storage.read_blob(&blob_path).await {

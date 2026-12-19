@@ -4,8 +4,9 @@
 set -eu
 
 REGISTRY="https://maraca.dev"
-MARACA_BIN_URL="${REGISTRY}/downloads/maraca-x86_64-linux"
-MARACA_SHA256="727b9d9c9e84845331c06037f3e94d3ece2ce780a80327dbec130deb71053562"
+MARACA_BIN_URL="https://github.com/apenugon/maraca/releases/download/v0.1.0/maraca-x86_64-linux"
+MARACA_FALLBACK_URL="${REGISTRY}/downloads/maraca-x86_64-linux"
+MARACA_SHA256="2a9cfd9e5da0c3db1ead17be50c9ed5319e5cc076be5fb5592a2893db6ab2f8a"
 BAZELISK_URL="https://github.com/bazelbuild/bazelisk/releases/download/v1.26.0/bazelisk-linux-amd64"
 BAZELISK_SHA256="6539c12842ad76966f3d493e8f80d67caa84ec4a000e220d5459833c967c12bc"
 INSTALL_DIR="${MARACA_INSTALL_DIR:-$HOME/.local/bin}"
@@ -79,8 +80,8 @@ TMP_BIN="$(mktemp)"
 TMP_BAZ="$(mktemp)"
 trap 'rm -f "$TMP_BIN" "$TMP_BAZ"' EXIT
 
-echo "[1/4] Downloading static maraca binary from ${MARACA_BIN_URL}..."
-curl -fsSL "$MARACA_BIN_URL" -o "$TMP_BIN"
+echo "[1/4] Downloading static maraca binary from GitHub Releases CDN..."
+curl -fsSL "$MARACA_BIN_URL" -o "$TMP_BIN" || curl -fsSL "$MARACA_FALLBACK_URL" -o "$TMP_BIN"
 
 echo "[2/4] Verifying maraca SHA-256..."
 ACTUAL_SHA="$(sha256sum "$TMP_BIN" | awk '{print $1}')"

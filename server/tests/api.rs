@@ -706,3 +706,42 @@ async fn user_register_tokens_publish_ownership_and_revoke() {
         .unwrap();
     assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
 }
+
+#[tokio::test]
+async fn toolchain_external_url_redirects_and_counts_downloads() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = make_app(dir.path());
+    let archive = b"redirect-test-archive".to_vec();
+    let archive_sha = sha256(&archive);
+    let cdn = "https://github.com/apenugon/maraca/releases/download/v0.1.0/rattle-0.1.0-x86_64-linux.tar.zst";
+
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::put("/api/v1/toolchains/0.1.0/x86_64-linux")
+                .header("x-rattle-sha256", "ra")
+                .header("x-antt-sha256", "an")
+                .header("x-archive-sha256", &archive_sha)
+                .header("x-external-url", cdn)
+                .body(Body::from(archive))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::get("/api/v1/toolchains/0.1.0/x86_64-linux/download")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::FOUND);
+    assert_eq!(resp.headers().get("location").unwrap(), cdn);
+
+    let (_, list) = get_json(app, "/api/v1/toolchains").await;
+    assert_eq!(list["toolchains"][0]["downloads"], 1);
+}

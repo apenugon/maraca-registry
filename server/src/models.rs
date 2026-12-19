@@ -88,6 +88,8 @@ pub struct ToolchainRelease {
     pub downloads: u64,
     pub published_at: String,
     pub download_url: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub external_url: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

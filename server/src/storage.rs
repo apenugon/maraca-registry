@@ -141,6 +141,7 @@ CREATE TABLE IF NOT EXISTS toolchains (
     downloads      INTEGER NOT NULL DEFAULT 0,
     published_at   TEXT NOT NULL,
     download_url   TEXT NOT NULL,
+    external_url   TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (version, target)
 );
 
@@ -191,6 +192,10 @@ impl Storage {
                 .with_context(|| format!("opening SQLite DB at {}", db_path.display()))?;
             conn.execute_batch(SCHEMA_SQL)
                 .context("initializing SQLite schema")?;
+            let _ = conn.execute(
+                "ALTER TABLE toolchains ADD COLUMN external_url TEXT NOT NULL DEFAULT ''",
+                [],
+            );
             conn.execute(
                 "INSERT OR IGNORE INTO meta (key, value) VALUES ('total_downloads', '0')",
                 [],
@@ -213,6 +218,10 @@ impl Storage {
             .with_context(|| format!("opening SQLite DB at {}", db_path.display()))?;
         conn.execute_batch(SCHEMA_SQL)
             .context("initializing SQLite schema")?;
+        let _ = conn.execute(
+            "ALTER TABLE toolchains ADD COLUMN external_url TEXT NOT NULL DEFAULT ''",
+            [],
+        );
 
         let seed_count: i64 =
             conn.query_row("SELECT COUNT(*) FROM seeds", [], |r| r.get(0))?;
@@ -820,7 +829,7 @@ impl Storage {
         self.with_conn(|conn| {
             let mut stmt = conn.prepare(
                 "SELECT version, target, rattle_sha256, antt_sha256, archive_sha256,
-                        size_bytes, downloads, published_at, download_url
+                        size_bytes, downloads, published_at, download_url, external_url
                  FROM toolchains
                  ORDER BY version DESC, target ASC",
             )?;
@@ -836,6 +845,7 @@ impl Storage {
                         downloads: r.get::<_, i64>(6)? as u64,
                         published_at: r.get(7)?,
                         download_url: r.get(8)?,
+                        external_url: r.get(9)?,
                     })
                 })?
                 .collect::<std::result::Result<Vec<_>, _>>()?;
@@ -847,15 +857,16 @@ impl Storage {
         self.with_conn(|conn| {
             conn.execute(
                 "INSERT INTO toolchains
-                 (version, target, rattle_sha256, antt_sha256, archive_sha256, size_bytes, downloads, published_at, download_url)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7, ?8)
+                 (version, target, rattle_sha256, antt_sha256, archive_sha256, size_bytes, downloads, published_at, download_url, external_url)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7, ?8, ?9)
                  ON CONFLICT(version, target) DO UPDATE SET
                    rattle_sha256 = excluded.rattle_sha256,
                    antt_sha256 = excluded.antt_sha256,
                    archive_sha256 = excluded.archive_sha256,
                    size_bytes = excluded.size_bytes,
                    published_at = excluded.published_at,
-                   download_url = excluded.download_url",
+                   download_url = excluded.download_url,
+                   external_url = excluded.external_url",
                 params![
                     tc.version,
                     tc.target,
@@ -865,6 +876,7 @@ impl Storage {
                     tc.size_bytes as i64,
                     tc.published_at,
                     tc.download_url,
+                    tc.external_url,
                 ],
             )?;
             Ok(())
@@ -875,17 +887,17 @@ impl Storage {
         &self,
         version: &str,
         target: &str,
-    ) -> Result<Option<(String, String)>> {
+    ) -> Result<Option<(String, String, String)>> {
         self.with_conn(|conn| {
             let tx = conn.transaction()?;
-            let row: Option<(String, String)> = tx
+            let row: Option<(String, String, String)> = tx
                 .query_row(
-                    "SELECT archive_sha256, rattle_sha256 FROM toolchains WHERE version = ?1 AND target = ?2",
+                    "SELECT archive_sha256, rattle_sha256, external_url FROM toolchains WHERE version = ?1 AND target = ?2",
                     params![version, target],
-                    |r| Ok((r.get(0)?, r.get(1)?)),
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
                 )
                 .optional()?;
-            let Some((a, r)) = row else {
+            let Some((a, r, ext)) = row else {
                 return Ok(None);
             };
             tx.execute(
@@ -897,7 +909,7 @@ impl Storage {
                 [],
             )?;
             tx.commit()?;
-            Ok(Some((a, r)))
+            Ok(Some((a, r, ext)))
         })
     }
 
