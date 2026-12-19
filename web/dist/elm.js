@@ -7245,18 +7245,69 @@ var $elm$html$Html$Attributes$stringProperty = F2(
 			$elm$json$Json$Encode$string(string));
 	});
 var $elm$html$Html$Attributes$class = $elm$html$Html$Attributes$stringProperty('className');
-var $elm$html$Html$div = _VirtualDom_node('div');
-var $author$project$Types$NavigateTo = function (a) {
-	return {$: 14, a: a};
-};
 var $elm$html$Html$a = _VirtualDom_node('a');
-var $elm$html$Html$footer = _VirtualDom_node('footer');
+var $elm$html$Html$div = _VirtualDom_node('div');
 var $elm$html$Html$Attributes$href = function (url) {
 	return A2(
 		$elm$html$Html$Attributes$stringProperty,
 		'href',
 		_VirtualDom_noJavaScriptUri(url));
 };
+var $elm$html$Html$span = _VirtualDom_node('span');
+var $elm$html$Html$Attributes$target = $elm$html$Html$Attributes$stringProperty('target');
+var $author$project$Views$disclaimerBar = A2(
+	$elm$html$Html$div,
+	_List_fromArray(
+		[
+			$elm$html$Html$Attributes$class('disclaimer-bar')
+		]),
+	_List_fromArray(
+		[
+			A2(
+			$elm$html$Html$div,
+			_List_fromArray(
+				[
+					$elm$html$Html$Attributes$class('disclaimer-inner')
+				]),
+			_List_fromArray(
+				[
+					A2(
+					$elm$html$Html$span,
+					_List_fromArray(
+						[
+							$elm$html$Html$Attributes$class('disclaimer-badge')
+						]),
+					_List_fromArray(
+						[
+							$elm$html$Html$text('RESEARCH PREVIEW')
+						])),
+					A2(
+					$elm$html$Html$span,
+					_List_fromArray(
+						[
+							$elm$html$Html$Attributes$class('disclaimer-text')
+						]),
+					_List_fromArray(
+						[
+							$elm$html$Html$text('Do not use in production. Rattle, AnTT, and Maraca are not security audited, contain known holes, and should not be used for production deployments or untrusted/malicious code. '),
+							A2(
+							$elm$html$Html$a,
+							_List_fromArray(
+								[
+									$elm$html$Html$Attributes$href('https://github.com/anthropics/rattle#security-considerations'),
+									$elm$html$Html$Attributes$target('_blank')
+								]),
+							_List_fromArray(
+								[
+									$elm$html$Html$text('Security & threat model ↗')
+								]))
+						]))
+				]))
+		]));
+var $author$project$Types$NavigateTo = function (a) {
+	return {$: 14, a: a};
+};
+var $elm$html$Html$footer = _VirtualDom_node('footer');
 var $elm$virtual_dom$VirtualDom$Normal = function (a) {
 	return {$: 0, a: a};
 };
@@ -7274,9 +7325,7 @@ var $elm$html$Html$Events$onClick = function (msg) {
 		'click',
 		$elm$json$Json$Decode$succeed(msg));
 };
-var $elm$html$Html$span = _VirtualDom_node('span');
 var $elm$html$Html$strong = _VirtualDom_node('strong');
-var $elm$html$Html$Attributes$target = $elm$html$Html$Attributes$stringProperty('target');
 var $author$project$Views$footerView = function (model) {
 	return A2(
 		$elm$html$Html$footer,
@@ -7396,24 +7445,34 @@ var $author$project$Views$footerView = function (model) {
 								$elm$html$Html$a,
 								_List_fromArray(
 									[
-										$elm$html$Html$Attributes$href('#/quickstart'),
-										$elm$html$Html$Events$onClick(
-										$author$project$Types$NavigateTo($author$project$Types$QuickStart))
+										$elm$html$Html$Attributes$href('https://github.com/apenugon/maraca'),
+										$elm$html$Html$Attributes$target('_blank')
 									]),
 								_List_fromArray(
 									[
-										$elm$html$Html$text('Docs')
+										$elm$html$Html$text('maraca CLI ↗')
 									])),
 								A2(
 								$elm$html$Html$a,
 								_List_fromArray(
 									[
-										$elm$html$Html$Attributes$href('/api/v1/health'),
+										$elm$html$Html$Attributes$href('https://github.com/apenugon/maraca-registry'),
 										$elm$html$Html$Attributes$target('_blank')
 									]),
 								_List_fromArray(
 									[
-										$elm$html$Html$text('API')
+										$elm$html$Html$text('Registry Source ↗')
+									])),
+								A2(
+								$elm$html$Html$a,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$href('https://github.com/anthropics/rattle'),
+										$elm$html$Html$Attributes$target('_blank')
+									]),
+								_List_fromArray(
+									[
+										$elm$html$Html$text('Rattle ↗')
 									]))
 							]))
 					]))
@@ -9782,7 +9841,7 @@ var $author$project$Views$docsView = function (model) {
 					]),
 				_List_fromArray(
 					[
-						A5($author$project$Views$docStep, model.ae, '1', 'Install the prebuilt Stage-5 Rattle + AnTT toolchain', 'Downloads, SHA-256 verifies, and activates the self-contained Rattle 0.1.0 toolchain in ~/.maraca/toolchains/.', 'maraca toolchain install 0.1.0'),
+						A5($author$project$Views$docStep, model.ae, '1', 'Install maraca and the prebuilt Stage-5 Rattle + AnTT toolchain', 'Downloads the maraca CLI and SHA-256 verifies + activates the self-contained Rattle 0.1.0 toolchain in ~/.maraca/toolchains/ (skipping the 4–6 hour from-source bootstrap).', 'curl -fsSL https://maraca.dev/install.sh | sh'),
 						A5($author$project$Views$docStep, model.ae, '2', 'Create a new Rattle seed (or pure AnTT root)', 'Scaffolds Seed.toml, src/, specs/, and proofs/. Pass --root for a pure AnTT proof library.', 'maraca new my_wallet --lib'),
 						A5($author$project$Views$docStep, model.ae, '3', 'Add verified dependencies from maraca.dev', 'Resolves dependencies, enforces proved == true && axioms == 0, verifies SHA-256, and updates Seed.lock.', 'maraca add fin_money && maraca add fin_allocate'),
 						A5($author$project$Views$docStep, model.ae, '4', 'Verify contracts, proofs, and tests', 'Audits every .antt module for zero axioms and zero holes, builds with Rattle, runs all tests, and prints a Verification Certificate.', 'maraca shake'),
@@ -10154,7 +10213,7 @@ var $author$project$Views$homeView = function (model) {
 											]),
 										_List_fromArray(
 											[
-												$elm$html$Html$text('The Rattle package & proof registry')
+												$elm$html$Html$text('Package manager & toolchain for Rattle')
 											])),
 										A2(
 										$elm$html$Html$p,
@@ -10164,7 +10223,27 @@ var $author$project$Views$homeView = function (model) {
 											]),
 										_List_fromArray(
 											[
-												$elm$html$Html$text('Install machine-checked Rattle '),
+												A2(
+												$elm$html$Html$a,
+												_List_fromArray(
+													[
+														$elm$html$Html$Attributes$class('hero-ext-link'),
+														$elm$html$Html$Attributes$href('https://github.com/anthropics/rattle'),
+														$elm$html$Html$Attributes$target('_blank')
+													]),
+												_List_fromArray(
+													[
+														$elm$html$Html$text('Rattle')
+													])),
+												$elm$html$Html$text(' is a Rust-like, dependently-typed language for end-to-end verification of general-purpose programs down to x86-64 Linux bytes. '),
+												A2(
+												$elm$html$Html$strong,
+												_List_Nil,
+												_List_fromArray(
+													[
+														$elm$html$Html$text('maraca')
+													])),
+												$elm$html$Html$text(' installs the prebuilt Stage-5 compiler + AnTT prover (skipping the 4–6 hour bootstrap) and distributes proof-carrying '),
 												A2(
 												$elm$html$Html$strong,
 												_List_Nil,
@@ -10172,7 +10251,7 @@ var $author$project$Views$homeView = function (model) {
 													[
 														$elm$html$Html$text('seeds')
 													])),
-												$elm$html$Html$text(', pure AnTT '),
+												$elm$html$Html$text(' and pure AnTT '),
 												A2(
 												$elm$html$Html$strong,
 												_List_Nil,
@@ -10180,13 +10259,91 @@ var $author$project$Views$homeView = function (model) {
 													[
 														$elm$html$Html$text('roots')
 													])),
-												$elm$html$Html$text(' (mathlib & program logics), and prebuilt Stage-5 compiler toolchains.')
+												$elm$html$Html$text('.')
 											])),
 										A2(
 										$elm$html$Html$div,
 										_List_fromArray(
 											[
-												$elm$html$Html$Attributes$class('hero-cta-row')
+												$elm$html$Html$Attributes$class('hero-install-block')
+											]),
+										_List_fromArray(
+											[
+												A2(
+												$elm$html$Html$div,
+												_List_fromArray(
+													[
+														$elm$html$Html$Attributes$class('hero-install-label')
+													]),
+												_List_fromArray(
+													[
+														$elm$html$Html$text('Install maraca + Rattle 0.1.0 (x86-64 Linux)')
+													])),
+												A2($author$project$Views$copySnippet, model.ae, 'curl -fsSL https://maraca.dev/install.sh | sh'),
+												A2(
+												$elm$html$Html$div,
+												_List_fromArray(
+													[
+														$elm$html$Html$Attributes$class('hero-install-sub')
+													]),
+												_List_fromArray(
+													[
+														$elm$html$Html$text('Installs '),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('maraca')
+															])),
+														$elm$html$Html$text(' to '),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('~/.local/bin')
+															])),
+														$elm$html$Html$text(' and downloads the SHA-256 verified Stage-5 '),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('rattle 0.1.0')
+															])),
+														$elm$html$Html$text(' + '),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('antt')
+															])),
+														$elm$html$Html$text(' toolchain (93.2 MB). Requires Bazelisk ('),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('bazel')
+															])),
+														$elm$html$Html$text(') and '),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('gcc')
+															])),
+														$elm$html$Html$text('.')
+													]))
+											])),
+										A2(
+										$elm$html$Html$div,
+										_List_fromArray(
+											[
+												$elm$html$Html$Attributes$class('hero-links-row')
 											]),
 										_List_fromArray(
 											[
@@ -10195,19 +10352,6 @@ var $author$project$Views$homeView = function (model) {
 												_List_fromArray(
 													[
 														$elm$html$Html$Attributes$class('btn-gold'),
-														$elm$html$Html$Attributes$href('#/toolchains'),
-														$elm$html$Html$Events$onClick(
-														$author$project$Types$NavigateTo($author$project$Types$Toolchains))
-													]),
-												_List_fromArray(
-													[
-														$elm$html$Html$text('Install Rattle 0.1.0')
-													])),
-												A2(
-												$elm$html$Html$a,
-												_List_fromArray(
-													[
-														$elm$html$Html$Attributes$class('btn-outline-light'),
 														$elm$html$Html$Attributes$href('#/quickstart'),
 														$elm$html$Html$Events$onClick(
 														$author$project$Types$NavigateTo($author$project$Types$QuickStart))
@@ -10215,17 +10359,43 @@ var $author$project$Views$homeView = function (model) {
 												_List_fromArray(
 													[
 														$elm$html$Html$text('Getting Started')
+													])),
+												A2(
+												$elm$html$Html$a,
+												_List_fromArray(
+													[
+														$elm$html$Html$Attributes$class('btn-outline-light'),
+														$elm$html$Html$Attributes$href('https://github.com/apenugon/maraca'),
+														$elm$html$Html$Attributes$target('_blank')
+													]),
+												_List_fromArray(
+													[
+														$elm$html$Html$text('maraca CLI ↗')
+													])),
+												A2(
+												$elm$html$Html$a,
+												_List_fromArray(
+													[
+														$elm$html$Html$Attributes$class('btn-outline-light'),
+														$elm$html$Html$Attributes$href('https://github.com/apenugon/maraca-registry'),
+														$elm$html$Html$Attributes$target('_blank')
+													]),
+												_List_fromArray(
+													[
+														$elm$html$Html$text('maraca.dev Source ↗')
+													])),
+												A2(
+												$elm$html$Html$a,
+												_List_fromArray(
+													[
+														$elm$html$Html$Attributes$class('btn-outline-light'),
+														$elm$html$Html$Attributes$href('https://github.com/anthropics/rattle'),
+														$elm$html$Html$Attributes$target('_blank')
+													]),
+												_List_fromArray(
+													[
+														$elm$html$Html$text('Rattle Repo ↗')
 													]))
-											])),
-										A2(
-										$elm$html$Html$div,
-										_List_fromArray(
-											[
-												$elm$html$Html$Attributes$class('hero-cmd-wrap')
-											]),
-										_List_fromArray(
-											[
-												A2($author$project$Views$copySnippet, model.ae, 'maraca toolchain install 0.1.0 && maraca add fin_money')
 											]))
 									])),
 								A2(
@@ -10947,10 +11117,22 @@ var $author$project$Views$topHeader = function (model) {
 							]),
 						_List_fromArray(
 							[
-								A3($author$project$Views$topLink, model.f, $author$project$Types$SeedsList, 'Browse Seeds'),
-								A3($author$project$Views$topLink, model.f, $author$project$Types$Roots, 'AnTT Roots'),
+								A3($author$project$Views$topLink, model.f, $author$project$Types$SeedsList, 'Seeds'),
+								A3($author$project$Views$topLink, model.f, $author$project$Types$Roots, 'Roots'),
 								A3($author$project$Views$topLink, model.f, $author$project$Types$Toolchains, 'Toolchains'),
-								A3($author$project$Views$topLink, model.f, $author$project$Types$QuickStart, 'Docs')
+								A3($author$project$Views$topLink, model.f, $author$project$Types$QuickStart, 'Docs'),
+								A2(
+								$elm$html$Html$a,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('topbar-link topbar-gh'),
+										$elm$html$Html$Attributes$href('https://github.com/apenugon/maraca'),
+										$elm$html$Html$Attributes$target('_blank')
+									]),
+								_List_fromArray(
+									[
+										$elm$html$Html$text('GitHub ↗')
+									]))
 							]))
 					]))
 			]));
@@ -10965,6 +11147,7 @@ var $author$project$Views$view = function (model) {
 		_List_fromArray(
 			[
 				$author$project$Views$topHeader(model),
+				$author$project$Views$disclaimerBar,
 				A2(
 				$elm$html$Html$main_,
 				_List_fromArray(

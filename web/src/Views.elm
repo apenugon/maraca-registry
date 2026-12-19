@@ -157,8 +157,23 @@ view : Data -> Html Msg
 view model =
     div [ class "site" ]
         [ topHeader model
+        , disclaimerBar
         , main_ [ class "site-main" ] [ pageView model ]
         , footerView model
+        ]
+
+
+disclaimerBar : Html msg
+disclaimerBar =
+    div [ class "disclaimer-bar" ]
+        [ div [ class "disclaimer-inner" ]
+            [ span [ class "disclaimer-badge" ] [ text "RESEARCH PREVIEW" ]
+            , span [ class "disclaimer-text" ]
+                [ text "Do not use in production. Rattle, AnTT, and Maraca are not security audited, contain known holes, and should not be used for production deployments or untrusted/malicious code. "
+                , a [ href "https://github.com/anthropics/rattle#security-considerations", target "_blank" ]
+                    [ text "Security & threat model ↗" ]
+                ]
+            ]
         ]
 
 
@@ -182,10 +197,11 @@ topHeader model =
                 , button [ class "topbar-search-btn", type_ "submit" ] [ text "Search" ]
                 ]
             , nav [ class "topbar-nav" ]
-                [ topLink model.route SeedsList "Browse Seeds"
-                , topLink model.route Roots "AnTT Roots"
+                [ topLink model.route SeedsList "Seeds"
+                , topLink model.route Roots "Roots"
                 , topLink model.route Toolchains "Toolchains"
                 , topLink model.route QuickStart "Docs"
+                , a [ class "topbar-link topbar-gh", href "https://github.com/apenugon/maraca", target "_blank" ] [ text "GitHub ↗" ]
                 ]
             ]
         ]
@@ -254,22 +270,47 @@ homeView model =
         [ section [ class "hero-band" ]
             [ div [ class "hero-inner" ]
                 [ div [ class "hero-left" ]
-                    [ h1 [ class "hero-heading" ] [ text "The Rattle package & proof registry" ]
+                    [ h1 [ class "hero-heading" ] [ text "Package manager & toolchain for Rattle" ]
                     , p [ class "hero-lead" ]
-                        [ text "Install machine-checked Rattle "
+                        [ a [ class "hero-ext-link", href "https://github.com/anthropics/rattle", target "_blank" ] [ text "Rattle" ]
+                        , text " is a Rust-like, dependently-typed language for end-to-end verification of general-purpose programs down to x86-64 Linux bytes. "
+                        , strong [] [ text "maraca" ]
+                        , text " installs the prebuilt Stage-5 compiler + AnTT prover (skipping the 4–6 hour bootstrap) and distributes proof-carrying "
                         , strong [] [ text "seeds" ]
-                        , text ", pure AnTT "
+                        , text " and pure AnTT "
                         , strong [] [ text "roots" ]
-                        , text " (mathlib & program logics), and prebuilt Stage-5 compiler toolchains."
+                        , text "."
                         ]
-                    , div [ class "hero-cta-row" ]
-                        [ a [ class "btn-gold", href "#/toolchains", onClick (NavigateTo Toolchains) ]
-                            [ text "Install Rattle 0.1.0" ]
-                        , a [ class "btn-outline-light", href "#/quickstart", onClick (NavigateTo QuickStart) ]
+                    , div [ class "hero-install-block" ]
+                        [ div [ class "hero-install-label" ]
+                            [ text "Install maraca + Rattle 0.1.0 (x86-64 Linux)" ]
+                        , copySnippet model.copiedCmd "curl -fsSL https://maraca.dev/install.sh | sh"
+                        , div [ class "hero-install-sub" ]
+                            [ text "Installs "
+                            , code [] [ text "maraca" ]
+                            , text " to "
+                            , code [] [ text "~/.local/bin" ]
+                            , text " and downloads the SHA-256 verified Stage-5 "
+                            , code [] [ text "rattle 0.1.0" ]
+                            , text " + "
+                            , code [] [ text "antt" ]
+                            , text " toolchain (93.2 MB). Requires Bazelisk ("
+                            , code [] [ text "bazel" ]
+                            , text ") and "
+                            , code [] [ text "gcc" ]
+                            , text "."
+                            ]
+                        ]
+                    , div [ class "hero-links-row" ]
+                        [ a [ class "btn-gold", href "#/quickstart", onClick (NavigateTo QuickStart) ]
                             [ text "Getting Started" ]
+                        , a [ class "btn-outline-light", href "https://github.com/apenugon/maraca", target "_blank" ]
+                            [ text "maraca CLI ↗" ]
+                        , a [ class "btn-outline-light", href "https://github.com/apenugon/maraca-registry", target "_blank" ]
+                            [ text "maraca.dev Source ↗" ]
+                        , a [ class "btn-outline-light", href "https://github.com/anthropics/rattle", target "_blank" ]
+                            [ text "Rattle Repo ↗" ]
                         ]
-                    , div [ class "hero-cmd-wrap" ]
-                        [ copySnippet model.copiedCmd "maraca toolchain install 0.1.0 && maraca add fin_money" ]
                     ]
                 , div [ class "hero-stats" ]
                     [ heroStat (String.fromInt h.total_code_seeds) "Verified Seeds" "Executable Rattle crates"
@@ -969,9 +1010,9 @@ docsView model =
                 [ text "From zero to a formally verified Rattle seed or AnTT root in five commands." ]
             ]
         , div [ class "docs-steps" ]
-            [ docStep model.copiedCmd "1" "Install the prebuilt Stage-5 Rattle + AnTT toolchain"
-                "Downloads, SHA-256 verifies, and activates the self-contained Rattle 0.1.0 toolchain in ~/.maraca/toolchains/."
-                "maraca toolchain install 0.1.0"
+            [ docStep model.copiedCmd "1" "Install maraca and the prebuilt Stage-5 Rattle + AnTT toolchain"
+                "Downloads the maraca CLI and SHA-256 verifies + activates the self-contained Rattle 0.1.0 toolchain in ~/.maraca/toolchains/ (skipping the 4–6 hour from-source bootstrap)."
+                "curl -fsSL https://maraca.dev/install.sh | sh"
             , docStep model.copiedCmd "2" "Create a new Rattle seed (or pure AnTT root)"
                 "Scaffolds Seed.toml, src/, specs/, and proofs/. Pass --root for a pure AnTT proof library."
                 "maraca new my_wallet --lib"
@@ -1166,8 +1207,9 @@ footerView model =
                 [ a [ href "#/seeds", onClick (NavigateTo SeedsList) ] [ text "Seeds" ]
                 , a [ href "#/roots", onClick (NavigateTo Roots) ] [ text "AnTT Roots" ]
                 , a [ href "#/toolchains", onClick (NavigateTo Toolchains) ] [ text "Toolchains" ]
-                , a [ href "#/quickstart", onClick (NavigateTo QuickStart) ] [ text "Docs" ]
-                , a [ href "/api/v1/health", target "_blank" ] [ text "API" ]
+                , a [ href "https://github.com/apenugon/maraca", target "_blank" ] [ text "maraca CLI ↗" ]
+                , a [ href "https://github.com/apenugon/maraca-registry", target "_blank" ] [ text "Registry Source ↗" ]
+                , a [ href "https://github.com/anthropics/rattle", target "_blank" ] [ text "Rattle ↗" ]
                 ]
             ]
         ]
