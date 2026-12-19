@@ -11711,7 +11711,7 @@ var $author$project$Views$docsView = function (model) {
 							]),
 						_List_fromArray(
 							[
-								$elm$html$Html$text('Getting Started with maraca')
+								$elm$html$Html$text('Documentation & Getting Started')
 							])),
 						A2(
 						$elm$html$Html$p,
@@ -11721,22 +11721,586 @@ var $author$project$Views$docsView = function (model) {
 							]),
 						_List_fromArray(
 							[
-								$elm$html$Html$text('From zero to a formally verified Rattle seed or AnTT root in five commands.')
+								$elm$html$Html$text('How Rattle seeds and AnTT roots work together — and how to install, verify, and publish.')
 							]))
 					])),
 				A2(
 				$elm$html$Html$div,
 				_List_fromArray(
 					[
-						$elm$html$Html$Attributes$class('docs-steps')
+						$elm$html$Html$Attributes$class('docs-section')
 					]),
 				_List_fromArray(
 					[
-						A5($author$project$Views$docStep, model.ay, '1', 'Install maraca and the prebuilt Stage-5 Rattle + AnTT toolchain', 'Downloads the maraca CLI and SHA-256 verifies + activates the self-contained Rattle 0.1.0 toolchain in ~/.maraca/toolchains/ (skipping the 4–6 hour from-source bootstrap).', 'curl -fsSL https://maraca.dev/install.sh | sh'),
-						A5($author$project$Views$docStep, model.ay, '2', 'Create a new Rattle seed (or pure AnTT root)', 'Scaffolds Seed.toml, src/, specs/, and proofs/. Pass --root for a pure AnTT proof library.', 'maraca new my_wallet --lib'),
-						A5($author$project$Views$docStep, model.ay, '3', 'Add verified dependencies from maraca.dev', 'Resolves dependencies, enforces proved == true && axioms == 0, verifies SHA-256, and updates Seed.lock.', 'maraca add fin_money && maraca add fin_allocate'),
-						A5($author$project$Views$docStep, model.ay, '4', 'Verify contracts, proofs, and tests', 'Audits every .antt module for zero axioms and zero holes, builds with Rattle, runs all tests, and prints a Verification Certificate.', 'maraca shake'),
-						A5($author$project$Views$docStep, model.ay, '5', 'Publish your verified seed or root', 'Runs maraca verify first, packages a deterministic .tar.gz, and uploads it with its machine-checked Verification Certificate.', 'maraca publish')
+						A2(
+						$elm$html$Html$h2,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('docs-heading')
+							]),
+						_List_fromArray(
+							[
+								$elm$html$Html$text('Seeds & Roots: Two Kinds of Packages')
+							])),
+						A2(
+						$elm$html$Html$p,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('docs-lead')
+							]),
+						_List_fromArray(
+							[
+								$elm$html$Html$text('In maraca, '),
+								A2(
+								$elm$html$Html$strong,
+								_List_Nil,
+								_List_fromArray(
+									[
+										$elm$html$Html$text('seeds grow from roots')
+									])),
+								$elm$html$Html$text('. Executable Rattle libraries are '),
+								A2(
+								$elm$html$Html$strong,
+								_List_Nil,
+								_List_fromArray(
+									[
+										$elm$html$Html$text('seeds')
+									])),
+								$elm$html$Html$text(', while the pure mathematical theories and proof libraries they build on are '),
+								A2(
+								$elm$html$Html$strong,
+								_List_Nil,
+								_List_fromArray(
+									[
+										$elm$html$Html$text('roots')
+									])),
+								$elm$html$Html$text('.')
+							])),
+						A2(
+						$elm$html$Html$div,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('docs-compare-grid')
+							]),
+						_List_fromArray(
+							[
+								A2(
+								$elm$html$Html$div,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('panel docs-concept-card')
+									]),
+								_List_fromArray(
+									[
+										A2(
+										$elm$html$Html$div,
+										_List_fromArray(
+											[
+												$elm$html$Html$Attributes$class('docs-concept-head')
+											]),
+										_List_fromArray(
+											[
+												A2(
+												$elm$html$Html$span,
+												_List_fromArray(
+													[
+														$elm$html$Html$Attributes$class('kind-pill kind-lib')
+													]),
+												_List_fromArray(
+													[
+														$elm$html$Html$text('seed')
+													])),
+												A2(
+												$elm$html$Html$h3,
+												_List_fromArray(
+													[
+														$elm$html$Html$Attributes$class('docs-concept-title')
+													]),
+												_List_fromArray(
+													[
+														$elm$html$Html$text('Rattle Seeds')
+													]))
+											])),
+										A2(
+										$elm$html$Html$p,
+										_List_fromArray(
+											[
+												$elm$html$Html$Attributes$class('docs-concept-body')
+											]),
+										_List_fromArray(
+											[
+												$elm$html$Html$text('Executable Rattle libraries and programs — the equivalent of Rust crates, except every pure function can carry formal '),
+												A2(
+												$elm$html$Html$code,
+												_List_Nil,
+												_List_fromArray(
+													[
+														$elm$html$Html$text('requires')
+													])),
+												$elm$html$Html$text(' / '),
+												A2(
+												$elm$html$Html$code,
+												_List_Nil,
+												_List_fromArray(
+													[
+														$elm$html$Html$text('ensures')
+													])),
+												$elm$html$Html$text(' contracts and struct invariants proved down to x86-64 Linux machine code.')
+											])),
+										A2(
+										$elm$html$Html$ul,
+										_List_fromArray(
+											[
+												$elm$html$Html$Attributes$class('docs-concept-list')
+											]),
+										_List_fromArray(
+											[
+												A2(
+												$elm$html$Html$li,
+												_List_Nil,
+												_List_fromArray(
+													[
+														A2(
+														$elm$html$Html$strong,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('Layout: ')
+															])),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('Seed.toml')
+															])),
+														$elm$html$Html$text(', '),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('src/lib.rt')
+															])),
+														$elm$html$Html$text(' (or '),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('src/main.rt')
+															])),
+														$elm$html$Html$text('), '),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('specs/*.antt')
+															])),
+														$elm$html$Html$text(', '),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('proofs/*.antt')
+															]))
+													])),
+												A2(
+												$elm$html$Html$li,
+												_List_Nil,
+												_List_fromArray(
+													[
+														A2(
+														$elm$html$Html$strong,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('Library vs. Binary: ')
+															])),
+														$elm$html$Html$text('Use '),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('maraca new foo --lib')
+															])),
+														$elm$html$Html$text(' for reusable libraries (publishable to maraca.dev and imported via '),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('use foo::...;')
+															])),
+														$elm$html$Html$text('), or '),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('maraca new app')
+															])),
+														$elm$html$Html$text(' for local runnable binaries ('),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('maraca run')
+															])),
+														$elm$html$Html$text('; binaries are not publishable yet).')
+													])),
+												A2(
+												$elm$html$Html$li,
+												_List_Nil,
+												_List_fromArray(
+													[
+														A2(
+														$elm$html$Html$strong,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('Examples: ')
+															])),
+														A2(
+														$elm$html$Html$a,
+														_List_fromArray(
+															[
+																$elm$html$Html$Attributes$href('#/seeds/fin_money'),
+																$elm$html$Html$Events$onClick(
+																$author$project$Types$NavigateTo(
+																	$author$project$Types$SeedDetail('fin_money')))
+															]),
+														_List_fromArray(
+															[
+																$elm$html$Html$text('fin_money')
+															])),
+														$elm$html$Html$text(', '),
+														A2(
+														$elm$html$Html$a,
+														_List_fromArray(
+															[
+																$elm$html$Html$Attributes$href('#/seeds/fin_allocate'),
+																$elm$html$Html$Events$onClick(
+																$author$project$Types$NavigateTo(
+																	$author$project$Types$SeedDetail('fin_allocate')))
+															]),
+														_List_fromArray(
+															[
+																$elm$html$Html$text('fin_allocate')
+															])),
+														$elm$html$Html$text(', '),
+														A2(
+														$elm$html$Html$a,
+														_List_fromArray(
+															[
+																$elm$html$Html$Attributes$href('#/seeds/rattle_dinero'),
+																$elm$html$Html$Events$onClick(
+																$author$project$Types$NavigateTo(
+																	$author$project$Types$SeedDetail('rattle_dinero')))
+															]),
+														_List_fromArray(
+															[
+																$elm$html$Html$text('rattle_dinero')
+															]))
+													]))
+											]))
+									])),
+								A2(
+								$elm$html$Html$div,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('panel docs-concept-card')
+									]),
+								_List_fromArray(
+									[
+										A2(
+										$elm$html$Html$div,
+										_List_fromArray(
+											[
+												$elm$html$Html$Attributes$class('docs-concept-head')
+											]),
+										_List_fromArray(
+											[
+												A2(
+												$elm$html$Html$span,
+												_List_fromArray(
+													[
+														$elm$html$Html$Attributes$class('kind-pill kind-root')
+													]),
+												_List_fromArray(
+													[
+														$elm$html$Html$text('root')
+													])),
+												A2(
+												$elm$html$Html$h3,
+												_List_fromArray(
+													[
+														$elm$html$Html$Attributes$class('docs-concept-title')
+													]),
+												_List_fromArray(
+													[
+														$elm$html$Html$text('AnTT Roots')
+													]))
+											])),
+										A2(
+										$elm$html$Html$p,
+										_List_fromArray(
+											[
+												$elm$html$Html$Attributes$class('docs-concept-body')
+											]),
+										_List_fromArray(
+											[
+												$elm$html$Html$text('Pure formal proof and mathlib libraries written in AnTT (Rattle\'s dependent-type / cubical prover) — analogous to Lean\'s '),
+												A2(
+												$elm$html$Html$code,
+												_List_Nil,
+												_List_fromArray(
+													[
+														$elm$html$Html$text('mathlib')
+													])),
+												$elm$html$Html$text('. Roots contain zero runtime code: only definitions, theorems, algebraic laws, and proof tactics.')
+											])),
+										A2(
+										$elm$html$Html$ul,
+										_List_fromArray(
+											[
+												$elm$html$Html$Attributes$class('docs-concept-list')
+											]),
+										_List_fromArray(
+											[
+												A2(
+												$elm$html$Html$li,
+												_List_Nil,
+												_List_fromArray(
+													[
+														A2(
+														$elm$html$Html$strong,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('Layout: ')
+															])),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('Seed.toml')
+															])),
+														$elm$html$Html$text(' ('),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('kind = \"root\"')
+															])),
+														$elm$html$Html$text('), '),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('antt-project.json')
+															])),
+														$elm$html$Html$text(', '),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('src/*.antt')
+															]))
+													])),
+												A2(
+												$elm$html$Html$li,
+												_List_Nil,
+												_List_fromArray(
+													[
+														A2(
+														$elm$html$Html$strong,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('How they\'re used: ')
+															])),
+														$elm$html$Html$text('Rattle specs and proofs import theorems from roots (integers, reals, separation logic, ownership, contracts, solvers) via '),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('ghost { from ... use ... };')
+															])),
+														$elm$html$Html$text(' or '),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('from ... use ...')
+															])),
+														$elm$html$Html$text(' in '),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('.antt')
+															])),
+														$elm$html$Html$text(' files.')
+													])),
+												A2(
+												$elm$html$Html$li,
+												_List_Nil,
+												_List_fromArray(
+													[
+														A2(
+														$elm$html$Html$strong,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('Examples: ')
+															])),
+														A2(
+														$elm$html$Html$a,
+														_List_fromArray(
+															[
+																$elm$html$Html$Attributes$href('#/seeds/antt_std'),
+																$elm$html$Html$Events$onClick(
+																$author$project$Types$NavigateTo(
+																	$author$project$Types$SeedDetail('antt_std')))
+															]),
+														_List_fromArray(
+															[
+																$elm$html$Html$text('antt_std')
+															])),
+														$elm$html$Html$text(', '),
+														A2(
+														$elm$html$Html$a,
+														_List_fromArray(
+															[
+																$elm$html$Html$Attributes$href('#/seeds/antt_reals'),
+																$elm$html$Html$Events$onClick(
+																$author$project$Types$NavigateTo(
+																	$author$project$Types$SeedDetail('antt_reals')))
+															]),
+														_List_fromArray(
+															[
+																$elm$html$Html$text('antt_reals')
+															])),
+														$elm$html$Html$text(', '),
+														A2(
+														$elm$html$Html$a,
+														_List_fromArray(
+															[
+																$elm$html$Html$Attributes$href('#/seeds/rattle_contracts'),
+																$elm$html$Html$Events$onClick(
+																$author$project$Types$NavigateTo(
+																	$author$project$Types$SeedDetail('rattle_contracts')))
+															]),
+														_List_fromArray(
+															[
+																$elm$html$Html$text('rattle_contracts')
+															]))
+													]))
+											]))
+									]))
+							])),
+						A2(
+						$elm$html$Html$div,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('panel docs-trust-card')
+							]),
+						_List_fromArray(
+							[
+								A2(
+								$elm$html$Html$h3,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('docs-concept-title')
+									]),
+								_List_fromArray(
+									[
+										$elm$html$Html$text('Server-Side Verification & \"Verified Together\"')
+									])),
+								A2(
+								$elm$html$Html$p,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('docs-concept-body')
+									]),
+								_List_fromArray(
+									[
+										$elm$html$Html$text('Every '),
+										A2(
+										$elm$html$Html$code,
+										_List_Nil,
+										_List_fromArray(
+											[
+												$elm$html$Html$text('lib')
+											])),
+										$elm$html$Html$text(' seed and '),
+										A2(
+										$elm$html$Html$code,
+										_List_Nil,
+										_List_fromArray(
+											[
+												$elm$html$Html$text('root')
+											])),
+										$elm$html$Html$text(' published to maraca.dev is re-checked server-side inside a network-isolated sandbox (uploaded Bazel scripts are stripped and regenerated cleanly, with strict CPU, memory, and timeout caps). '),
+										A2(
+										$elm$html$Html$span,
+										_List_fromArray(
+											[
+												$elm$html$Html$Attributes$class('proof-inline proof-ok')
+											]),
+										_List_fromArray(
+											[
+												$elm$html$Html$text('✓ Verified together (N)')
+											])),
+										$elm$html$Html$text(' means the package and all N−1 of its transitive dependencies were machine-checked with zero proof holes under the exact same compiler/prover SHA-256.')
+									]))
+							]))
+					])),
+				A2(
+				$elm$html$Html$div,
+				_List_fromArray(
+					[
+						$elm$html$Html$Attributes$class('docs-section')
+					]),
+				_List_fromArray(
+					[
+						A2(
+						$elm$html$Html$h2,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('docs-heading')
+							]),
+						_List_fromArray(
+							[
+								$elm$html$Html$text('Quickstart')
+							])),
+						A2(
+						$elm$html$Html$div,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('docs-steps')
+							]),
+						_List_fromArray(
+							[
+								A5($author$project$Views$docStep, model.ay, '1', 'Install maraca and the prebuilt Stage-5 Rattle + AnTT toolchain', 'Downloads static maraca + the self-contained Rattle 0.1.0 toolchain (incl. pre-checked stdlib proofs, zero Rust needed, auto-configures Bazel on Ubuntu & NixOS).', 'curl -fsSL https://maraca.dev/install.sh | sh'),
+								A5($author$project$Views$docStep, model.ay, '2', 'Create a new seed or AnTT root', 'Use `maraca new my_app` for a runnable binary, `--lib` for a publishable library seed, or `--root` for a pure AnTT proof library.', 'maraca new my_wallet --lib'),
+								A5($author$project$Views$docStep, model.ay, '3', 'Add verified dependencies from maraca.dev', 'Downloads and SHA-256 verifies dependencies into ~/.maraca/cache/seeds/, updates Seed.lock, and wires them into Bazel automatically. Import with `use fin_money::{Currency, Money};`.', 'maraca add fin_money && maraca add fin_allocate'),
+								A5($author$project$Views$docStep, model.ay, '4', 'Verify contracts, proofs, and tests (and run binaries)', 'Checks every .antt module for zero holes, proves contracts with Rattle, runs all tests, and prints a Verification Certificate. Pass --recheck-std to re-verify Rattle\'s stdlib locally.', 'maraca shake'),
+								A5($author$project$Views$docStep, model.ay, '5', 'Sign in with an API token from maraca.dev', 'Create an account at maraca.dev/#/tokens, generate a revocable mrc_... API token, and authenticate the CLI.', 'maraca login --token mrc_...'),
+								A5($author$project$Views$docStep, model.ay, '6', 'Publish (or yank) your verified library seed or root', 'Edit description in Seed.toml, export at least one `pub` item, and run `maraca publish`. The registry verifies your tarball server-side before publishing. Remove a package you own anytime with `maraca yank <name>`.', 'maraca publish')
+							]))
 					]))
 			]));
 };

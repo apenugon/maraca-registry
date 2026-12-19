@@ -1908,3 +1908,85 @@ a:hover {
 .owned-seed-link:hover {
   text-decoration: underline;
 }
+
+
+/* ---------- Docs: Seeds vs Roots ---------- */
+.docs-section {
+  margin-bottom: 32px;
+}
+.docs-heading {
+  margin: 0 0 8px;
+  font-size: 20px;
+  color: #1c241e;
+}
+.docs-lead {
+  margin: 0 0 18px;
+  font-size: 15px;
+  color: #3d4740;
+  line-height: 1.55;
+}
+.docs-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: 16px;
+}
+@media (max-width: 820px) {
+  .docs-compare-grid { grid-template-columns: 1fr; }
+}
+.docs-concept-card {
+  padding: 20px 22px;
+}
+.docs-concept-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.docs-concept-title {
+  margin: 0;
+  font-size: 17px;
+  color: #1c241e;
+}
+.docs-concept-body {
+  margin: 0 0 12px;
+  font-size: 14px;
+  color: #3a423c;
+  line-height: 1.55;
+}
+.docs-concept-body code,
+.docs-concept-list code {
+  background: #f1efe7;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 12.5px;
+}
+.docs-concept-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13.5px;
+  color: #444d46;
+  line-height: 1.55;
+}
+.docs-concept-list li {
+  margin-bottom: 8px;
+}
+.docs-concept-list a {
+  color: #1b4b2a;
+  font-weight: 600;
+  text-decoration: none;
+}
+.docs-concept-list a:hover {
+  text-decoration: underline;
+}
+.docs-trust-card {
+  padding: 18px 22px;
+  background: #f4faf5;
+  border-color: #b7d7bf;
+}
+.docs-trust-card .docs-concept-title {
+  margin-bottom: 8px;
+}
+.docs-trust-card .docs-concept-body {
+  margin-bottom: 0;
+}
