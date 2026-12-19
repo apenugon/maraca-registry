@@ -181,7 +181,10 @@ pub fn inspect_seed_tarball(
 
         if etype.is_file() {
             let path_str = clean.to_string_lossy();
-            if kind == "lib" && (path_str == "src/lib.rt" || (path_str.starts_with("src/") && path_str.ends_with(".rt"))) {
+            if kind == "lib"
+                && (path_str == "src/lib.rt"
+                    || (path_str.starts_with("src/") && path_str.ends_with(".rt")))
+            {
                 if path_str == "src/lib.rt" {
                     has_lib_rt = true;
                 }
@@ -189,6 +192,17 @@ pub fn inspect_seed_tarball(
                     let mut text = String::new();
                     let _ = entry.take(512 * 1024).read_to_string(&mut text);
                     if has_rattle_pub_export(&text) {
+                        has_pub_export = true;
+                    }
+                }
+            } else if kind == "lib"
+                && path_str.starts_with("specs/")
+                && path_str.ends_with(".antt")
+            {
+                if !has_pub_export {
+                    let mut text = String::new();
+                    let _ = entry.take(512 * 1024).read_to_string(&mut text);
+                    if has_antt_pub_export(&text) {
                         has_pub_export = true;
                     }
                 }
@@ -378,12 +392,12 @@ fn is_hole_line(stripped: &str) -> bool {
         let before_ok = stripped[..i]
             .chars()
             .next_back()
-            .map(|c| !(c.is_alphanumeric() || c == '_' || c == ':'))
+            .map(|c| c.is_whitespace() || matches!(c, '(' | '[' | '{' | ',' | ';'))
             .unwrap_or(true);
         let after_ok = stripped[i + c.len_utf8()..]
             .chars()
             .next()
-            .map(|c| !(c.is_alphanumeric() || c == '_'))
+            .map(|c| c.is_whitespace() || matches!(c, ')' | ']' | '}' | ',' | ';'))
             .unwrap_or(true);
         if before_ok && after_ok {
             return true;
@@ -549,7 +563,8 @@ impl ServerVerifier {
             .await?;
 
         // Generate clean, strictly controlled Bazel workspace files.
-        self.write_clean_bazel_files(&workspace, name, version, kind, deps, &resolved_deps)?;
+        let include_tests = kind != "root" && has_rattle_tests(&workspace);
+        self.write_clean_bazel_files(&workspace, name, version, kind, deps, &resolved_deps, include_tests)?;
 
         // Server-side static AnTT audit.
         let mut audit = ServerAudit::default();
@@ -568,15 +583,22 @@ impl ServerVerifier {
         }
 
         // Execute sandboxed Bazel build + test with strict timeout and zero network access.
+        // Pure formally-verified libraries without inline `#[test]` functions use `bazel build //...`
+        // (which compiles Rattle AND checks every AnTT theorem); crates with `#[test]` or AnTT
+        // roots run `bazel test //... --build_tests_only=false`.
         let mut cmd = TokioCommand::new(&self.bazel_bin);
-        cmd.arg(format!("--output_base={}", output_base.display()))
-            .arg("test")
-            .arg("//...")
-            .arg("--build_tests_only=false")
-            .arg("--test_output=all")
-            .arg("--sandbox_default_allow_network=false")
-            .arg("--jobs=2")
-            .arg("--local_resources=memory=4096")
+        cmd.arg(format!("--output_base={}", output_base.display()));
+        if include_tests || kind == "root" {
+            cmd.arg("test")
+                .arg("//...")
+                .arg("--build_tests_only=false")
+                .arg("--test_output=all");
+        } else {
+            cmd.arg("build").arg("//...");
+        }
+        cmd.arg("--sandbox_default_allow_network=false")
+            .arg("--jobs=4")
+            .arg("--local_resources=memory=16384")
             .arg(format!("--disk_cache={}", disk_cache.display()))
             .current_dir(&workspace)
             .kill_on_drop(true);
@@ -694,7 +716,7 @@ impl ServerVerifier {
             fs::write(dep_dir.join("MODULE.bazel"), dep_mod)
                 .map_err(|e| ValidationError::new(format!("writing dep MODULE.bazel: {e}")))?;
 
-            let dep_build = render_clean_build_bazel(&seed.name, &seed.kind, &sub_deps);
+            let dep_build = render_clean_build_bazel(&seed.name, &seed.kind, &sub_deps, false);
             fs::write(dep_dir.join("BUILD.bazel"), dep_build)
                 .map_err(|e| ValidationError::new(format!("writing dep BUILD.bazel: {e}")))?;
 
@@ -711,6 +733,7 @@ impl ServerVerifier {
         kind: &str,
         direct_deps: &[Dependency],
         all_deps: &BTreeMap<String, PathBuf>,
+        include_tests: bool,
     ) -> std::result::Result<(), ValidationError> {
         let mut module = format!(
             "module(\n    name = \"{}\",\n    version = \"{}\",\n)\n\nbazel_dep(name = \"rattle\")\nlocal_path_override(\n    module_name = \"rattle\",\n    path = \"{}\",\n)\n",
@@ -734,7 +757,7 @@ impl ServerVerifier {
             .filter(|d| !d.optional)
             .map(|d| d.name.clone())
             .collect();
-        let build = render_clean_build_bazel(name, kind, &direct_names);
+        let build = render_clean_build_bazel(name, kind, &direct_names, include_tests);
         fs::write(workspace.join("BUILD.bazel"), build)
             .map_err(|e| ValidationError::new(format!("writing BUILD.bazel: {e}")))?;
 
@@ -759,7 +782,39 @@ impl ServerVerifier {
     }
 }
 
-fn render_clean_build_bazel(name: &str, kind: &str, dep_names: &[String]) -> String {
+fn has_rattle_tests(root: &Path) -> bool {
+    fn walk(dir: &Path) -> bool {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return false;
+        };
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.is_dir() {
+                if walk(&p) {
+                    return true;
+                }
+            } else if p.extension().and_then(|e| e.to_str()) == Some("rt") {
+                if let Ok(text) = fs::read_to_string(&p) {
+                    for line in text.lines() {
+                        let t = line.trim_start();
+                        if !t.starts_with("//") && t.contains("#[test]") {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        false
+    }
+    walk(&root.join("src"))
+}
+
+fn render_clean_build_bazel(
+    name: &str,
+    kind: &str,
+    dep_names: &[String],
+    include_tests: bool,
+) -> String {
     if kind == "root" {
         let mut out = String::from(
             "load(\"@rattle//bazel:antt.bzl\", \"antt_library\")\n\npackage(default_visibility = [\"//visibility:public\"])\n\n",
@@ -774,9 +829,15 @@ fn render_clean_build_bazel(name: &str, kind: &str, dep_names: &[String]) -> Str
         out.push_str("    ],\n)\n");
         out
     } else {
-        let mut out = String::from(
-            "load(\"@rattle//bazel:rules.bzl\", \"rattle_library\", \"rattle_test\")\n\npackage(default_visibility = [\"//visibility:public\"])\n\n",
-        );
+        let mut out = if include_tests {
+            String::from(
+                "load(\"@rattle//bazel:rules.bzl\", \"rattle_library\", \"rattle_test\")\n\npackage(default_visibility = [\"//visibility:public\"])\n\n",
+            )
+        } else {
+            String::from(
+                "load(\"@rattle//bazel:rules.bzl\", \"rattle_library\")\n\npackage(default_visibility = [\"//visibility:public\"])\n\n",
+            )
+        };
         out.push_str(&format!(
             "rattle_library(\n    name = \"{}\",\n    deps = [\n        \"@rattle//library/std\",\n",
             name
@@ -784,11 +845,13 @@ fn render_clean_build_bazel(name: &str, kind: &str, dep_names: &[String]) -> Str
         for d in dep_names {
             out.push_str(&format!("        \"@{}//:{}\",\n", d, d));
         }
-        out.push_str("    ],\n)\n\n");
-        out.push_str(&format!(
-            "rattle_test(\n    name = \"{}_test\",\n    size = \"small\",\n    crate = \":{}\",\n)\n",
-            name, name
-        ));
+        out.push_str("    ],\n)\n");
+        if include_tests {
+            out.push_str(&format!(
+                "\nrattle_test(\n    name = \"{}_test\",\n    size = \"small\",\n    crate = \":{}\",\n)\n",
+                name, name
+            ));
+        }
         out
     }
 }
