@@ -10654,6 +10654,48 @@ var $author$project$Views$provenSummaryCard = function (iface) {
 			]));
 };
 var $elm$core$String$lines = _String_lines;
+var $elm$html$Html$blockquote = _VirtualDom_node('blockquote');
+var $elm$core$List$drop = F2(
+	function (n, list) {
+		drop:
+		while (true) {
+			if (n <= 0) {
+				return list;
+			} else {
+				if (!list.b) {
+					return list;
+				} else {
+					var x = list.a;
+					var xs = list.b;
+					var $temp$n = n - 1,
+						$temp$list = xs;
+					n = $temp$n;
+					list = $temp$list;
+					continue drop;
+				}
+			}
+		}
+	});
+var $author$project$Views$isTableSeparator = function (s) {
+	return A2($elm$core$String$contains, '-', s) && (A2($elm$core$String$contains, '|', s) && A2(
+		$elm$core$String$all,
+		function (c) {
+			return (c === '|') || ((c === '-') || ((c === ':') || (c === ' ')));
+		},
+		s));
+};
+var $author$project$Views$isTableHeader = F2(
+	function (line, rest) {
+		return A2($elm$core$String$contains, '|', line) && function () {
+			if (rest.b) {
+				var sep = rest.a;
+				return $author$project$Views$isTableSeparator(
+					$elm$core$String$trim(sep));
+			} else {
+				return false;
+			}
+		}();
+	});
 var $author$project$Views$pullCode = F2(
 	function (lines, acc) {
 		pullCode:
@@ -10723,7 +10765,7 @@ var $author$project$Views$pullPara = F2(
 				var l = lines.a;
 				var rest = lines.b;
 				var t = $elm$core$String$trim(l);
-				if ($elm$core$String$isEmpty(t) || (A2($elm$core$String$startsWith, '#', t) || (A2($elm$core$String$startsWith, '```', t) || (A2($elm$core$String$startsWith, '- ', t) || A2($elm$core$String$startsWith, '* ', t))))) {
+				if ($elm$core$String$isEmpty(t) || (A2($elm$core$String$startsWith, '#', t) || (A2($elm$core$String$startsWith, '```', t) || (A2($elm$core$String$startsWith, '- ', t) || (A2($elm$core$String$startsWith, '* ', t) || (A2($elm$core$String$startsWith, '> ', t) || A2($author$project$Views$isTableHeader, t, rest))))))) {
 					return _Utils_Tuple2(
 						$elm$core$List$reverse(acc),
 						lines);
@@ -10737,6 +10779,117 @@ var $author$project$Views$pullPara = F2(
 			}
 		}
 	});
+var $author$project$Views$pullQuote = F2(
+	function (lines, acc) {
+		pullQuote:
+		while (true) {
+			if (!lines.b) {
+				return _Utils_Tuple2(
+					$elm$core$List$reverse(acc),
+					_List_Nil);
+			} else {
+				var l = lines.a;
+				var rest = lines.b;
+				var t = $elm$core$String$trim(l);
+				if (A2($elm$core$String$startsWith, '> ', t)) {
+					var $temp$lines = rest,
+						$temp$acc = A2(
+						$elm$core$List$cons,
+						A2($elm$core$String$dropLeft, 2, t),
+						acc);
+					lines = $temp$lines;
+					acc = $temp$acc;
+					continue pullQuote;
+				} else {
+					return _Utils_Tuple2(
+						$elm$core$List$reverse(acc),
+						lines);
+				}
+			}
+		}
+	});
+var $author$project$Views$pullTableRows = F2(
+	function (lines, acc) {
+		pullTableRows:
+		while (true) {
+			if (!lines.b) {
+				return _Utils_Tuple2(
+					$elm$core$List$reverse(acc),
+					_List_Nil);
+			} else {
+				var l = lines.a;
+				var rest = lines.b;
+				var t = $elm$core$String$trim(l);
+				if ($elm$core$String$isEmpty(t) || (!A2($elm$core$String$contains, '|', t))) {
+					return _Utils_Tuple2(
+						$elm$core$List$reverse(acc),
+						lines);
+				} else {
+					var $temp$lines = rest,
+						$temp$acc = A2($elm$core$List$cons, t, acc);
+					lines = $temp$lines;
+					acc = $temp$acc;
+					continue pullTableRows;
+				}
+			}
+		}
+	});
+var $author$project$Views$renderLinks = function (str) {
+	var _v0 = A2($elm$core$String$indexes, '](', str);
+	if (!_v0.b) {
+		return _List_fromArray(
+			[
+				$elm$html$Html$text(str)
+			]);
+	} else {
+		var midIdx = _v0.a;
+		var beforeMid = A2($elm$core$String$left, midIdx, str);
+		var afterMid = A2($elm$core$String$dropLeft, midIdx + 2, str);
+		var _v1 = $elm$core$List$reverse(
+			A2($elm$core$String$indexes, '[', beforeMid));
+		if (_v1.b) {
+			var openIdx = _v1.a;
+			var _v2 = A2($elm$core$String$indexes, ')', afterMid);
+			if (_v2.b) {
+				var closeIdx = _v2.a;
+				var url = A2($elm$core$String$left, closeIdx, afterMid);
+				var suffix = A2($elm$core$String$dropLeft, closeIdx + 1, afterMid);
+				var prefix = A2($elm$core$String$left, openIdx, beforeMid);
+				var label = A2($elm$core$String$dropLeft, openIdx + 1, beforeMid);
+				var linkNode = (A2($elm$core$String$startsWith, 'http://', url) || A2($elm$core$String$startsWith, 'https://', url)) ? A2(
+					$elm$html$Html$a,
+					_List_fromArray(
+						[
+							$elm$html$Html$Attributes$href(url),
+							$elm$html$Html$Attributes$target('_blank')
+						]),
+					_List_fromArray(
+						[
+							$elm$html$Html$text(label)
+						])) : $elm$html$Html$text('[' + (label + ('](' + (url + ')'))));
+				return _Utils_ap(
+					$elm$core$String$isEmpty(prefix) ? _List_Nil : _List_fromArray(
+						[
+							$elm$html$Html$text(prefix)
+						]),
+					A2(
+						$elm$core$List$cons,
+						linkNode,
+						$author$project$Views$renderLinks(suffix)));
+			} else {
+				return _List_fromArray(
+					[
+						$elm$html$Html$text(str)
+					]);
+			}
+		} else {
+			return _List_fromArray(
+				[
+					$elm$html$Html$text(str)
+				]);
+		}
+	}
+};
 var $author$project$Views$renderBold = F2(
 	function (parts, inBold) {
 		if (!parts.b) {
@@ -10749,13 +10902,9 @@ var $author$project$Views$renderBold = F2(
 				A2(
 					$elm$html$Html$strong,
 					_List_Nil,
-					_List_fromArray(
-						[
-							$elm$html$Html$text(part)
-						])),
-				A2($author$project$Views$renderBold, rest, false)) : A2(
-				$elm$core$List$cons,
-				$elm$html$Html$text(part),
+					$author$project$Views$renderLinks(part)),
+				A2($author$project$Views$renderBold, rest, false)) : _Utils_ap(
+				$author$project$Views$renderLinks(part),
 				A2($author$project$Views$renderBold, rest, true));
 		}
 	});
@@ -10792,6 +10941,29 @@ var $author$project$Views$renderInline = function (str) {
 		A2($elm$core$String$split, '`', str),
 		false);
 };
+var $elm$core$Basics$negate = function (n) {
+	return -n;
+};
+var $elm$core$String$dropRight = F2(
+	function (n, string) {
+		return (n < 1) ? string : A3($elm$core$String$slice, 0, -n, string);
+	});
+var $elm$core$String$endsWith = _String_endsWith;
+var $author$project$Views$splitTableRow = function (row) {
+	var trimmed = $elm$core$String$trim(row);
+	var noLead = A2($elm$core$String$startsWith, '|', trimmed) ? A2($elm$core$String$dropLeft, 1, trimmed) : trimmed;
+	var noTrail = A2($elm$core$String$endsWith, '|', noLead) ? A2($elm$core$String$dropRight, 1, noLead) : noLead;
+	return A2(
+		$elm$core$List$map,
+		$elm$core$String$trim,
+		A2($elm$core$String$split, '|', noTrail));
+};
+var $elm$html$Html$table = _VirtualDom_node('table');
+var $elm$html$Html$tbody = _VirtualDom_node('tbody');
+var $elm$html$Html$td = _VirtualDom_node('td');
+var $elm$html$Html$th = _VirtualDom_node('th');
+var $elm$html$Html$thead = _VirtualDom_node('thead');
+var $elm$html$Html$tr = _VirtualDom_node('tr');
 var $author$project$Views$parseBlocks = F2(
 	function (lines, acc) {
 		parseBlocks:
@@ -10915,35 +11087,135 @@ var $author$project$Views$parseBlocks = F2(
 									acc = $temp$acc;
 									continue parseBlocks;
 								} else {
-									if ($elm$core$String$isEmpty(t)) {
-										var $temp$lines = rest,
-											$temp$acc = acc;
-										lines = $temp$lines;
-										acc = $temp$acc;
-										continue parseBlocks;
-									} else {
+									if (A2($elm$core$String$startsWith, '> ', t)) {
 										var _v3 = A2(
-											$author$project$Views$pullPara,
+											$author$project$Views$pullQuote,
 											rest,
 											_List_fromArray(
-												[t]));
-										var paraLines = _v3.a;
+												[
+													A2($elm$core$String$dropLeft, 2, t)
+												]));
+										var quoteLines = _v3.a;
 										var after = _v3.b;
 										var $temp$lines = after,
 											$temp$acc = A2(
 											$elm$core$List$cons,
 											A2(
-												$elm$html$Html$p,
+												$elm$html$Html$blockquote,
 												_List_fromArray(
 													[
-														$elm$html$Html$Attributes$class('md-p')
+														$elm$html$Html$Attributes$class('md-quote')
 													]),
 												$author$project$Views$renderInline(
-													A2($elm$core$String$join, ' ', paraLines))),
+													A2($elm$core$String$join, ' ', quoteLines))),
 											acc);
 										lines = $temp$lines;
 										acc = $temp$acc;
 										continue parseBlocks;
+									} else {
+										if (A2($author$project$Views$isTableHeader, t, rest)) {
+											var headers = $author$project$Views$splitTableRow(t);
+											var _v4 = A2(
+												$author$project$Views$pullTableRows,
+												A2($elm$core$List$drop, 1, rest),
+												_List_Nil);
+											var bodyRows = _v4.a;
+											var after = _v4.b;
+											var $temp$lines = after,
+												$temp$acc = A2(
+												$elm$core$List$cons,
+												A2(
+													$elm$html$Html$div,
+													_List_fromArray(
+														[
+															$elm$html$Html$Attributes$class('table-wrap')
+														]),
+													_List_fromArray(
+														[
+															A2(
+															$elm$html$Html$table,
+															_List_fromArray(
+																[
+																	$elm$html$Html$Attributes$class('md-table')
+																]),
+															_List_fromArray(
+																[
+																	A2(
+																	$elm$html$Html$thead,
+																	_List_Nil,
+																	_List_fromArray(
+																		[
+																			A2(
+																			$elm$html$Html$tr,
+																			_List_Nil,
+																			A2(
+																				$elm$core$List$map,
+																				function (h) {
+																					return A2(
+																						$elm$html$Html$th,
+																						_List_Nil,
+																						$author$project$Views$renderInline(h));
+																				},
+																				headers))
+																		])),
+																	A2(
+																	$elm$html$Html$tbody,
+																	_List_Nil,
+																	A2(
+																		$elm$core$List$map,
+																		function (row) {
+																			return A2(
+																				$elm$html$Html$tr,
+																				_List_Nil,
+																				A2(
+																					$elm$core$List$map,
+																					function (cell) {
+																						return A2(
+																							$elm$html$Html$td,
+																							_List_Nil,
+																							$author$project$Views$renderInline(cell));
+																					},
+																					$author$project$Views$splitTableRow(row)));
+																		},
+																		bodyRows))
+																]))
+														])),
+												acc);
+											lines = $temp$lines;
+											acc = $temp$acc;
+											continue parseBlocks;
+										} else {
+											if ($elm$core$String$isEmpty(t)) {
+												var $temp$lines = rest,
+													$temp$acc = acc;
+												lines = $temp$lines;
+												acc = $temp$acc;
+												continue parseBlocks;
+											} else {
+												var _v5 = A2(
+													$author$project$Views$pullPara,
+													rest,
+													_List_fromArray(
+														[t]));
+												var paraLines = _v5.a;
+												var after = _v5.b;
+												var $temp$lines = after,
+													$temp$acc = A2(
+													$elm$core$List$cons,
+													A2(
+														$elm$html$Html$p,
+														_List_fromArray(
+															[
+																$elm$html$Html$Attributes$class('md-p')
+															]),
+														$author$project$Views$renderInline(
+															A2($elm$core$String$join, ' ', paraLines))),
+													acc);
+												lines = $temp$lines;
+												acc = $temp$acc;
+												continue parseBlocks;
+											}
+										}
 									}
 								}
 							}
@@ -11020,12 +11292,6 @@ var $author$project$Views$proofInline = F2(
 var $author$project$Views$shortHash = function (h) {
 	return ($elm$core$String$length(h) > 16) ? (A2($elm$core$String$left, 16, h) + '…') : h;
 };
-var $elm$html$Html$table = _VirtualDom_node('table');
-var $elm$html$Html$tbody = _VirtualDom_node('tbody');
-var $elm$html$Html$td = _VirtualDom_node('td');
-var $elm$html$Html$th = _VirtualDom_node('th');
-var $elm$html$Html$thead = _VirtualDom_node('thead');
-var $elm$html$Html$tr = _VirtualDom_node('tr');
 var $author$project$Views$versionsPanel = function (d) {
 	return A2(
 		$elm$html$Html$div,
@@ -11046,119 +11312,128 @@ var $author$project$Views$versionsPanel = function (d) {
 						$elm$html$Html$text('Published Versions')
 					])),
 				A2(
-				$elm$html$Html$table,
+				$elm$html$Html$div,
 				_List_fromArray(
 					[
-						$elm$html$Html$Attributes$class('data-table')
+						$elm$html$Html$Attributes$class('table-wrap')
 					]),
 				_List_fromArray(
 					[
 						A2(
-						$elm$html$Html$thead,
-						_List_Nil,
+						$elm$html$Html$table,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('data-table')
+							]),
 						_List_fromArray(
 							[
 								A2(
-								$elm$html$Html$tr,
+								$elm$html$Html$thead,
 								_List_Nil,
 								_List_fromArray(
 									[
 										A2(
-										$elm$html$Html$th,
+										$elm$html$Html$tr,
 										_List_Nil,
 										_List_fromArray(
 											[
-												$elm$html$Html$text('Version')
-											])),
-										A2(
-										$elm$html$Html$th,
-										_List_Nil,
-										_List_fromArray(
-											[
-												$elm$html$Html$text('Published')
-											])),
-										A2(
-										$elm$html$Html$th,
-										_List_Nil,
-										_List_fromArray(
-											[
-												$elm$html$Html$text('Size')
-											])),
-										A2(
-										$elm$html$Html$th,
-										_List_Nil,
-										_List_fromArray(
-											[
-												$elm$html$Html$text('Proof Status')
-											])),
-										A2(
-										$elm$html$Html$th,
-										_List_Nil,
-										_List_fromArray(
-											[
-												$elm$html$Html$text('SHA-256')
+												A2(
+												$elm$html$Html$th,
+												_List_Nil,
+												_List_fromArray(
+													[
+														$elm$html$Html$text('Version')
+													])),
+												A2(
+												$elm$html$Html$th,
+												_List_Nil,
+												_List_fromArray(
+													[
+														$elm$html$Html$text('Published')
+													])),
+												A2(
+												$elm$html$Html$th,
+												_List_Nil,
+												_List_fromArray(
+													[
+														$elm$html$Html$text('Size')
+													])),
+												A2(
+												$elm$html$Html$th,
+												_List_Nil,
+												_List_fromArray(
+													[
+														$elm$html$Html$text('Proof Status')
+													])),
+												A2(
+												$elm$html$Html$th,
+												_List_Nil,
+												_List_fromArray(
+													[
+														$elm$html$Html$text('SHA-256')
+													]))
 											]))
-									]))
-							])),
-						A2(
-						$elm$html$Html$tbody,
-						_List_Nil,
-						A2(
-							$elm$core$List$map,
-							function (v) {
-								return A2(
-									$elm$html$Html$tr,
-									_List_Nil,
-									_List_fromArray(
-										[
-											A2(
-											$elm$html$Html$td,
-											_List_fromArray(
-												[
-													$elm$html$Html$Attributes$class('mono')
-												]),
-											_List_fromArray(
-												[
-													$elm$html$Html$text(v.at)
-												])),
-											A2(
-											$elm$html$Html$td,
+									])),
+								A2(
+								$elm$html$Html$tbody,
+								_List_Nil,
+								A2(
+									$elm$core$List$map,
+									function (v) {
+										return A2(
+											$elm$html$Html$tr,
 											_List_Nil,
 											_List_fromArray(
 												[
-													$elm$html$Html$text(
-													$author$project$Views$shortTimestamp(v.aZ))
-												])),
-											A2(
-											$elm$html$Html$td,
-											_List_Nil,
-											_List_fromArray(
-												[
-													$elm$html$Html$text(
-													$author$project$Views$formatBytes(v.a7))
-												])),
-											A2(
-											$elm$html$Html$td,
-											_List_Nil,
-											_List_fromArray(
-												[
-													A2($author$project$Views$proofInline, v.ct.aY, v.ct.ax)
-												])),
-											A2(
-											$elm$html$Html$td,
-											_List_fromArray(
-												[
-													$elm$html$Html$Attributes$class('mono muted-cell'),
-													$elm$html$Html$Attributes$title(v.ce)
-												]),
-											_List_fromArray(
-												[
-													$elm$html$Html$text(
-													$author$project$Views$shortHash(v.ce))
-												]))
-										]));
-							},
-							$elm$core$List$reverse(d.cy)))
+													A2(
+													$elm$html$Html$td,
+													_List_fromArray(
+														[
+															$elm$html$Html$Attributes$class('mono')
+														]),
+													_List_fromArray(
+														[
+															$elm$html$Html$text(v.at)
+														])),
+													A2(
+													$elm$html$Html$td,
+													_List_Nil,
+													_List_fromArray(
+														[
+															$elm$html$Html$text(
+															$author$project$Views$shortTimestamp(v.aZ))
+														])),
+													A2(
+													$elm$html$Html$td,
+													_List_Nil,
+													_List_fromArray(
+														[
+															$elm$html$Html$text(
+															$author$project$Views$formatBytes(v.a7))
+														])),
+													A2(
+													$elm$html$Html$td,
+													_List_Nil,
+													_List_fromArray(
+														[
+															A2($author$project$Views$proofInline, v.ct.aY, v.ct.ax)
+														])),
+													A2(
+													$elm$html$Html$td,
+													_List_fromArray(
+														[
+															$elm$html$Html$Attributes$class('mono muted-cell'),
+															$elm$html$Html$Attributes$title(v.ce)
+														]),
+													_List_fromArray(
+														[
+															$elm$html$Html$text(
+															$author$project$Views$shortHash(v.ce))
+														]))
+												]));
+									},
+									$elm$core$List$reverse(d.cy)))
+							]))
 					]))
 			]));
 };

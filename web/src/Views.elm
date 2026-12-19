@@ -1276,29 +1276,31 @@ versionsPanel : SeedDetailData -> Html msg
 versionsPanel d =
     div [ class "panel" ]
         [ h2 [ class "panel-h2" ] [ text "Published Versions" ]
-        , table [ class "data-table" ]
-            [ thead []
-                [ tr []
-                    [ th [] [ text "Version" ]
-                    , th [] [ text "Published" ]
-                    , th [] [ text "Size" ]
-                    , th [] [ text "Proof Status" ]
-                    , th [] [ text "SHA-256" ]
+        , div [ class "table-wrap" ]
+            [ table [ class "data-table" ]
+                [ thead []
+                    [ tr []
+                        [ th [] [ text "Version" ]
+                        , th [] [ text "Published" ]
+                        , th [] [ text "Size" ]
+                        , th [] [ text "Proof Status" ]
+                        , th [] [ text "SHA-256" ]
+                        ]
                     ]
-                ]
-            , tbody []
-                (List.map
-                    (\v ->
-                        tr []
-                            [ td [ class "mono" ] [ text v.version ]
-                            , td [] [ text (shortTimestamp v.published_at) ]
-                            , td [] [ text (formatBytes v.size_bytes) ]
-                            , td [] [ proofInline v.verification.proved v.verification.axioms ]
-                            , td [ class "mono muted-cell", title v.tarball_sha256 ] [ text (shortHash v.tarball_sha256) ]
-                            ]
+                , tbody []
+                    (List.map
+                        (\v ->
+                            tr []
+                                [ td [ class "mono" ] [ text v.version ]
+                                , td [] [ text (shortTimestamp v.published_at) ]
+                                , td [] [ text (formatBytes v.size_bytes) ]
+                                , td [] [ proofInline v.verification.proved v.verification.axioms ]
+                                , td [ class "mono muted-cell", title v.tarball_sha256 ] [ text (shortHash v.tarball_sha256) ]
+                                ]
+                        )
+                        (List.reverse d.versions)
                     )
-                    (List.reverse d.versions)
-                )
+                ]
             ]
         ]
 
@@ -1569,6 +1571,37 @@ parseBlocks lines acc =
                 parseBlocks after
                     (ul [ class "md-ul" ] (List.map (\i -> li [] (renderInline i)) items) :: acc)
 
+            else if String.startsWith "> " t then
+                let
+                    ( quoteLines, after ) =
+                        pullQuote rest [ String.dropLeft 2 t ]
+                in
+                parseBlocks after
+                    (blockquote [ class "md-quote" ] (renderInline (String.join " " quoteLines)) :: acc)
+
+            else if isTableHeader t rest then
+                let
+                    ( bodyRows, after ) =
+                        pullTableRows (List.drop 1 rest) []
+
+                    headers =
+                        splitTableRow t
+                in
+                parseBlocks after
+                    (div [ class "table-wrap" ]
+                        [ table [ class "md-table" ]
+                            [ thead []
+                                [ tr [] (List.map (\h -> th [] (renderInline h)) headers) ]
+                            , tbody []
+                                (List.map
+                                    (\row -> tr [] (List.map (\cell -> td [] (renderInline cell)) (splitTableRow row)))
+                                    bodyRows
+                                )
+                            ]
+                        ]
+                        :: acc
+                    )
+
             else if String.isEmpty t then
                 parseBlocks rest acc
 
@@ -1579,6 +1612,84 @@ parseBlocks lines acc =
                 in
                 parseBlocks after
                     (p [ class "md-p" ] (renderInline (String.join " " paraLines)) :: acc)
+
+
+isTableHeader : String -> List String -> Bool
+isTableHeader line rest =
+    String.contains "|" line
+        && (case rest of
+                sep :: _ ->
+                    isTableSeparator (String.trim sep)
+
+                [] ->
+                    False
+           )
+
+
+isTableSeparator : String -> Bool
+isTableSeparator s =
+    String.contains "-" s
+        && String.contains "|" s
+        && String.all (\c -> c == '|' || c == '-' || c == ':' || c == ' ') s
+
+
+splitTableRow : String -> List String
+splitTableRow row =
+    let
+        trimmed =
+            String.trim row
+
+        noLead =
+            if String.startsWith "|" trimmed then
+                String.dropLeft 1 trimmed
+
+            else
+                trimmed
+
+        noTrail =
+            if String.endsWith "|" noLead then
+                String.dropRight 1 noLead
+
+            else
+                noLead
+    in
+    List.map String.trim (String.split "|" noTrail)
+
+
+pullTableRows : List String -> List String -> ( List String, List String )
+pullTableRows lines acc =
+    case lines of
+        [] ->
+            ( List.reverse acc, [] )
+
+        l :: rest ->
+            let
+                t =
+                    String.trim l
+            in
+            if String.isEmpty t || not (String.contains "|" t) then
+                ( List.reverse acc, lines )
+
+            else
+                pullTableRows rest (t :: acc)
+
+
+pullQuote : List String -> List String -> ( List String, List String )
+pullQuote lines acc =
+    case lines of
+        [] ->
+            ( List.reverse acc, [] )
+
+        l :: rest ->
+            let
+                t =
+                    String.trim l
+            in
+            if String.startsWith "> " t then
+                pullQuote rest (String.dropLeft 2 t :: acc)
+
+            else
+                ( List.reverse acc, lines )
 
 
 pullCode : List String -> List String -> ( List String, List String )
@@ -1630,6 +1741,8 @@ pullPara lines acc =
                     || String.startsWith "```" t
                     || String.startsWith "- " t
                     || String.startsWith "* " t
+                    || String.startsWith "> " t
+                    || isTableHeader t rest
             then
                 ( List.reverse acc, lines )
 
@@ -1664,10 +1777,63 @@ renderBold parts inBold =
 
         part :: rest ->
             if inBold then
-                strong [] [ text part ] :: renderBold rest False
+                strong [] (renderLinks part) :: renderBold rest False
 
             else
-                text part :: renderBold rest True
+                renderLinks part ++ renderBold rest True
+
+
+renderLinks : String -> List (Html msg)
+renderLinks str =
+    case String.indexes "](" str of
+        [] ->
+            [ text str ]
+
+        midIdx :: _ ->
+            let
+                beforeMid =
+                    String.left midIdx str
+
+                afterMid =
+                    String.dropLeft (midIdx + 2) str
+            in
+            case List.reverse (String.indexes "[" beforeMid) of
+                openIdx :: _ ->
+                    case String.indexes ")" afterMid of
+                        closeIdx :: _ ->
+                            let
+                                prefix =
+                                    String.left openIdx beforeMid
+
+                                label =
+                                    String.dropLeft (openIdx + 1) beforeMid
+
+                                url =
+                                    String.left closeIdx afterMid
+
+                                suffix =
+                                    String.dropLeft (closeIdx + 1) afterMid
+
+                                linkNode =
+                                    if String.startsWith "http://" url || String.startsWith "https://" url then
+                                        a [ href url, target "_blank" ] [ text label ]
+
+                                    else
+                                        text ("[" ++ label ++ "](" ++ url ++ ")")
+                            in
+                            (if String.isEmpty prefix then
+                                []
+
+                             else
+                                [ text prefix ]
+                            )
+                                ++ (linkNode :: renderLinks suffix)
+
+                        [] ->
+                            [ text str ]
+
+                [] ->
+                    [ text str ]
 
 
 
