@@ -330,10 +330,12 @@ homeView model =
                             , code [] [ text "rattle" ]
                             , text " + "
                             , code [] [ text "antt" ]
-                            , text " toolchain (93.2 MB). Needs "
+                            , text " toolchain (93.2 MB). Auto-installs "
                             , code [] [ text "bazel" ]
-                            , text " (Bazelisk) and "
+                            , text " (Bazelisk) if missing; needs "
                             , code [] [ text "gcc" ]
+                            , text " and "
+                            , code [] [ text "zstd" ]
                             , text "."
                             ]
                         ]

@@ -48,9 +48,10 @@ echo "      Installed to $INSTALL_DIR/maraca"
 
 echo "[3/4] Checking Bazel / Bazelisk..."
 if command -v bazel >/dev/null 2>&1 || command -v bazelisk >/dev/null 2>&1 || [ -x "$INSTALL_DIR/bazel" ]; then
-  echo "      Found existing bazel/bazelisk."
+  echo "      Found existing bazel/bazelisk — skipping Bazel install."
 else
   if [ -e /lib64/ld-linux-x86-64.so.2 ]; then
+    echo "      Bazel was not found (Rattle uses Bazel to build & check proofs)."
     echo "      Installing Bazelisk v1.26.0 to $INSTALL_DIR/bazel..."
     curl -fsSL "$BAZELISK_URL" -o "$TMP_BAZ"
     BAZ_SHA="$(sha256sum "$TMP_BAZ" | awk '{print $1}')"
@@ -60,9 +61,10 @@ else
     fi
     chmod 755 "$TMP_BAZ"
     mv "$TMP_BAZ" "$INSTALL_DIR/bazel"
-    echo "      Installed Bazelisk to $INSTALL_DIR/bazel"
+    echo "      Installed Bazelisk to $INSTALL_DIR/bazel (first build will auto-fetch Bazel 9.3.1)."
   elif [ -f /etc/NIXOS ] && command -v nix >/dev/null 2>&1; then
-    echo "      NixOS detected without nix-ld; installing native bazel via nix profile..."
+    echo "      Bazel was not found (Rattle uses Bazel to build & check proofs)."
+    echo "      NixOS detected without nix-ld — installing native bazel via nix profile..."
     if nix profile install nixpkgs#bazel; then
       echo "      Installed native NixOS bazel."
     else

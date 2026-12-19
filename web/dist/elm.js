@@ -10407,7 +10407,7 @@ var $author$project$Views$homeView = function (model) {
 															[
 																$elm$html$Html$text('antt')
 															])),
-														$elm$html$Html$text(' toolchain (93.2 MB). Needs '),
+														$elm$html$Html$text(' toolchain (93.2 MB). Auto-installs '),
 														A2(
 														$elm$html$Html$code,
 														_List_Nil,
@@ -10415,13 +10415,21 @@ var $author$project$Views$homeView = function (model) {
 															[
 																$elm$html$Html$text('bazel')
 															])),
-														$elm$html$Html$text(' (Bazelisk) and '),
+														$elm$html$Html$text(' (Bazelisk) if missing; needs '),
 														A2(
 														$elm$html$Html$code,
 														_List_Nil,
 														_List_fromArray(
 															[
 																$elm$html$Html$text('gcc')
+															])),
+														$elm$html$Html$text(' and '),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('zstd')
 															])),
 														$elm$html$Html$text('.')
 													]))
