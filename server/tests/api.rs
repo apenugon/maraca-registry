@@ -15,13 +15,39 @@ fn make_app(dir: &std::path::Path) -> axum::Router {
     build_app(storage, config, &dir.join("web").to_string_lossy().into_owned())
 }
 
+fn make_lib_tarball(lib_rt: &str) -> Vec<u8> {
+    let mut enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    {
+        let mut builder = tar::Builder::new(&mut enc);
+        let bytes = lib_rt.as_bytes();
+        let mut header = tar::Header::new_gnu();
+        header.set_size(bytes.len() as u64);
+        header.set_mode(0o644);
+        header.set_cksum();
+        builder
+            .append_data(&mut header, "src/lib.rt", bytes)
+            .unwrap();
+        builder.finish().unwrap();
+    }
+    enc.finish().unwrap()
+}
+
 fn publish_body(name: &str, version: &str, tarball: &[u8], sha: &str) -> String {
+    let (actual_tarball, actual_sha) = if tarball.starts_with(&[0x1f, 0x8b]) {
+        (tarball.to_vec(), sha.to_string())
+    } else if sha == "deadbeef" {
+        (tarball.to_vec(), sha.to_string())
+    } else {
+        let t = make_lib_tarball(&format!("pub fn export_{}() -> i64 {{ 1 }}\n", name.replace('-', "_")));
+        let s = sha256(&t);
+        (t, s)
+    };
     serde_json::to_string(&serde_json::json!({
         "name": name,
         "version": version,
         "edition": "2026",
         "kind": "lib",
-        "description": "money lib",
+        "description": "Verified financial money library",
         "license": "Apache-2.0",
         "repository": "https://example.com/repo",
         "keywords": ["finance"],
@@ -39,8 +65,8 @@ fn publish_body(name: &str, version: &str, tarball: &[u8], sha: &str) -> String 
             "compiler_sha256": "abc",
             "verified_at": "2026-12-19T00:00:00Z"
         },
-        "tarball_base64": base64::engine::general_purpose::STANDARD.encode(tarball),
-        "tarball_sha256": sha,
+        "tarball_base64": base64::engine::general_purpose::STANDARD.encode(&actual_tarball),
+        "tarball_sha256": actual_sha,
     }))
     .unwrap()
 }
@@ -98,7 +124,7 @@ async fn health_starts_empty() {
 async fn publish_validates_sha_and_name() {
     let dir = tempfile::tempdir().unwrap();
     let app = make_app(dir.path());
-    let tarball = b"fake tarball bytes".to_vec();
+    let tarball = make_lib_tarball("pub fn money_test() -> i64 { 1 }\n");
 
     // Mismatched SHA -> 400
     let (status, _) = put_text(
@@ -185,7 +211,7 @@ async fn search_verified_filter_and_sort() {
 async fn detail_reverse_deps_and_download_counter() {
     let dir = tempfile::tempdir().unwrap();
     let app = make_app(dir.path());
-    let tarball = b"seed-bytes".to_vec();
+    let tarball = make_lib_tarball("pub fn seed_test() -> i64 { 2 }\n");
 
     // Publish `fin_money`, then `rattle_dinero` which depends on it.
     for (name, deps) in [
@@ -271,7 +297,7 @@ async fn body_json(app: axum::Router, uri: &str) -> (StatusCode, serde_json::Val
 async fn sparse_index_endpoints() {
     let dir = tempfile::tempdir().unwrap();
     let app = make_app(dir.path());
-    let tarball = b"idx".to_vec();
+    let tarball = make_lib_tarball("pub fn money_idx() -> i64 { 0 }\n");
     let (status, _) = put_text(
         app.clone(),
         "/api/v1/seeds/publish",
@@ -440,10 +466,10 @@ async fn verified_together_closure_checks_compiler_and_deps() {
     let app = make_app(dir.path());
 
     // Publish base_a with compiler sha "sha_v1", 0 deps
-    let t1 = b"base".to_vec();
+    let t1 = make_lib_tarball("pub fn base_fn() -> i64 { 1 }\n");
     let body_a = serde_json::to_string(&serde_json::json!({
         "name": "base_a", "version": "0.1.0", "edition": "2026", "kind": "lib",
-        "description": "base", "license": "Apache-2.0", "repository": "", "keywords": [],
+        "description": "Base verified library for closure test", "license": "Apache-2.0", "repository": "", "keywords": [],
         "readme": "", "dependencies": [],
         "verification": {
             "proved": true, "axioms": 0, "unproved_modules": 0, "proof_holes": 0,
@@ -459,10 +485,10 @@ async fn verified_together_closure_checks_compiler_and_deps() {
     assert_eq!(st, StatusCode::CREATED);
 
     // Publish top_ok depending on base_a with SAME compiler sha "sha_v1"
-    let t2 = b"top_ok".to_vec();
+    let t2 = make_lib_tarball("pub fn top_ok_fn() -> i64 { 2 }\n");
     let body_ok = serde_json::to_string(&serde_json::json!({
         "name": "top_ok", "version": "0.1.0", "edition": "2026", "kind": "lib",
-        "description": "ok", "license": "Apache-2.0", "repository": "", "keywords": [],
+        "description": "Top library matching base compiler sha", "license": "Apache-2.0", "repository": "", "keywords": [],
         "readme": "", "dependencies": [{"name": "base_a", "version_req": "0.1.0", "optional": false}],
         "verification": {
             "proved": true, "axioms": 0, "unproved_modules": 0, "proof_holes": 0,
@@ -478,10 +504,10 @@ async fn verified_together_closure_checks_compiler_and_deps() {
     assert_eq!(st, StatusCode::CREATED);
 
     // Publish top_skew depending on base_a with DIFFERENT compiler sha "sha_v2"
-    let t3 = b"top_skew".to_vec();
+    let t3 = make_lib_tarball("pub fn top_skew_fn() -> i64 { 3 }\n");
     let body_skew = serde_json::to_string(&serde_json::json!({
         "name": "top_skew", "version": "0.1.0", "edition": "2026", "kind": "lib",
-        "description": "skew", "license": "Apache-2.0", "repository": "", "keywords": [],
+        "description": "Top library built with mismatched compiler", "license": "Apache-2.0", "repository": "", "keywords": [],
         "readme": "", "dependencies": [{"name": "base_a", "version_req": "0.1.0", "optional": false}],
         "verification": {
             "proved": true, "axioms": 0, "unproved_modules": 0, "proof_holes": 0,
@@ -744,4 +770,155 @@ async fn toolchain_external_url_redirects_and_counts_downloads() {
 
     let (_, list) = get_json(app, "/api/v1/toolchains").await;
     assert_eq!(list["toolchains"][0]["downloads"], 1);
+}
+
+#[tokio::test]
+async fn publish_guardrails_reject_bin_placeholder_no_pub_and_allow_owner_delete() {
+    let dir = tempfile::tempdir().unwrap();
+    let storage = Storage::new(dir.path().to_path_buf());
+    storage.load().await.unwrap();
+    let app = build_app(
+        storage,
+        Arc::new(AppConfig {
+            auth_token: Some("admin-secret".to_string()),
+        }),
+        dir.path().to_str().unwrap(),
+    );
+
+    // Register Alice and Bob
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::post("/api/v1/auth/register")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::json!({"username":"alice","email":"a@e.com","password":"password123"})
+                        .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let alice_tok = serde_json::from_str::<serde_json::Value>(&body_string(resp).await)
+        .unwrap()["session_token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::post("/api/v1/auth/register")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::json!({"username":"bob","email":"b@e.com","password":"password123"})
+                        .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let bob_tok = serde_json::from_str::<serde_json::Value>(&body_string(resp).await)
+        .unwrap()["session_token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let good_tar = make_lib_tarball("pub fn double(x: i64) -> i64 { x + x }\n");
+
+    // 1. Reject kind = "bin"
+    let mut bin_req: serde_json::Value =
+        serde_json::from_str(&publish_body("my_cli", "0.1.0", &good_tar, &sha256(&good_tar))).unwrap();
+    bin_req["kind"] = serde_json::json!("bin");
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::put("/api/v1/seeds/publish")
+                .header("authorization", format!("Bearer {alice_tok}"))
+                .body(Body::from(bin_req.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+
+    // 2. Reject placeholder description
+    let mut ph_req: serde_json::Value =
+        serde_json::from_str(&publish_body("my_lib", "0.1.0", &good_tar, &sha256(&good_tar))).unwrap();
+    ph_req["description"] = serde_json::json!("A verified Rattle lib seed: my_lib");
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::put("/api/v1/seeds/publish")
+                .header("authorization", format!("Bearer {alice_tok}"))
+                .body(Body::from(ph_req.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+
+    // 3. Reject tarball with no `pub` exports
+    let priv_tar = make_lib_tarball("fn private_only() -> i64 { 42 }\n");
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::put("/api/v1/seeds/publish")
+                .header("authorization", format!("Bearer {alice_tok}"))
+                .body(Body::from(publish_body(
+                    "priv_lib",
+                    "0.1.0",
+                    &priv_tar,
+                    &sha256(&priv_tar),
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+
+    // 4. Valid lib publish succeeds -> Bob cannot delete (403) -> Alice can delete (200)
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::put("/api/v1/seeds/publish")
+                .header("authorization", format!("Bearer {alice_tok}"))
+                .body(Body::from(publish_body(
+                    "alice_lib",
+                    "0.1.0",
+                    &good_tar,
+                    &sha256(&good_tar),
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::delete("/api/v1/seeds/alice_lib")
+                .header("authorization", format!("Bearer {bob_tok}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::delete("/api/v1/seeds/alice_lib")
+                .header("authorization", format!("Bearer {alice_tok}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let (st, _) = get_json(app, "/api/v1/seeds/alice_lib").await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
 }

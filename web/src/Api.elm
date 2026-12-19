@@ -1,5 +1,6 @@
 module Api exposing
     ( createApiToken
+    , deleteSeed
     , fetchHealth
     , fetchMe
     , fetchSeedDetail
@@ -230,6 +231,19 @@ revokeApiToken sessionToken id toMsg =
         , url = apiUrl [ "tokens", String.fromInt id ] []
         , body = Http.emptyBody
         , expect = expectJsonWithError toMsg (Decode.succeed id)
+        , timeout = Nothing
+        , tracker = Nothing
+        }
+
+
+deleteSeed : String -> String -> (Result String String -> msg) -> Cmd msg
+deleteSeed sessionToken name toMsg =
+    Http.request
+        { method = "DELETE"
+        , headers = [ authHeader sessionToken ]
+        , url = apiUrl [ "seeds", name ] []
+        , body = Http.emptyBody
+        , expect = expectJsonWithError toMsg (Decode.succeed name)
         , timeout = Nothing
         , tracker = Nothing
         }

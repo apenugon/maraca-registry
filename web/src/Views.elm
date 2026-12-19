@@ -1612,13 +1612,20 @@ accountDashboardView model user =
                     ul [ class "owned-seeds-list" ]
                         (List.map
                             (\seedName ->
-                                li []
+                                li [ class "owned-seed-row" ]
                                     [ a
                                         [ class "owned-seed-link"
                                         , href ("#/seeds/" ++ seedName)
                                         , onClick (NavigateTo (SeedDetail seedName))
                                         ]
                                         [ text seedName ]
+                                    , button
+                                        [ class "btn-revoke"
+                                        , type_ "button"
+                                        , disabled model.tokenBusy
+                                        , onClick (ClickDeleteSeed seedName)
+                                        ]
+                                        [ text "Delete" ]
                                     ]
                             )
                             user.seeds

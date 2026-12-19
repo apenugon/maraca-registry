@@ -823,6 +823,86 @@ impl Storage {
         })
     }
 
+    /// Delete an entire seed (or a single version if `version` is `Some`).
+    /// Enforces ownership: only the seed's owner or an admin may delete it.
+    /// Returns the list of deleted version strings so callers can clean up blobs.
+    pub fn delete_seed_or_version(
+        &self,
+        name: &str,
+        version: Option<&str>,
+        auth: &AuthIdentity,
+    ) -> Result<std::result::Result<Option<Vec<String>>, PublishOwnerError>> {
+        self.with_conn(|conn| {
+            let tx = conn.transaction()?;
+            let existing: Option<(Option<i64>, Option<String>)> = tx
+                .query_row(
+                    "SELECT s.owner_user_id, u.username
+                     FROM seeds s
+                     LEFT JOIN users u ON u.id = s.owner_user_id
+                     WHERE s.name = ?1",
+                    params![name],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()?;
+            let Some((owner_id, owner_name)) = existing else {
+                return Ok(Ok(None));
+            };
+            if !auth.is_admin() {
+                match owner_id {
+                    Some(oid) if Some(oid) == auth.user_id() => {}
+                    Some(_) => {
+                        return Ok(Err(PublishOwnerError::OwnedByOther(
+                            owner_name.unwrap_or_else(|| "another user".to_string()),
+                        )));
+                    }
+                    None => return Ok(Err(PublishOwnerError::AdminOnlySeed)),
+                }
+            }
+
+            let deleted_versions: Vec<String> = match version {
+                Some(ver) => {
+                    let exists: Option<String> = tx
+                        .query_row(
+                            "SELECT version FROM seed_versions WHERE seed_name = ?1 AND version = ?2",
+                            params![name, ver],
+                            |r| r.get(0),
+                        )
+                        .optional()?;
+                    if exists.is_none() {
+                        return Ok(Ok(None));
+                    }
+                    tx.execute(
+                        "DELETE FROM seed_versions WHERE seed_name = ?1 AND version = ?2",
+                        params![name, ver],
+                    )?;
+                    let remaining: i64 = tx.query_row(
+                        "SELECT COUNT(*) FROM seed_versions WHERE seed_name = ?1",
+                        params![name],
+                        |r| r.get(0),
+                    )?;
+                    if remaining == 0 {
+                        tx.execute("DELETE FROM seeds WHERE name = ?1", params![name])?;
+                    }
+                    vec![ver.to_string()]
+                }
+                None => {
+                    let mut stmt = tx.prepare(
+                        "SELECT version FROM seed_versions WHERE seed_name = ?1",
+                    )?;
+                    let vers: Vec<String> = stmt
+                        .query_map(params![name], |r| r.get(0))?
+                        .collect::<std::result::Result<Vec<_>, _>>()?;
+                    drop(stmt);
+                    tx.execute("DELETE FROM seeds WHERE name = ?1", params![name])?;
+                    vers
+                }
+            };
+
+            tx.commit()?;
+            Ok(Ok(Some(deleted_versions)))
+        })
+    }
+
     // ---------- Toolchains & Stats ----------
 
     pub fn list_toolchains(&self) -> Result<Vec<ToolchainRelease>> {

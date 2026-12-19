@@ -619,3 +619,32 @@ readyUpdate key msg data =
 
         GotRevokeToken (Err err) ->
             ( Ready key { data | tokenBusy = False, tokenError = Just err }, Cmd.none )
+
+        ClickDeleteSeed seedName ->
+            case data.sessionToken of
+                Just tok ->
+                    ( Ready key { data | tokenBusy = True, tokenError = Nothing }
+                    , Api.deleteSeed tok seedName GotDeleteSeed
+                    )
+
+                Nothing ->
+                    ( Ready key data, Cmd.none )
+
+        GotDeleteSeed (Ok _) ->
+            let
+                refreshCmd =
+                    case data.sessionToken of
+                        Just tok ->
+                            Cmd.batch
+                                [ Api.fetchMe tok GotMe
+                                , Api.fetchHealth GotHealth
+                                , Api.fetchSeeds "" False Nothing Nothing ByDownloads GotAllPackages
+                                ]
+
+                        Nothing ->
+                            Cmd.none
+            in
+            ( Ready key { data | tokenBusy = False, tokenError = Nothing }, refreshCmd )
+
+        GotDeleteSeed (Err err) ->
+            ( Ready key { data | tokenBusy = False, tokenError = Just err }, Cmd.none )

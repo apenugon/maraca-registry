@@ -1,0 +1,794 @@
+//! Sandboxed server-side publish validation & Rattle/AnTT proof verification.
+//!
+//! Security properties enforced on every publish:
+//! 1. Only `lib` seeds and `root` AnTT proof libraries may be published (`bin` rejected).
+//! 2. Requires a non-placeholder description (>= 10 chars) and at least one `pub` export.
+//! 3. Tarball safety: <= 10 MB compressed, <= 50 MB uncompressed, <= 2000 entries,
+//!    strictly regular files & directories (NO symlinks, hardlinks, devices, absolute paths,
+//!    or `..` path traversal).
+//! 4. Never trusts uploaded Bazel build files: strips/ignores `MODULE.bazel`, `BUILD.bazel`,
+//!    `.bazelrc`, `.bazelversion`, and `tools/` from uploaded tarballs, generating clean
+//!    minimal `rattle_library` / `antt_library` targets exclusively.
+//! 5. Resolves transitive dependencies strictly from the registry's own verified SQLite DB
+//!    & blobs (zero network access during build/test via `--sandbox_default_allow_network=false`).
+//! 6. Concurrency-limited (`Semaphore(1)`), memory-capped (`--local_resources=memory=4096`),
+//!    CPU-capped (`--jobs=2`), and strictly wall-clock bounded (`timeout_secs`, killing the
+//!    child process on timeout).
+
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::fs;
+use std::io::{Cursor, Read};
+use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use anyhow::{bail, Context, Result};
+use flate2::read::GzDecoder;
+use tokio::process::Command as TokioCommand;
+use tokio::sync::Semaphore;
+
+use crate::models::{Dependency, Seed, Verification};
+use crate::storage::{sha256_hex, Storage};
+
+pub const MAX_SEED_COMPRESSED_BYTES: usize = 10 * 1024 * 1024; // 10 MB
+pub const MAX_SEED_UNCOMPRESSED_BYTES: u64 = 50 * 1024 * 1024; // 50 MB
+pub const MAX_SEED_ENTRIES: usize = 2000;
+
+/// Errors returned to the client when publish validation or verification fails.
+#[derive(Debug)]
+pub struct ValidationError {
+    pub message: String,
+    pub details: Option<String>,
+}
+
+impl ValidationError {
+    pub fn new(msg: impl Into<String>) -> Self {
+        Self {
+            message: msg.into(),
+            details: None,
+        }
+    }
+
+    pub fn with_details(msg: impl Into<String>, details: impl Into<String>) -> Self {
+        Self {
+            message: msg.into(),
+            details: Some(details.into()),
+        }
+    }
+}
+
+/// Check whether `description` looks like a real human description rather than
+/// an empty string or the `maraca new` placeholder template.
+pub fn validate_publish_metadata(
+    name: &str,
+    kind: &str,
+    description: &str,
+) -> std::result::Result<(), ValidationError> {
+    match kind {
+        "lib" | "root" => {}
+        "bin" => {
+            return Err(ValidationError::new(
+                "binary seeds (`kind = \"bin\"`) cannot be published yet — only library seeds (`kind = \"lib\"`) and AnTT proof libraries (`kind = \"root\"`) are publishable",
+            ));
+        }
+        other => {
+            return Err(ValidationError::new(format!(
+                "invalid seed kind `{}`: must be `lib` or `root`",
+                other
+            )));
+        }
+    }
+
+    let desc = description.trim();
+    if desc.len() < 10 {
+        return Err(ValidationError::new(
+            "description must be at least 10 characters — describe what your library provides in Seed.toml",
+        ));
+    }
+    if desc.len() > 500 {
+        return Err(ValidationError::new(
+            "description must be at most 500 characters",
+        ));
+    }
+    let default_placeholder = format!("A verified Rattle {} seed: {}", kind, name);
+    if desc.eq_ignore_ascii_case(&default_placeholder)
+        || desc.to_lowercase().starts_with("a verified rattle ") && desc.to_lowercase().ends_with(&format!(" seed: {}", name.to_lowercase()))
+    {
+        return Err(ValidationError::new(
+            "please replace the default placeholder description in Seed.toml before publishing",
+        ));
+    }
+
+    Ok(())
+}
+
+/// Paths that an untrusted upload is NOT allowed to supply into the verifier workspace
+/// (preventing Bazel `genrule` / repository-rule arbitrary command execution).
+fn is_forbidden_build_file(rel: &Path) -> bool {
+    let mut comps = rel.components();
+    let Some(Component::Normal(first)) = comps.next() else {
+        return true;
+    };
+    let s = first.to_string_lossy();
+    matches!(
+        s.as_ref(),
+        "MODULE.bazel"
+            | "MODULE.bazel.lock"
+            | "BUILD"
+            | "BUILD.bazel"
+            | "WORKSPACE"
+            | "WORKSPACE.bazel"
+            | ".bazelrc"
+            | ".bazelversion"
+            | "user.bazelrc"
+            | "tools"
+    )
+}
+
+/// Validate a `.tar.gz` seed archive for safety AND verify it contains real
+/// exported library source (`src/lib.rt` with `pub ...` for `lib`, or `src/*.antt`
+/// with `pub ` for `root`).
+pub fn inspect_seed_tarball(
+    kind: &str,
+    tarball: &[u8],
+) -> std::result::Result<(), ValidationError> {
+    if tarball.len() > MAX_SEED_COMPRESSED_BYTES {
+        return Err(ValidationError::new(format!(
+            "seed tarball exceeds maximum compressed size ({} MB)",
+            MAX_SEED_COMPRESSED_BYTES / (1024 * 1024)
+        )));
+    }
+    let gz = GzDecoder::new(Cursor::new(tarball));
+    let mut archive = tar::Archive::new(gz);
+    let entries = archive
+        .entries()
+        .map_err(|e| ValidationError::new(format!("invalid .tar.gz archive: {e}")))?;
+
+    let mut count = 0usize;
+    let mut total_uncompressed = 0u64;
+    let mut has_lib_rt = false;
+    let mut has_pub_export = false;
+    let mut has_root_antt = false;
+
+    for entry_res in entries {
+        let mut entry =
+            entry_res.map_err(|e| ValidationError::new(format!("corrupt tar entry: {e}")))?;
+        count += 1;
+        if count > MAX_SEED_ENTRIES {
+            return Err(ValidationError::new("tarball contains too many files"));
+        }
+
+        let etype = entry.header().entry_type();
+        if !(etype.is_file() || etype.is_dir()) {
+            return Err(ValidationError::new(
+                "tarball must contain only regular files and directories (no symlinks, hardlinks, or special files)",
+            ));
+        }
+
+        let rel = entry
+            .path()
+            .map_err(|e| ValidationError::new(format!("invalid entry path: {e}")))?
+            .into_owned();
+        let clean = sanitize_rel_path(&rel)?;
+
+        let size = entry.header().size().unwrap_or(0);
+        total_uncompressed = total_uncompressed.saturating_add(size);
+        if total_uncompressed > MAX_SEED_UNCOMPRESSED_BYTES {
+            return Err(ValidationError::new(
+                "tarball exceeds maximum uncompressed size (50 MB)",
+            ));
+        }
+
+        if etype.is_file() {
+            let path_str = clean.to_string_lossy();
+            if kind == "lib" && (path_str == "src/lib.rt" || (path_str.starts_with("src/") && path_str.ends_with(".rt"))) {
+                if path_str == "src/lib.rt" {
+                    has_lib_rt = true;
+                }
+                if !has_pub_export {
+                    let mut text = String::new();
+                    let _ = entry.take(512 * 1024).read_to_string(&mut text);
+                    if has_rattle_pub_export(&text) {
+                        has_pub_export = true;
+                    }
+                }
+            } else if kind == "root" && path_str.starts_with("src/") && path_str.ends_with(".antt") {
+                has_root_antt = true;
+                if !has_pub_export {
+                    let mut text = String::new();
+                    let _ = entry.take(512 * 1024).read_to_string(&mut text);
+                    if has_antt_pub_export(&text) {
+                        has_pub_export = true;
+                    }
+                }
+            }
+        }
+    }
+
+    if kind == "lib" {
+        if !has_lib_rt {
+            return Err(ValidationError::new(
+                "library seed tarball must contain `src/lib.rt`",
+            ));
+        }
+        if !has_pub_export {
+            return Err(ValidationError::new(
+                "library seed must export at least one `pub` function, type, or constant in `src/`",
+            ));
+        }
+    } else if kind == "root" {
+        if !has_root_antt {
+            return Err(ValidationError::new(
+                "AnTT root tarball must contain at least one `.antt` file under `src/`",
+            ));
+        }
+        if !has_pub_export {
+            return Err(ValidationError::new(
+                "AnTT root must export at least one `pub` theorem or definition in `src/*.antt`",
+            ));
+        }
+    }
+
+    Ok(())
+}
+
+fn sanitize_rel_path(p: &Path) -> std::result::Result<PathBuf, ValidationError> {
+    let mut clean = PathBuf::new();
+    for c in p.components() {
+        match c {
+            Component::CurDir => {}
+            Component::Normal(seg) => clean.push(seg),
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+                return Err(ValidationError::new(format!(
+                    "unsafe path in tarball: {}",
+                    p.display()
+                )));
+            }
+        }
+    }
+    Ok(clean)
+}
+
+pub fn has_rattle_pub_export(src: &str) -> bool {
+    for line in src.lines() {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with("//") {
+            continue;
+        }
+        for kw in [
+            "pub fn ",
+            "pub struct ",
+            "pub enum ",
+            "pub trait ",
+            "pub type ",
+            "pub const ",
+            "pub mod ",
+            "pub use ",
+        ] {
+            if trimmed.starts_with(kw) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+pub fn has_antt_pub_export(src: &str) -> bool {
+    for line in src.lines() {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with("--") {
+            continue;
+        }
+        if trimmed.starts_with("pub ") {
+            return true;
+        }
+    }
+    false
+}
+
+/// Safely extract a `.tar.gz` into `dest`, skipping any forbidden Bazel build
+/// files when `strip_build_files` is true.
+fn safe_extract_tarball(
+    tarball: &[u8],
+    dest: &Path,
+    strip_build_files: bool,
+) -> std::result::Result<(), ValidationError> {
+    let gz = GzDecoder::new(Cursor::new(tarball));
+    let mut archive = tar::Archive::new(gz);
+    let entries = archive
+        .entries()
+        .map_err(|e| ValidationError::new(format!("invalid .tar.gz: {e}")))?;
+
+    let mut total_uncompressed = 0u64;
+    let mut count = 0usize;
+
+    for entry_res in entries {
+        let mut entry =
+            entry_res.map_err(|e| ValidationError::new(format!("corrupt tar entry: {e}")))?;
+        count += 1;
+        if count > MAX_SEED_ENTRIES {
+            return Err(ValidationError::new("tarball contains too many files"));
+        }
+        let etype = entry.header().entry_type();
+        if !(etype.is_file() || etype.is_dir()) {
+            return Err(ValidationError::new(
+                "tarball contains non-regular file entry",
+            ));
+        }
+        let rel = entry
+            .path()
+            .map_err(|e| ValidationError::new(format!("invalid entry path: {e}")))?
+            .into_owned();
+        let clean = sanitize_rel_path(&rel)?;
+        if clean.as_os_str().is_empty() {
+            continue;
+        }
+        if strip_build_files && is_forbidden_build_file(&clean) {
+            continue;
+        }
+        let size = entry.header().size().unwrap_or(0);
+        total_uncompressed = total_uncompressed.saturating_add(size);
+        if total_uncompressed > MAX_SEED_UNCOMPRESSED_BYTES {
+            return Err(ValidationError::new("tarball exceeds uncompressed limit"));
+        }
+
+        let target = dest.join(&clean);
+        if etype.is_dir() {
+            fs::create_dir_all(&target)
+                .map_err(|e| ValidationError::new(format!("mkdir failed: {e}")))?;
+        } else {
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent)
+                    .map_err(|e| ValidationError::new(format!("mkdir failed: {e}")))?;
+            }
+            let mut buf = Vec::with_capacity(size as usize);
+            entry
+                .read_to_end(&mut buf)
+                .map_err(|e| ValidationError::new(format!("read entry failed: {e}")))?;
+            fs::write(&target, &buf)
+                .map_err(|e| ValidationError::new(format!("write file failed: {e}")))?;
+        }
+    }
+    Ok(())
+}
+
+// ---------- Static AnTT Audit (server-authoritative) ----------
+
+#[derive(Default)]
+struct ServerAudit {
+    spec_files: u64,
+    proof_files: u64,
+    unproved_modules: u64,
+    proof_holes: u64,
+    axioms: u64,
+}
+
+fn strip_antt_comment(line: &str) -> &str {
+    match line.find("--") {
+        Some(i) => &line[..i],
+        None => line,
+    }
+}
+
+fn is_hole_line(stripped: &str) -> bool {
+    for (i, c) in stripped.char_indices() {
+        if c != '?' {
+            continue;
+        }
+        let before_ok = stripped[..i]
+            .chars()
+            .next_back()
+            .map(|c| !(c.is_alphanumeric() || c == '_' || c == ':'))
+            .unwrap_or(true);
+        let after_ok = stripped[i + c.len_utf8()..]
+            .chars()
+            .next()
+            .map(|c| !(c.is_alphanumeric() || c == '_'))
+            .unwrap_or(true);
+        if before_ok && after_ok {
+            return true;
+        }
+    }
+    false
+}
+
+fn audit_dir_recursive(root: &Path, dir: &Path, total: &mut ServerAudit) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let p = entry.path();
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.starts_with("bazel-") || name == ".git" || name == "target" {
+            continue;
+        }
+        if p.is_dir() {
+            audit_dir_recursive(root, &p, total);
+        } else if p.is_file() && p.extension().and_then(|x| x.to_str()) == Some("antt") {
+            let rel = p.strip_prefix(root).unwrap_or(&p);
+            let first = rel
+                .components()
+                .next()
+                .map(|c| c.as_os_str().to_string_lossy().to_string())
+                .unwrap_or_default();
+            if first == "specs" {
+                total.spec_files += 1;
+            } else if first == "proofs" {
+                total.proof_files += 1;
+            }
+            if let Ok(text) = fs::read_to_string(&p) {
+                let mut unproved = false;
+                for line in text.lines() {
+                    let s = strip_antt_comment(line);
+                    let lower = s.to_lowercase();
+                    if lower.contains("proved")
+                        && (lower.contains("false") || lower.contains("unproved"))
+                    {
+                        unproved = true;
+                    }
+                    total.axioms += lower.matches("axiom").count() as u64;
+                    if is_hole_line(s) {
+                        total.proof_holes += 1;
+                    }
+                }
+                if unproved {
+                    total.unproved_modules += 1;
+                }
+            }
+        }
+    }
+}
+
+fn count_passed_tests(output: &str) -> u64 {
+    let mut unit_passed: u64 = 0;
+    let mut targets = BTreeSet::new();
+    for line in output.lines() {
+        let l = line.trim();
+        if let Some(rest) = l.strip_suffix(" failed") {
+            if let Some((left, _)) = rest.split_once(" passed, ") {
+                if let Ok(n) = left.trim().parse::<u64>() {
+                    unit_passed += n;
+                }
+            }
+        }
+        if l.contains("PASSED") && l.contains("_test") {
+            if let Some(target) = l.split_whitespace().next() {
+                targets.insert(target.to_string());
+            }
+        }
+    }
+    if unit_passed > 0 {
+        unit_passed
+    } else {
+        targets.len() as u64
+    }
+}
+
+// ---------- Sandboxed Server-Side Verifier ----------
+
+pub struct ServerVerifier {
+    pub rattle_dir: PathBuf,
+    pub bazel_bin: PathBuf,
+    pub work_root: PathBuf,
+    pub timeout_secs: u64,
+    pub compiler_sha256: String,
+    pub rattle_version: String,
+    semaphore: Arc<Semaphore>,
+}
+
+impl ServerVerifier {
+    pub fn new(
+        rattle_dir: PathBuf,
+        bazel_bin: PathBuf,
+        work_root: PathBuf,
+        timeout_secs: u64,
+    ) -> Result<Arc<Self>> {
+        let rattle_bin = rattle_dir.join("build/rattle");
+        if !rattle_bin.is_file() {
+            bail!(
+                "server verifier: missing build/rattle at {}",
+                rattle_bin.display()
+            );
+        }
+        let bin_bytes =
+            fs::read(&rattle_bin).with_context(|| format!("reading {}", rattle_bin.display()))?;
+        let compiler_sha256 = sha256_hex(&bin_bytes);
+        fs::create_dir_all(&work_root)?;
+        Ok(Arc::new(Self {
+            rattle_dir,
+            bazel_bin,
+            work_root,
+            timeout_secs,
+            compiler_sha256,
+            rattle_version: "0.1.0".to_string(),
+            semaphore: Arc::new(Semaphore::new(1)),
+        }))
+    }
+
+    /// Run sandboxed Bazel + Rattle/AnTT verification on an uploaded seed tarball.
+    /// Returns the server-authoritative `Verification` certificate or a `ValidationError`.
+    pub async fn verify_publish(
+        &self,
+        storage: &Storage,
+        name: &str,
+        version: &str,
+        kind: &str,
+        deps: &[Dependency],
+        tarball: &[u8],
+    ) -> std::result::Result<Verification, ValidationError> {
+        // Acquire exclusive verification slot so concurrent publishes don't OOM the host.
+        let _permit = self
+            .semaphore
+            .acquire()
+            .await
+            .map_err(|_| ValidationError::new("verifier busy"))?;
+
+        let workspace = self.work_root.join("workspace");
+        let deps_root = self.work_root.join("deps");
+        let disk_cache = self.work_root.join("disk-cache");
+        let output_base = self.work_root.join("bazel-output-base");
+
+        let _ = fs::remove_dir_all(&workspace);
+        let _ = fs::remove_dir_all(&deps_root);
+        fs::create_dir_all(&workspace)
+            .map_err(|e| ValidationError::new(format!("workspace setup failed: {e}")))?;
+        fs::create_dir_all(&deps_root)
+            .map_err(|e| ValidationError::new(format!("deps setup failed: {e}")))?;
+        fs::create_dir_all(&disk_cache)
+            .map_err(|e| ValidationError::new(format!("cache setup failed: {e}")))?;
+
+        // Extract untrusted seed tarball while STRIPPING any uploaded Bazel build files.
+        safe_extract_tarball(tarball, &workspace, true)?;
+
+        // Resolve transitive dependencies strictly from the registry's own verified seeds.
+        let all_seeds = storage
+            .list_all_seeds()
+            .map_err(|e| ValidationError::new(format!("loading registry deps failed: {e}")))?;
+        let resolved_deps = self
+            .stage_registry_deps(storage, &all_seeds, deps, &deps_root)
+            .await?;
+
+        // Generate clean, strictly controlled Bazel workspace files.
+        self.write_clean_bazel_files(&workspace, name, version, kind, deps, &resolved_deps)?;
+
+        // Server-side static AnTT audit.
+        let mut audit = ServerAudit::default();
+        audit_dir_recursive(&workspace, &workspace, &mut audit);
+        if audit.proof_holes > 0 {
+            return Err(ValidationError::new(format!(
+                "verification rejected: {} proof hole(s) (`?`) found in .antt files",
+                audit.proof_holes
+            )));
+        }
+        if audit.unproved_modules > 0 {
+            return Err(ValidationError::new(format!(
+                "verification rejected: {} unproved module(s) found",
+                audit.unproved_modules
+            )));
+        }
+
+        // Execute sandboxed Bazel build + test with strict timeout and zero network access.
+        let mut cmd = TokioCommand::new(&self.bazel_bin);
+        cmd.arg(format!("--output_base={}", output_base.display()))
+            .arg("test")
+            .arg("//...")
+            .arg("--build_tests_only=false")
+            .arg("--test_output=all")
+            .arg("--sandbox_default_allow_network=false")
+            .arg("--jobs=2")
+            .arg("--local_resources=memory=4096")
+            .arg(format!("--disk_cache={}", disk_cache.display()))
+            .current_dir(&workspace)
+            .kill_on_drop(true);
+
+        let output_res = tokio::time::timeout(
+            Duration::from_secs(self.timeout_secs),
+            cmd.output(),
+        )
+        .await;
+
+        let output = match output_res {
+            Ok(Ok(o)) => o,
+            Ok(Err(e)) => {
+                return Err(ValidationError::new(format!(
+                    "server verifier failed to spawn bazel: {e}"
+                )));
+            }
+            Err(_) => {
+                return Err(ValidationError::new(format!(
+                    "server-side verification timed out after {}s",
+                    self.timeout_secs
+                )));
+            }
+        };
+
+        let mut merged = String::from_utf8_lossy(&output.stdout).to_string();
+        merged.push_str(&String::from_utf8_lossy(&output.stderr));
+
+        if !output.status.success() {
+            let tail: Vec<&str> = merged.lines().rev().take(35).collect();
+            let detail = tail.into_iter().rev().collect::<Vec<_>>().join("\n");
+            return Err(ValidationError::with_details(
+                "server-side Rattle proof verification or tests failed",
+                detail,
+            ));
+        }
+
+        let tests_passed = count_passed_tests(&merged);
+        let now = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+
+        Ok(Verification {
+            proved: true,
+            axioms: audit.axioms,
+            unproved_modules: audit.unproved_modules,
+            proof_holes: audit.proof_holes,
+            spec_files: audit.spec_files,
+            proof_files: audit.proof_files,
+            tests_passed,
+            rattle_version: self.rattle_version.clone(),
+            compiler_sha256: self.compiler_sha256.clone(),
+            verified_at: now,
+        })
+    }
+
+    async fn stage_registry_deps(
+        &self,
+        storage: &Storage,
+        all_seeds: &[Seed],
+        root_deps: &[Dependency],
+        deps_root: &Path,
+    ) -> std::result::Result<BTreeMap<String, PathBuf>, ValidationError> {
+        let mut staged: BTreeMap<String, PathBuf> = BTreeMap::new();
+        let mut queue: VecDeque<String> = VecDeque::new();
+        for d in root_deps {
+            if !d.optional {
+                queue.push_back(d.name.clone());
+            }
+        }
+        while let Some(dep_name) = queue.pop_front() {
+            if staged.contains_key(&dep_name) {
+                continue;
+            }
+            let Some(seed) = all_seeds.iter().find(|s| s.name == dep_name) else {
+                return Err(ValidationError::new(format!(
+                    "dependency `{}` is not published in this registry",
+                    dep_name
+                )));
+            };
+            let Some(latest) = seed.versions.last() else {
+                return Err(ValidationError::new(format!(
+                    "dependency `{}` has no published versions",
+                    dep_name
+                )));
+            };
+            if !latest.verification.proved {
+                return Err(ValidationError::new(format!(
+                    "dependency `{}` is not verified",
+                    dep_name
+                )));
+            }
+            let blob_path = storage.seed_blob_path(&seed.name, &latest.version);
+            let blob_bytes = storage.read_blob(&blob_path).await.map_err(|e| {
+                ValidationError::new(format!("missing blob for dependency `{}`: {e}", dep_name))
+            })?;
+            let dep_dir = deps_root.join(&seed.name);
+            fs::create_dir_all(&dep_dir)
+                .map_err(|e| ValidationError::new(format!("mkdir dep failed: {e}")))?;
+            safe_extract_tarball(&blob_bytes, &dep_dir, true)?;
+
+            // Write clean MODULE.bazel + BUILD.bazel for this verified dependency.
+            let sub_deps: Vec<String> = latest
+                .dependencies
+                .iter()
+                .filter(|d| !d.optional)
+                .map(|d| d.name.clone())
+                .collect();
+            let mut dep_mod = format!(
+                "module(\n    name = \"{}\",\n    version = \"{}\",\n)\n\nbazel_dep(name = \"rattle\")\n",
+                seed.name, latest.version
+            );
+            for sd in &sub_deps {
+                dep_mod.push_str(&format!("bazel_dep(name = \"{}\")\n", sd));
+                queue.push_back(sd.clone());
+            }
+            fs::write(dep_dir.join("MODULE.bazel"), dep_mod)
+                .map_err(|e| ValidationError::new(format!("writing dep MODULE.bazel: {e}")))?;
+
+            let dep_build = render_clean_build_bazel(&seed.name, &seed.kind, &sub_deps);
+            fs::write(dep_dir.join("BUILD.bazel"), dep_build)
+                .map_err(|e| ValidationError::new(format!("writing dep BUILD.bazel: {e}")))?;
+
+            staged.insert(seed.name.clone(), dep_dir);
+        }
+        Ok(staged)
+    }
+
+    fn write_clean_bazel_files(
+        &self,
+        workspace: &Path,
+        name: &str,
+        version: &str,
+        kind: &str,
+        direct_deps: &[Dependency],
+        all_deps: &BTreeMap<String, PathBuf>,
+    ) -> std::result::Result<(), ValidationError> {
+        let mut module = format!(
+            "module(\n    name = \"{}\",\n    version = \"{}\",\n)\n\nbazel_dep(name = \"rattle\")\nlocal_path_override(\n    module_name = \"rattle\",\n    path = \"{}\",\n)\n",
+            name,
+            version,
+            self.rattle_dir.display()
+        );
+        for (dep_name, dep_path) in all_deps {
+            module.push_str(&format!(
+                "\nbazel_dep(name = \"{}\")\nlocal_path_override(\n    module_name = \"{}\",\n    path = \"{}\",\n)\n",
+                dep_name,
+                dep_name,
+                dep_path.display()
+            ));
+        }
+        fs::write(workspace.join("MODULE.bazel"), module)
+            .map_err(|e| ValidationError::new(format!("writing MODULE.bazel: {e}")))?;
+
+        let direct_names: Vec<String> = direct_deps
+            .iter()
+            .filter(|d| !d.optional)
+            .map(|d| d.name.clone())
+            .collect();
+        let build = render_clean_build_bazel(name, kind, &direct_names);
+        fs::write(workspace.join("BUILD.bazel"), build)
+            .map_err(|e| ValidationError::new(format!("writing BUILD.bazel: {e}")))?;
+
+        let mut rc = String::new();
+        let x86 = self.rattle_dir.join("x86-model");
+        if x86.exists() {
+            rc.push_str(&format!("build --repo_env=X86_MODEL={}\n", x86.display()));
+        }
+        if self.rattle_dir.join("build/checked").is_dir() {
+            rc.push_str("build --define=checked=take\n");
+            rc.push_str("test --define=checked=take\n");
+        }
+        if Path::new("/run/current-system/sw/bin/bash").exists() {
+            rc.push_str("build --shell_executable=/run/current-system/sw/bin/bash\n");
+            rc.push_str("test --shell_executable=/run/current-system/sw/bin/bash\n");
+        }
+        rc.push_str("build --action_env=PATH\nbuild --host_action_env=PATH\n");
+        rc.push_str("test --action_env=PATH\ntest --host_action_env=PATH\n");
+        fs::write(workspace.join(".bazelrc"), rc)
+            .map_err(|e| ValidationError::new(format!("writing .bazelrc: {e}")))?;
+        Ok(())
+    }
+}
+
+fn render_clean_build_bazel(name: &str, kind: &str, dep_names: &[String]) -> String {
+    if kind == "root" {
+        let mut out = String::from(
+            "load(\"@rattle//bazel:antt.bzl\", \"antt_library\")\n\npackage(default_visibility = [\"//visibility:public\"])\n\n",
+        );
+        out.push_str(&format!(
+            "antt_library(\n    name = \"{}\",\n    folder = \"{}\",\n    deps = [\n",
+            name, name
+        ));
+        for d in dep_names {
+            out.push_str(&format!("        \"@{}//:{}\",\n", d, d));
+        }
+        out.push_str("    ],\n)\n");
+        out
+    } else {
+        let mut out = String::from(
+            "load(\"@rattle//bazel:rules.bzl\", \"rattle_library\", \"rattle_test\")\n\npackage(default_visibility = [\"//visibility:public\"])\n\n",
+        );
+        out.push_str(&format!(
+            "rattle_library(\n    name = \"{}\",\n    deps = [\n        \"@rattle//library/std\",\n",
+            name
+        ));
+        for d in dep_names {
+            out.push_str(&format!("        \"@{}//:{}\",\n", d, d));
+        }
+        out.push_str("    ],\n)\n\n");
+        out.push_str(&format!(
+            "rattle_test(\n    name = \"{}_test\",\n    size = \"small\",\n    crate = \":{}\",\n)\n",
+            name, name
+        ));
+        out
+    }
+}

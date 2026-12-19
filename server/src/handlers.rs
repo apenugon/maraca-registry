@@ -10,6 +10,7 @@ use serde::Deserialize;
 
 use crate::models::*;
 use crate::storage::{sha256_hex, PublishOwnerError};
+use crate::verifier::{inspect_seed_tarball, validate_publish_metadata};
 use crate::{extract_bearer, ApiState};
 
 /// Convenience: all handlers receive `State<Arc<ApiState>>`.
@@ -491,6 +492,15 @@ pub async fn publish_seed(
         return err_json(StatusCode::BAD_REQUEST, "invalid version");
     }
 
+    let kind = if req.kind.trim().is_empty() {
+        "lib".to_string()
+    } else {
+        req.kind.trim().to_lowercase()
+    };
+    if let Err(e) = validate_publish_metadata(&req.name, &kind, &req.description) {
+        return err_json(StatusCode::BAD_REQUEST, e.message);
+    }
+
     let tarball = match base64::Engine::decode(
         &base64::engine::general_purpose::STANDARD,
         &req.tarball_base64,
@@ -512,6 +522,40 @@ pub async fn publish_seed(
             .into_response();
     }
 
+    // Validate tarball safety (no path traversal/symlinks/bombs) and public exports.
+    if let Err(e) = inspect_seed_tarball(&kind, &tarball) {
+        return err_json(StatusCode::BAD_REQUEST, e.message);
+    }
+
+    // Sandboxed server-side proof verification when configured (never trusts client claims).
+    let verification = if let Some(verifier) = &state.verifier {
+        match verifier
+            .verify_publish(
+                &state.storage,
+                &req.name,
+                &req.version,
+                &kind,
+                &req.dependencies,
+                &tarball,
+            )
+            .await
+        {
+            Ok(v) => v,
+            Err(e) => {
+                return (
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    Json(serde_json::json!({
+                        "error": e.message,
+                        "details": e.details,
+                    })),
+                )
+                    .into_response();
+            }
+        }
+    } else {
+        req.verification.clone()
+    };
+
     let now = now_rfc3339();
     let new_version = SeedVersion {
         version: req.version.clone(),
@@ -521,12 +565,12 @@ pub async fn publish_seed(
         downloads: 0,
         published_at: now,
         dependencies: req.dependencies.clone(),
-        verification: req.verification.clone(),
+        verification,
     };
 
     match state.storage.publish_seed_version(
         &req.name,
-        &req.kind,
+        &kind,
         &req.description,
         &req.license,
         &req.repository,
@@ -572,6 +616,72 @@ pub async fn publish_seed(
             "version": req.version,
             "sha256": actual_sha,
             "owner": owner_label,
+            "server_verified": state.verifier.is_some(),
+        })),
+    )
+        .into_response()
+}
+
+// ---------- delete / yank ----------
+
+pub async fn delete_seed(
+    State(state): State<S>,
+    headers: HeaderMap,
+    Path(name): Path<String>,
+) -> Response {
+    delete_seed_impl(state, headers, name, None).await
+}
+
+pub async fn delete_seed_version(
+    State(state): State<S>,
+    headers: HeaderMap,
+    Path((name, version)): Path<(String, String)>,
+) -> Response {
+    delete_seed_impl(state, headers, name, Some(version)).await
+}
+
+async fn delete_seed_impl(
+    state: S,
+    headers: HeaderMap,
+    name: String,
+    version: Option<String>,
+) -> Response {
+    let auth = match state.require_user(&headers) {
+        Ok(a) => a,
+        Err(resp) => return resp,
+    };
+    let deleted_versions = match state
+        .storage
+        .delete_seed_or_version(&name, version.as_deref(), &auth)
+    {
+        Ok(Ok(Some(vers))) => vers,
+        Ok(Ok(None)) => return err_json(StatusCode::NOT_FOUND, "seed or version not found"),
+        Ok(Err(PublishOwnerError::OwnedByOther(owner))) => {
+            return err_json(
+                StatusCode::FORBIDDEN,
+                format!("seed `{}` is owned by @{}", name, owner),
+            );
+        }
+        Ok(Err(PublishOwnerError::AdminOnlySeed)) => {
+            return err_json(
+                StatusCode::FORBIDDEN,
+                format!("seed `{}` is an official registry seed and can only be deleted by an admin", name),
+            );
+        }
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
+    };
+
+    for v in &deleted_versions {
+        let blob = state.storage.seed_blob_path(&name, v);
+        let _ = tokio::fs::remove_file(&blob).await;
+    }
+
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "ok": true,
+            "name": name,
+            "deleted_versions": deleted_versions,
         })),
     )
         .into_response()

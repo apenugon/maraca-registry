@@ -12,15 +12,18 @@ use tower_http::services::{ServeDir, ServeFile};
 pub mod handlers;
 pub mod models;
 pub mod storage;
+pub mod verifier;
 
 use models::AuthIdentity;
 use storage::Storage;
+use verifier::ServerVerifier;
 
 /// Shared state carried by every route.
 #[derive(Clone)]
 pub struct ApiState {
     pub storage: Arc<Storage>,
     pub config: Arc<AppConfig>,
+    pub verifier: Option<Arc<ServerVerifier>>,
 }
 
 pub struct AppConfig {
@@ -116,8 +119,18 @@ impl ApiState {
     }
 }
 
-/// Build the full application router (API + sparse index + SPA fallback).
+/// Build the full application router without a server-side verifier (used in fast unit tests).
 pub fn build_app(storage: Arc<Storage>, config: Arc<AppConfig>, web_dir: &str) -> Router {
+    build_app_with_verifier(storage, config, None, web_dir)
+}
+
+/// Build the full application router with an optional sandboxed server-side verifier.
+pub fn build_app_with_verifier(
+    storage: Arc<Storage>,
+    config: Arc<AppConfig>,
+    verifier: Option<Arc<ServerVerifier>>,
+    web_dir: &str,
+) -> Router {
     let api = Router::new()
         .route("/api/v1/health", get(handlers::health))
         // Auth & self-service API tokens
@@ -136,7 +149,14 @@ pub fn build_app(storage: Arc<Storage>, config: Arc<AppConfig>, web_dir: &str) -
             "/api/v1/seeds/publish",
             put(handlers::publish_seed).layer(DefaultBodyLimit::max(512 * 1024 * 1024)),
         )
-        .route("/api/v1/seeds/:name", get(handlers::seed_detail))
+        .route(
+            "/api/v1/seeds/:name",
+            get(handlers::seed_detail).delete(handlers::delete_seed),
+        )
+        .route(
+            "/api/v1/seeds/:name/:version",
+            delete(handlers::delete_seed_version),
+        )
         .route(
             "/api/v1/seeds/:name/:version/download",
             get(handlers::download_seed),
@@ -158,7 +178,11 @@ pub fn build_app(storage: Arc<Storage>, config: Arc<AppConfig>, web_dir: &str) -
     let spa = ServeDir::new(web_dir)
         .fallback(ServeFile::new(std::path::Path::new(web_dir).join("index.html")));
 
-    let state = Arc::new(ApiState { storage, config });
+    let state = Arc::new(ApiState {
+        storage,
+        config,
+        verifier,
+    });
 
     Router::new()
         .merge(api)

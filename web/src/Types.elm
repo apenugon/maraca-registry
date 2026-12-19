@@ -278,6 +278,8 @@ type Msg
     | GotCreatedToken (Result String CreatedApiToken)
     | ClickRevokeToken Int
     | GotRevokeToken (Result String Int)
+    | ClickDeleteSeed String
+    | GotDeleteSeed (Result String String)
 
 
 
