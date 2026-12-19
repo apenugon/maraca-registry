@@ -202,7 +202,7 @@ emptyData route =
 
 placeholderHealth : Health
 placeholderHealth =
-    Health "ok" 0 0 0 0 0 0
+    Health "ok" 0 0 0 0 0 0 0
 
 
 detailFor : Route -> SeedStatus

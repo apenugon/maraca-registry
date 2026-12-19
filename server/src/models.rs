@@ -99,6 +99,91 @@ pub struct Database {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct ClosureVerification {
+    pub verified_together: bool,
+    pub same_compiler: bool,
+    pub compiler_sha256: String,
+    pub checked_packages: Vec<String>,
+    pub transitive_axioms: u64,
+    pub total_proof_holes: u64,
+    pub missing_dependencies: Vec<String>,
+}
+
+impl ClosureVerification {
+    /// Compute transitive dependency-closure verification for `seed` across `all_seeds`.
+    /// `verified_together` holds iff `seed` and every transitive dependency exist,
+    /// are machine-checked (`proved == true`, `unproved_modules == 0`, `proof_holes == 0`),
+    /// and were all checked with the exact same non-empty `compiler_sha256`.
+    pub fn compute(seed: &Seed, all_seeds: &[Seed]) -> Self {
+        use std::collections::{BTreeSet, VecDeque};
+
+        let mut visited: BTreeSet<String> = BTreeSet::new();
+        let mut queue: VecDeque<String> = VecDeque::new();
+        let mut missing: BTreeSet<String> = BTreeSet::new();
+
+        let root_sha = seed
+            .versions
+            .last()
+            .map(|v| v.verification.compiler_sha256.clone())
+            .unwrap_or_default();
+
+        visited.insert(seed.name.clone());
+        queue.push_back(seed.name.clone());
+
+        let mut all_proved = true;
+        let mut same_compiler = !root_sha.is_empty();
+        let mut transitive_axioms: u64 = 0;
+        let mut total_proof_holes: u64 = 0;
+
+        while let Some(cur_name) = queue.pop_front() {
+            let Some(cur_seed) = all_seeds.iter().find(|s| s.name == cur_name) else {
+                missing.insert(cur_name);
+                all_proved = false;
+                continue;
+            };
+            let Some(latest) = cur_seed.versions.last() else {
+                missing.insert(cur_name);
+                all_proved = false;
+                continue;
+            };
+            let v = &latest.verification;
+            if !v.proved || v.unproved_modules > 0 || v.proof_holes > 0 {
+                all_proved = false;
+            }
+            if v.compiler_sha256.is_empty() || v.compiler_sha256 != root_sha {
+                same_compiler = false;
+            }
+            transitive_axioms += v.axioms;
+            total_proof_holes += v.proof_holes;
+
+            for dep in &latest.dependencies {
+                if !dep.optional && visited.insert(dep.name.clone()) {
+                    queue.push_back(dep.name.clone());
+                }
+            }
+        }
+
+        let checked_packages: Vec<String> = visited
+            .into_iter()
+            .filter(|n| !missing.contains(n))
+            .collect();
+        let missing_dependencies: Vec<String> = missing.into_iter().collect();
+        let verified_together =
+            all_proved && same_compiler && missing_dependencies.is_empty() && !checked_packages.is_empty();
+
+        Self {
+            verified_together,
+            same_compiler,
+            compiler_sha256: root_sha,
+            checked_packages,
+            transitive_axioms,
+            total_proof_holes,
+            missing_dependencies,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct SeedSummary {
     pub name: String,
     pub latest_version: String,
@@ -113,12 +198,16 @@ pub struct SeedSummary {
     pub proof_holes: u64,
     pub tests_passed: u64,
     pub updated_at: String,
+    pub verified_together: bool,
+    pub closure_size: usize,
+    pub transitive_axioms: u64,
 }
 
 impl SeedSummary {
-    pub fn from_seed(seed: &Seed) -> Self {
+    pub fn from_seed(seed: &Seed, all_seeds: &[Seed]) -> Self {
         let latest = seed.versions.last();
         let v = latest.map(|v| &v.verification);
+        let closure = ClosureVerification::compute(seed, all_seeds);
         Self {
             name: seed.name.clone(),
             latest_version: latest.map(|v| v.version.clone()).unwrap_or_default(),
@@ -133,6 +222,9 @@ impl SeedSummary {
             proof_holes: v.map(|v| v.proof_holes).unwrap_or(0),
             tests_passed: v.map(|v| v.tests_passed).unwrap_or(0),
             updated_at: seed.updated_at.clone(),
+            verified_together: closure.verified_together,
+            closure_size: closure.checked_packages.len(),
+            transitive_axioms: closure.transitive_axioms,
         }
     }
 }
@@ -151,6 +243,7 @@ pub struct SeedDetail {
     pub reverse_dependencies: Vec<String>,
     pub versions: Vec<SeedVersion>,
     pub updated_at: String,
+    pub closure: ClosureVerification,
 }
 
 impl SeedDetail {
@@ -174,6 +267,7 @@ impl SeedDetail {
             .collect();
         rev.sort();
         rev.dedup();
+        let closure = ClosureVerification::compute(seed, all_seeds);
         Self {
             name: seed.name.clone(),
             kind: seed.kind.clone(),
@@ -187,6 +281,7 @@ impl SeedDetail {
             reverse_dependencies: rev,
             versions: seed.versions.clone(),
             updated_at: seed.updated_at.clone(),
+            closure,
         }
     }
 }

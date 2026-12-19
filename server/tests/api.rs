@@ -433,3 +433,75 @@ async fn auth_token_gates_puts() {
         .unwrap();
     assert_eq!(resp.status(), StatusCode::CREATED);
 }
+
+#[tokio::test]
+async fn verified_together_closure_checks_compiler_and_deps() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = make_app(dir.path());
+
+    // Publish base_a with compiler sha "sha_v1", 0 deps
+    let t1 = b"base".to_vec();
+    let body_a = serde_json::to_string(&serde_json::json!({
+        "name": "base_a", "version": "0.1.0", "edition": "2026", "kind": "lib",
+        "description": "base", "license": "Apache-2.0", "repository": "", "keywords": [],
+        "readme": "", "dependencies": [],
+        "verification": {
+            "proved": true, "axioms": 0, "unproved_modules": 0, "proof_holes": 0,
+            "spec_files": 1, "proof_files": 1, "tests_passed": 5,
+            "rattle_version": "0.1.0", "compiler_sha256": "sha_v1",
+            "verified_at": "2026-12-19T00:00:00Z"
+        },
+        "tarball_base64": base64::engine::general_purpose::STANDARD.encode(&t1),
+        "tarball_sha256": sha256(&t1),
+    }))
+    .unwrap();
+    let (st, _) = put_text(app.clone(), "/api/v1/seeds/publish", &body_a).await;
+    assert_eq!(st, StatusCode::CREATED);
+
+    // Publish top_ok depending on base_a with SAME compiler sha "sha_v1"
+    let t2 = b"top_ok".to_vec();
+    let body_ok = serde_json::to_string(&serde_json::json!({
+        "name": "top_ok", "version": "0.1.0", "edition": "2026", "kind": "lib",
+        "description": "ok", "license": "Apache-2.0", "repository": "", "keywords": [],
+        "readme": "", "dependencies": [{"name": "base_a", "version_req": "0.1.0", "optional": false}],
+        "verification": {
+            "proved": true, "axioms": 0, "unproved_modules": 0, "proof_holes": 0,
+            "spec_files": 1, "proof_files": 1, "tests_passed": 3,
+            "rattle_version": "0.1.0", "compiler_sha256": "sha_v1",
+            "verified_at": "2026-12-19T00:00:00Z"
+        },
+        "tarball_base64": base64::engine::general_purpose::STANDARD.encode(&t2),
+        "tarball_sha256": sha256(&t2),
+    }))
+    .unwrap();
+    let (st, _) = put_text(app.clone(), "/api/v1/seeds/publish", &body_ok).await;
+    assert_eq!(st, StatusCode::CREATED);
+
+    // Publish top_skew depending on base_a with DIFFERENT compiler sha "sha_v2"
+    let t3 = b"top_skew".to_vec();
+    let body_skew = serde_json::to_string(&serde_json::json!({
+        "name": "top_skew", "version": "0.1.0", "edition": "2026", "kind": "lib",
+        "description": "skew", "license": "Apache-2.0", "repository": "", "keywords": [],
+        "readme": "", "dependencies": [{"name": "base_a", "version_req": "0.1.0", "optional": false}],
+        "verification": {
+            "proved": true, "axioms": 0, "unproved_modules": 0, "proof_holes": 0,
+            "spec_files": 1, "proof_files": 1, "tests_passed": 3,
+            "rattle_version": "0.1.0", "compiler_sha256": "sha_v2",
+            "verified_at": "2026-12-19T00:00:00Z"
+        },
+        "tarball_base64": base64::engine::general_purpose::STANDARD.encode(&t3),
+        "tarball_sha256": sha256(&t3),
+    }))
+    .unwrap();
+    let (st, _) = put_text(app.clone(), "/api/v1/seeds/publish", &body_skew).await;
+    assert_eq!(st, StatusCode::CREATED);
+
+    let (_, ok_detail) = get_json(app.clone(), "/api/v1/seeds/top_ok").await;
+    assert_eq!(ok_detail["closure"]["verified_together"], true);
+    assert_eq!(ok_detail["closure"]["same_compiler"], true);
+    assert_eq!(ok_detail["closure"]["checked_packages"].as_array().unwrap().len(), 2);
+
+    let (_, skew_detail) = get_json(app, "/api/v1/seeds/top_skew").await;
+    assert_eq!(skew_detail["closure"]["verified_together"], false);
+    assert_eq!(skew_detail["closure"]["same_compiler"], false);
+}

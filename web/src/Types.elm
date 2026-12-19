@@ -67,8 +67,20 @@ type alias Health =
     , total_code_seeds : Int
     , total_roots : Int
     , verified_seeds : Int
+    , verified_together_seeds : Int
     , total_downloads : Int
     , toolchains : Int
+    }
+
+
+type alias ClosureVerification =
+    { verified_together : Bool
+    , same_compiler : Bool
+    , compiler_sha256 : String
+    , checked_packages : List String
+    , transitive_axioms : Int
+    , total_proof_holes : Int
+    , missing_dependencies : List String
     }
 
 
@@ -86,6 +98,9 @@ type alias SeedSummary =
     , proof_holes : Int
     , tests_passed : Int
     , updated_at : String
+    , verified_together : Bool
+    , closure_size : Int
+    , transitive_axioms : Int
     }
 
 
@@ -107,6 +122,7 @@ type alias SeedDetailData =
     , readme : String
     , reverse_dependencies : List String
     , versions : List SeedVersion
+    , closure : ClosureVerification
     }
 
 
@@ -199,8 +215,21 @@ healthDecoder =
         |> andMap (Json.oneOf [ Json.field "total_code_seeds" Json.int, Json.field "total_seeds" Json.int ])
         |> andMap (Json.oneOf [ Json.field "total_roots" Json.int, Json.succeed 0 ])
         |> andMap (Json.field "verified_seeds" Json.int)
+        |> andMap (Json.oneOf [ Json.field "verified_together_seeds" Json.int, Json.field "verified_seeds" Json.int ])
         |> andMap (Json.field "total_downloads" Json.int)
         |> andMap (Json.field "toolchains" Json.int)
+
+
+closureDecoder : Json.Decoder ClosureVerification
+closureDecoder =
+    Json.succeed ClosureVerification
+        |> andMap (Json.field "verified_together" Json.bool)
+        |> andMap (Json.field "same_compiler" Json.bool)
+        |> andMap (Json.field "compiler_sha256" Json.string)
+        |> andMap (Json.field "checked_packages" (Json.list Json.string))
+        |> andMap (Json.field "transitive_axioms" Json.int)
+        |> andMap (Json.field "total_proof_holes" Json.int)
+        |> andMap (Json.field "missing_dependencies" (Json.list Json.string))
 
 
 seedSummaryDecoder : Json.Decoder SeedSummary
@@ -219,6 +248,9 @@ seedSummaryDecoder =
         |> andMap (Json.field "proof_holes" Json.int)
         |> andMap (Json.field "tests_passed" Json.int)
         |> andMap (Json.field "updated_at" Json.string)
+        |> andMap (Json.oneOf [ Json.field "verified_together" Json.bool, Json.field "proved" Json.bool ])
+        |> andMap (Json.oneOf [ Json.field "closure_size" Json.int, Json.succeed 1 ])
+        |> andMap (Json.oneOf [ Json.field "transitive_axioms" Json.int, Json.field "axioms" Json.int ])
 
 
 seedSearchDecoder : Json.Decoder SeedSearchResponse
@@ -278,6 +310,7 @@ seedDetailDecoder =
         |> andMap (Json.field "readme" Json.string)
         |> andMap (Json.field "reverse_dependencies" (Json.list Json.string))
         |> andMap (Json.field "versions" (Json.list seedVersionDecoder))
+        |> andMap (Json.field "closure" closureDecoder)
 
 
 toolchainDecoder : Json.Decoder Toolchain

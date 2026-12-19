@@ -124,6 +124,46 @@ copySnippet copiedCmd cmd =
         ]
 
 
+proofInlineSummary : SeedSummary -> Html msg
+proofInlineSummary s =
+    if s.verified_together then
+        let
+            label =
+                if s.closure_size > 1 then
+                    "✓ Verified together (" ++ String.fromInt s.closure_size ++ ")"
+
+                else
+                    "✓ Verified"
+
+            axText =
+                if s.transitive_axioms == 0 then
+                    " · 0 axioms"
+
+                else
+                    " · " ++ String.fromInt s.transitive_axioms ++ " axioms"
+        in
+        span
+            [ class
+                (if s.transitive_axioms == 0 then
+                    "proof-inline proof-ok"
+
+                 else
+                    "proof-inline proof-axioms"
+                )
+            , title
+                (if s.closure_size > 1 then
+                    "This package and all " ++ String.fromInt (s.closure_size - 1) ++ " transitive dependencies were machine-checked under the identical compiler/prover SHA-256."
+
+                 else
+                    "Machine-checked with zero proof holes."
+                )
+            ]
+            [ text (label ++ axText) ]
+
+    else
+        proofInline s.proved s.axioms
+
+
 proofInline : Bool -> Int -> Html msg
 proofInline proved axioms =
     if proved && axioms == 0 then
@@ -315,7 +355,7 @@ homeView model =
                 , div [ class "hero-stats" ]
                     [ heroStat (String.fromInt h.total_code_seeds) "Verified Seeds" "Executable Rattle crates"
                     , heroStat (String.fromInt h.total_roots) "AnTT Roots" "Mathlib & logic theories"
-                    , heroStat (String.fromInt h.verified_seeds ++ "/" ++ String.fromInt h.total_seeds) "Machine-Checked" "100% proved packages"
+                    , heroStat (String.fromInt h.verified_together_seeds ++ "/" ++ String.fromInt h.total_seeds) "Verified Together" "Full dep closures · same compiler"
                     , heroStat (formatCount h.total_downloads) "Downloads" "Seeds, roots & toolchains"
                     ]
                 ]
@@ -388,7 +428,7 @@ compactRow s =
             [ div [ class "compact-row-top" ]
                 [ span [ class "pkg-name" ] [ text s.name ]
                 , span [ class "pkg-ver" ] [ text ("v" ++ s.latest_version) ]
-                , proofInline s.proved s.axioms
+                , proofInlineSummary s
                 ]
             , p [ class "compact-row-desc" ] [ text s.description ]
             ]
@@ -428,7 +468,7 @@ directoryView isRoots model =
     let
         filtered =
             if model.zeroAxiomsOnly then
-                List.filter (\s -> s.axioms == 0) model.seeds
+                List.filter (\s -> s.transitive_axioms == 0) model.seeds
 
             else
                 model.seeds
@@ -569,7 +609,7 @@ fullListRow copiedCmd s =
                     [ text s.name ]
                 , span [ class "pkg-ver" ] [ text ("v" ++ s.latest_version) ]
                 , kindPill s.kind
-                , proofInline s.proved s.axioms
+                , proofInlineSummary s
                 ]
             , p [ class "list-row-desc" ] [ text s.description ]
             , div [ class "list-row-meta" ]
@@ -658,23 +698,30 @@ detailView model d =
                         [ h1 [ class "pkg-banner-name" ] [ text d.name ]
                         , span [ class "pkg-banner-ver" ] [ text d.latest_version ]
                         , kindPill d.kind
-                        , case latest of
-                            Just v ->
-                                span [ class "banner-proof-badge" ]
-                                    [ text
-                                        (if v.verification.proved && v.verification.axioms == 0 then
-                                            "✓ Machine-Checked · 0 Axioms"
+                        , span
+                            [ class
+                                (if d.closure.verified_together then
+                                    "banner-proof-badge"
 
-                                         else if v.verification.proved then
-                                            "✓ Machine-Checked · " ++ String.fromInt v.verification.axioms ++ " Axioms"
+                                 else
+                                    "banner-proof-badge banner-proof-warn"
+                                )
+                            ]
+                            [ text
+                                (if d.closure.verified_together && List.length d.closure.checked_packages > 1 then
+                                    "✓ Verified Together ("
+                                        ++ String.fromInt (List.length d.closure.checked_packages)
+                                        ++ " pkgs) · "
+                                        ++ String.fromInt d.closure.transitive_axioms
+                                        ++ " axioms"
 
-                                         else
-                                            "Unproved"
-                                        )
-                                    ]
+                                 else if d.closure.verified_together then
+                                    "✓ Verified · " ++ String.fromInt d.closure.transitive_axioms ++ " axioms"
 
-                            Nothing ->
-                                text ""
+                                 else
+                                    "! Closure Unverified"
+                                )
+                            ]
                         ]
                     , p [ class "pkg-banner-desc" ] [ text d.description ]
                     ]
@@ -697,7 +744,7 @@ detailView model d =
                         div []
                             [ case latest of
                                 Just v ->
-                                    compactCertStrip isRoot v
+                                    compactCertStrip isRoot d.closure v
 
                                 Nothing ->
                                     text ""
@@ -708,7 +755,7 @@ detailView model d =
                     TabCertificate ->
                         case latest of
                             Just v ->
-                                fullCertificatePanel isRoot v
+                                fullCertificatePanel isRoot d.closure v
 
                             Nothing ->
                                 div [ class "state-box" ] [ text "No verification certificate available." ]
@@ -803,17 +850,31 @@ metaRow k v =
         ]
 
 
-compactCertStrip : Bool -> SeedVersion -> Html Msg
-compactCertStrip isRoot v =
+compactCertStrip : Bool -> ClosureVerification -> SeedVersion -> Html Msg
+compactCertStrip isRoot closure v =
     let
         ver =
             v.verification
+
+        pkgCount =
+            List.length closure.checked_packages
     in
     div [ class "cert-strip" ]
         [ div [ class "cert-strip-items" ]
-            [ span [ class "cert-strip-ok" ] [ text "✓ Machine-Checked Proved" ]
-            , span [ class "cert-strip-item" ] [ strong [] [ text (String.fromInt ver.axioms) ], text " axioms" ]
-            , span [ class "cert-strip-item" ] [ strong [] [ text (String.fromInt ver.proof_holes) ], text " holes" ]
+            [ span [ class "cert-strip-ok" ]
+                [ text
+                    (if closure.verified_together && pkgCount > 1 then
+                        "✓ Verified Together (" ++ String.fromInt pkgCount ++ "/" ++ String.fromInt pkgCount ++ " pkgs · same build)"
+
+                     else if closure.verified_together then
+                        "✓ Verified"
+
+                     else
+                        "! Closure Incomplete"
+                    )
+                ]
+            , span [ class "cert-strip-item" ] [ strong [] [ text (String.fromInt closure.transitive_axioms) ], text " transitive axioms" ]
+            , span [ class "cert-strip-item" ] [ strong [] [ text (String.fromInt closure.total_proof_holes) ], text " holes" ]
             , span [ class "cert-strip-item" ]
                 [ strong [] [ text (String.fromInt ver.tests_passed) ]
                 , text (if isRoot then " declarations" else " tests")
@@ -825,8 +886,8 @@ compactCertStrip isRoot v =
         ]
 
 
-fullCertificatePanel : Bool -> SeedVersion -> Html msg
-fullCertificatePanel isRoot v =
+fullCertificatePanel : Bool -> ClosureVerification -> SeedVersion -> Html Msg
+fullCertificatePanel isRoot closure v =
     let
         ver =
             v.verification
@@ -834,13 +895,43 @@ fullCertificatePanel isRoot v =
     div [ class "panel cert-panel" ]
         [ div [ class "cert-panel-head" ]
             [ h2 [ class "panel-h2" ] [ text "Formal Verification Certificate" ]
-            , proofInline ver.proved ver.axioms
+            , span [ class "proof-inline proof-ok" ]
+                [ text
+                    (if closure.verified_together then
+                        "✓ Verified Together (" ++ String.fromInt (List.length closure.checked_packages) ++ " packages)"
+
+                     else
+                        "! Closure Unverified"
+                    )
+                ]
             ]
+        , div [ class "closure-banner" ]
+            [ strong [] [ text "Compositional Closure Guarantee: " ]
+            , text
+                (if closure.verified_together then
+                    "This package and every transitive dependency ("
+                        ++ String.fromInt (List.length closure.checked_packages)
+                        ++ " total) were machine-checked under the identical "
+                        ++ (if isRoot then "AnTT prover" else "Stage-5 Rattle compiler")
+                        ++ " binary with zero proof holes and zero interface skew."
+
+                 else
+                    "One or more transitive dependencies are missing, unproved, or were checked with a different compiler SHA-256."
+                )
+            ]
+        , div [ class "closure-pills" ]
+            (List.map
+                (\pkg ->
+                    a [ class "closure-pkg-pill", href (routeToHash (SeedDetail pkg)), onClick (NavigateTo (SeedDetail pkg)) ]
+                        [ text ("✓ " ++ pkg) ]
+                )
+                closure.checked_packages
+            )
         , div [ class "cert-kv-grid" ]
-            [ certCell "Proved" (if ver.proved then "Yes (machine-checked)" else "No")
-            , certCell "Axioms" (String.fromInt ver.axioms)
+            [ certCell "Verified Together" (if closure.verified_together then "Yes (same build)" else "No")
+            , certCell "Own / Transitive Axioms" (String.fromInt ver.axioms ++ " / " ++ String.fromInt closure.transitive_axioms)
             , certCell "Unproved Modules" (String.fromInt ver.unproved_modules)
-            , certCell "Proof Holes" (String.fromInt ver.proof_holes)
+            , certCell "Proof Holes (Closure)" (String.fromInt closure.total_proof_holes)
             , certCell (if isRoot then "Declarations Admitted" else "Unit Tests Passed") (String.fromInt ver.tests_passed)
             , certCell (if isRoot then "AnTT Modules" else "Spec Files") (String.fromInt ver.spec_files)
             , certCell "Proof Files" (String.fromInt ver.proof_files)

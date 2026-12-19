@@ -35,6 +35,11 @@ pub async fn health(
     let db = state.storage.db().await;
     let total_roots = db.seeds.iter().filter(|s| s.kind == "root").count() as u64;
     let total_code_seeds = db.seeds.iter().filter(|s| s.kind != "root").count() as u64;
+    let verified_together_seeds = db
+        .seeds
+        .iter()
+        .filter(|s| ClosureVerification::compute(s, &db.seeds).verified_together)
+        .count() as u64;
     Json(serde_json::json!({
         "status": "ok",
         "total_seeds": db.seeds.len() as u64,
@@ -44,6 +49,7 @@ pub async fn health(
             s.versions.last()
                 .map(|v| v.verification.proved).unwrap_or(false)
         }).count() as u64,
+        "verified_together_seeds": verified_together_seeds,
         "total_downloads": db.total_downloads,
         "toolchains": db.toolchains.len() as u64,
     }))
@@ -122,7 +128,7 @@ pub async fn list_seeds(
             }
             true
         })
-        .map(SeedSummary::from_seed)
+        .map(|s| SeedSummary::from_seed(s, &db.seeds))
         .collect();
 
     match query.sort.as_deref() {

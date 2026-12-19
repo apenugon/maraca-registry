@@ -1088,6 +1088,39 @@ a:hover {
   margin-bottom: 14px;
 }
 
+.closure-banner {
+  background: var(--ok-bg);
+  border: 1px solid var(--ok-border);
+  color: #164E2E;
+  border-radius: 5px;
+  padding: 10px 13px;
+  font-size: 13.2px;
+  margin-bottom: 12px;
+}
+
+.closure-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 16px;
+}
+
+.closure-pkg-pill {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ok) !important;
+  background: var(--ok-bg);
+  border: 1px solid var(--ok-border);
+  padding: 3px 9px;
+  border-radius: 4px;
+  text-decoration: none !important;
+}
+
+.closure-pkg-pill:hover {
+  background: #D6EEDF;
+}
+
 .cert-kv-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
