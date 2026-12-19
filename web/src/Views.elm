@@ -319,7 +319,7 @@ homeView model =
                         ]
                     , div [ class "hero-install-block" ]
                         [ div [ class "hero-install-label" ]
-                            [ text "1. Download maraca + prebuilt Rattle 0.1.0 compiler (x86-64 Linux)" ]
+                            [ text "1. Download maraca + prebuilt Rattle 0.1.0 compiler (x86-64 Linux · macOS coming soon)" ]
                         , copySnippet model.copiedCmd "curl -fsSL https://maraca.dev/install.sh | sh"
                         , div [ class "hero-install-sub" ]
                             [ text "Downloads static "
@@ -1081,7 +1081,7 @@ toolchainsView model =
         [ div [ class "dir-header" ]
             [ h1 [ class "dir-title" ] [ text "Prebuilt Rattle + AnTT Toolchains" ]
             , p [ class "dir-sub" ]
-                [ text "Self-contained deterministic Stage-5 Rattle compiler, AnTT prover, x86-model, and standard libraries — verified by SHA-256 on install." ]
+                [ text "Self-contained deterministic Stage-5 Rattle compiler, AnTT prover, x86-model, and standard libraries — verified by SHA-256 on install. Available now for x86-64 Linux; macOS support coming soon." ]
             ]
         , if List.isEmpty model.toolchains then
             div [ class "state-box" ] [ text "Loading toolchains…" ]

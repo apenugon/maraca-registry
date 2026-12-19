@@ -10364,7 +10364,7 @@ var $author$project$Views$homeView = function (model) {
 													]),
 												_List_fromArray(
 													[
-														$elm$html$Html$text('1. Download maraca + prebuilt Rattle 0.1.0 compiler (x86-64 Linux)')
+														$elm$html$Html$text('1. Download maraca + prebuilt Rattle 0.1.0 compiler (x86-64 Linux · macOS coming soon)')
 													])),
 												A2($author$project$Views$copySnippet, model.af, 'curl -fsSL https://maraca.dev/install.sh | sh'),
 												A2(
@@ -11101,7 +11101,7 @@ var $author$project$Views$toolchainsView = function (model) {
 							]),
 						_List_fromArray(
 							[
-								$elm$html$Html$text('Self-contained deterministic Stage-5 Rattle compiler, AnTT prover, x86-model, and standard libraries — verified by SHA-256 on install.')
+								$elm$html$Html$text('Self-contained deterministic Stage-5 Rattle compiler, AnTT prover, x86-model, and standard libraries — verified by SHA-256 on install. Available now for x86-64 Linux; macOS support coming soon.')
 							]))
 					])),
 				$elm$core$List$isEmpty(model.Z) ? A2(
