@@ -2224,6 +2224,7 @@ maraca audit --mutate --json # machine-readable mutation kill score for CI and A
 
 | Level | Requirements on Every Dependency (Direct & Transitive) |
 |---|---|
+| `full_spec` | **Strictest bar:** everything in `strict`, **plus** 100% of every crate's `pub fn`s must pass **value-level mathematical spec compliance** (`full_spec` — rejecting `bounds_only` / shape-only / one-sided contracts). |
 | `strict` | 0 axioms, 0 holes, 0 unproved, 0 foreign (`extern`), 0 `unsafe`, 0 `#[unconfined]` IO, **and** 100% of every dependency's `pub fn`s carry AnTT functional contracts (`requires`/`ensures`). |
 | `full_functional` | 0 axioms, 0 holes, 0 unproved, 0 foreign, **and** 100% of every dependency's `pub fn`s carry AnTT functional contracts. |
 | `used_functional` **(default)** | 0 axioms, 0 holes, 0 unproved, 0 foreign, **and every dependency function actually called by your `src/**/*.rt` files must carry functional contracts**. Partially verified crates (e.g., an async runtime) are allowed as long as every function **you** call is functionally proved. |
@@ -2236,7 +2237,7 @@ Both `[policy]` (snake_case) and `[audit]` (kebab-case, e.g. `allow-axioms`) are
 
 ```toml
 [policy]
-level = "used_functional"     # default: strict | full_functional | used_functional | proved | permissive
+level = "used_functional"     # default: full_spec | strict | full_functional | used_functional | proved | permissive
 require_same_compiler = true  # enforce "Verified Together" (matching compiler SHA-256)
 
 # Explicit zero-trust allowlists (empty by default = deny all):
@@ -2263,7 +2264,7 @@ deny_unconfined = false       # reject `#[unconfined]` even outside `strict` unl
 ==================================================================
 ```
 
-Override the policy on any single run with `maraca audit --level strict` or `maraca audit --level full_functional --json`.
+Override the policy on any single run with `maraca audit --level full_spec`, `maraca audit --level strict`, or `maraca audit --mutate --json`.
 """)
             ]
         , div [ class "docs-section" ]
@@ -2383,8 +2384,8 @@ dependencies = []
 | `maraca init` | Initialize `maraca.toml` in the current directory |
 | `maraca add <name>[@ver]` / `--git <url> --rev <sha>` | Add policy-checked registry or SHA-pinned Git dependencies |
 | `maraca build` / `maraca test` / `maraca run` | Native zero-Bazel build, test, and execution (`--workspace` supported) |
-| `maraca shake [--workspace / --brief / --recheck-core]` | Full AnTT proof check, test run, Verification Certificate, optional `antt-core` second kernel |
-| `maraca audit [--online / --workspace / --level <LVL>]` | Zero-trust dependency audit against `[policy]` (default: `used_functional`) |
+| `maraca shake [--mutate / --workspace / --brief / --recheck-core]` | Full AnTT proof check, spec-strength grade, `[policy]` audit, optional `--mutate` proof-level sabotage testing, and `antt-core` second kernel |
+| `maraca audit [--level <LVL> / --mutate / --online / --workspace]` | Fast offline/CI zero-trust policy & contract-strength gate (`full_spec`, `strict`, `full_functional`, `used_functional`, `proved`, `permissive`) |
 | `maraca diff <pkg> <v1> <v2> [--fail-on-weakening]` | Contract-aware SemVer diff detecting weakened `ensures`, new `requires`, or vacuous clauses |
 | `maraca update [--dry-run / --json]` | Proof-checked SemVer upgrades that automatically block contract weakening |
 | `maraca plan [--json]` | Deterministic topological parallel execution waves for `[workspace]` agent swarms |
@@ -2401,7 +2402,7 @@ dependencies = []
 
 ### Only Formally Verified Build System (`maraca_core` + `maraca_planner`)
 
-**Bazel is not verified** — **maraca** is the only Rattle build system whose own build-step planner, stale-cache purge invariant, workspace DAG wave scheduler, zero-trust `[policy]` evaluator, and contract-weakening classifier are formally proved in Rattle + AnTT (`maraca_core`, 15/15 `#[total]` public functions functionally verified, 0 axioms, 0 holes) and compiled to a whole-program-verified x86-64 Linux ELF Program (`maraca_planner`, leaving only OS child-process spawning outside Rattle 0.1.0's single-process syscall model). Install it to activate verified planning across `maraca plan`, `audit`, `diff`, and `doctor`:
+**Bazel is not verified** — **maraca** is the only Rattle build system whose own build-step planner, stale-cache purge invariant, workspace DAG wave scheduler, zero-trust `[policy]` evaluator, and contract-weakening classifier are formally proved in Rattle + AnTT (`maraca_core`, 18/18 `#[total]` public functions functionally verified, 0 axioms, 0 holes) and compiled to a whole-program-verified x86-64 Linux ELF Program (`maraca_planner`, leaving only OS child-process spawning outside Rattle 0.1.0's single-process syscall model). Install it to activate verified planning across `maraca plan`, `audit`, `diff`, and `doctor`:
 
 ```sh
 maraca install maraca_planner

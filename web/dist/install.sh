@@ -7,10 +7,10 @@ set -eu
 REGISTRY="https://maraca.dev"
 MARACA_LINUX_URL="https://github.com/apenugon/maraca/releases/download/v0.1.0/maraca-x86_64-linux"
 MARACA_LINUX_FALLBACK="${REGISTRY}/downloads/maraca-x86_64-linux"
-MARACA_LINUX_SHA256="55e914588d2a38770a8ecd2c77750e041cbf39589956f7f574356841dc6bee1b"
+MARACA_LINUX_SHA256="0a83ab0753fe9b09372a98bb400d86d3a56cf26dcfd914b794552d8149b7e1cd"
 
 MARACA_MACOS_URL="https://github.com/apenugon/maraca/releases/download/v0.1.0/maraca-aarch64-darwin"
-MARACA_MACOS_SHA256="7e601ba3930f71ef5e60100d9946ef198ce58a64989701ef3be413ef238f148e"
+MARACA_MACOS_SHA256="a40d4c15e56f533a4a7fab8d128daac99a5232b2177a7978d52f8c8e3ff5c276"
 
 INSTALL_DIR="${MARACA_INSTALL_DIR:-$HOME/.local/bin}"
 TOOLCHAIN_VERSION="${RATTLE_VERSION:-0.1.0}"
@@ -43,7 +43,7 @@ if [ "$OS" = "Darwin" ]; then
     echo "      If not installed yet, run: xcode-select --install" >&2
   fi
 
-  echo "[1/3] Downloading prebuilt maraca-aarch64-darwin binary (4.3 MB)..."
+  echo "[1/3] Downloading prebuilt maraca-aarch64-darwin binary (5.0 MB)..."
   curl -fsSL "$MARACA_MACOS_URL" -o "$TMP_BIN"
 
   echo "[2/3] Verifying maraca SHA-256..."
