@@ -139,6 +139,7 @@ pub fn build_app_with_verifier(
         // Agent-first discovery & skill endpoints
         .route("/llms.txt", get(handlers::llms_txt))
         .route("/skill.md", get(handlers::skill_md))
+        .route("/discord", get(handlers::discord_redirect))
         .route("/world/skill.md", get(handlers::world_skill_md))
         .route(
             "/world/bounties/:id/prompt.md",
@@ -225,6 +226,60 @@ pub fn build_app_with_verifier(
         storage,
         config,
         verifier,
+    });
+
+    Router::new()
+        .merge(api)
+        .fallback_service(spa)
+        .layer(CorsLayer::permissive())
+        .with_state(state)
+}
+
+/// Build the dedicated standalone `https://rewriteeverything.com` router sharing the
+/// exact same SQLite `Storage` (zero sync lag, live verification & benchmark enrichment).
+pub fn build_world_app(
+    storage: Arc<Storage>,
+    config: Arc<AppConfig>,
+    world_web_dir: &str,
+) -> Router {
+    handlers::sync_default_world_catalog(&storage);
+
+    let api = Router::new()
+        .route("/api/v1/health", get(handlers::health))
+        .route("/llms.txt", get(handlers::world_llms_txt))
+        .route("/skill.md", get(handlers::world_skill_md))
+        .route("/world/skill.md", get(handlers::world_skill_md))
+        .route("/discord", get(handlers::discord_redirect))
+        .route(
+            "/bounties/:id/prompt.md",
+            get(handlers::world_bounty_prompt_md),
+        )
+        .route(
+            "/world/bounties/:id/prompt.md",
+            get(handlers::world_bounty_prompt_md),
+        )
+        .route("/api/v1/world", get(handlers::world_tracker))
+        .route("/api/v1/world/targets", post(handlers::create_world_target))
+        .route(
+            "/api/v1/world/targets/:id/upvote",
+            post(handlers::upvote_world_target),
+        )
+        .route(
+            "/api/v1/world/targets/:id/claim",
+            post(handlers::claim_world_target),
+        )
+        .route(
+            "/api/v1/world/targets/:id/complete",
+            post(handlers::complete_world_target),
+        );
+
+    let spa = ServeDir::new(world_web_dir)
+        .fallback(ServeFile::new(std::path::Path::new(world_web_dir).join("index.html")));
+
+    let state = Arc::new(ApiState {
+        storage,
+        config,
+        verifier: None,
     });
 
     Router::new()

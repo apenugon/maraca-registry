@@ -9565,6 +9565,28 @@ var $author$project$Views$footerView = function (model) {
 								$elm$html$Html$a,
 								_List_fromArray(
 									[
+										$elm$html$Html$Attributes$href('https://rewriteeverything.com'),
+										$elm$html$Html$Attributes$target('_blank')
+									]),
+								_List_fromArray(
+									[
+										$elm$html$Html$text('rewriteeverything.com ↗')
+									])),
+								A2(
+								$elm$html$Html$a,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$href('https://discord.gg/ZqFTvpWVJ'),
+										$elm$html$Html$Attributes$target('_blank')
+									]),
+								_List_fromArray(
+									[
+										$elm$html$Html$text('Discord ↗')
+									])),
+								A2(
+								$elm$html$Html$a,
+								_List_fromArray(
+									[
 										$elm$html$Html$Attributes$href('https://github.com/apenugon/maraca'),
 										$elm$html$Html$Attributes$target('_blank')
 									]),
@@ -18787,12 +18809,24 @@ var $author$project$Views$worldView = function (model) {
 														_List_fromArray(
 															[
 																$elm$html$Html$Attributes$class('btn-secondary-full'),
-																$elm$html$Html$Attributes$href(w.cQ),
+																$elm$html$Html$Attributes$href('https://rewriteeverything.com'),
 																$elm$html$Html$Attributes$target('_blank')
 															]),
 														_List_fromArray(
 															[
-																$elm$html$Html$text('rewritetheworld CLI (rtw) ↗')
+																$elm$html$Html$text('rewriteeverything.com ↗')
+															])),
+														A2(
+														$elm$html$Html$a,
+														_List_fromArray(
+															[
+																$elm$html$Html$Attributes$class('btn-secondary-full'),
+																$elm$html$Html$Attributes$href('https://discord.gg/ZqFTvpWVJ'),
+																$elm$html$Html$Attributes$target('_blank')
+															]),
+														_List_fromArray(
+															[
+																$elm$html$Html$text('Join Discord ↗')
 															]))
 													]))
 											])),
@@ -19307,6 +19341,18 @@ var $author$project$Views$topHeader = function (model) {
 								A3($author$project$Views$topLink, model.i, $author$project$Types$World, 'World'),
 								A3($author$project$Views$topLink, model.i, $author$project$Types$Toolchains, 'Toolchains'),
 								A3($author$project$Views$topLink, model.i, $author$project$Types$QuickStart, 'Docs'),
+								A2(
+								$elm$html$Html$a,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('topbar-link topbar-gh'),
+										$elm$html$Html$Attributes$href('https://discord.gg/ZqFTvpWVJ'),
+										$elm$html$Html$Attributes$target('_blank')
+									]),
+								_List_fromArray(
+									[
+										$elm$html$Html$text('Discord ↗')
+									])),
 								A2(
 								$elm$html$Html$a,
 								_List_fromArray(

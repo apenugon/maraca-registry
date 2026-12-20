@@ -6,7 +6,7 @@ use clap::Parser;
 
 use maraca_registry::storage::Storage;
 use maraca_registry::verifier::ServerVerifier;
-use maraca_registry::{build_app_with_verifier, AppConfig};
+use maraca_registry::{build_app_with_verifier, build_world_app, AppConfig};
 
 #[derive(Parser, Debug, Clone)]
 #[command(name = "maraca-registry", about = "Rattle seed & toolchain registry")]
@@ -15,6 +15,12 @@ pub struct Cli {
     pub host: String,
     #[arg(long, default_value_t = 8787)]
     pub port: u16,
+    /// Optional dedicated port for standalone rewriteeverything.com site (e.g. 8788).
+    #[arg(long)]
+    pub world_port: Option<u16>,
+    /// Static web dist directory for standalone rewriteeverything.com site.
+    #[arg(long, default_value = "./web-world/dist")]
+    pub world_web_dir: String,
     #[arg(long, default_value = "./data")]
     pub data_dir: String,
     #[arg(long, default_value = "./web/dist")]
@@ -63,10 +69,22 @@ async fn main() -> anyhow::Result<()> {
     let config = Arc::new(AppConfig {
         auth_token: cli.auth_token.clone(),
     });
-    let app = build_app_with_verifier(storage, config, verifier, &cli.web_dir);
+    let app = build_app_with_verifier(storage.clone(), config.clone(), verifier, &cli.web_dir);
     let addr = format!("{}:{}", cli.host, cli.port);
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     println!("maraca-registry listening on http://{addr}");
-    axum::serve(listener, app).await?;
+
+    if let Some(world_port) = cli.world_port {
+        let world_app = build_world_app(storage, config, &cli.world_web_dir);
+        let world_addr = format!("{}:{}", cli.host, world_port);
+        let world_listener = tokio::net::TcpListener::bind(&world_addr).await?;
+        println!("rewriteeverything.com site listening on http://{world_addr}");
+        tokio::try_join!(
+            axum::serve(listener, app),
+            axum::serve(world_listener, world_app),
+        )?;
+    } else {
+        axum::serve(listener, app).await?;
+    }
     Ok(())
 }

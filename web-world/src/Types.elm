@@ -1,0 +1,429 @@
+module Types exposing (..)
+
+import Json.Decode as D
+import Json.Encode as E
+
+
+
+-- ENUMS
+
+
+type Status
+    = FullSpec
+    | Verified
+    | Open
+    | Unknown
+
+
+type Tier
+    = Moonshot
+    | Subsystem
+    | Library
+    | Primitive
+    | TierUnknown
+
+
+type Category
+    = Browser
+    | OsKernel
+    | Crypto
+    | Compression
+    | Parsers
+    | Networking
+    | Systems
+    | Collections
+    | Databases
+    | Media
+    | Compilers
+    | Distributed
+    | Cli
+    | OtherCat
+
+
+categoryToString : Category -> String
+categoryToString c =
+    case c of
+        Browser -> "browser"
+        OsKernel -> "os_kernel"
+        Crypto -> "crypto"
+        Compression -> "compression"
+        Parsers -> "parsers"
+        Networking -> "networking"
+        Systems -> "systems"
+        Collections -> "collections"
+        Databases -> "databases"
+        Media -> "media"
+        Compilers -> "compilers"
+        Distributed -> "distributed"
+        Cli -> "cli"
+        OtherCat -> "other"
+
+
+stringToCategory : String -> Category
+stringToCategory s =
+    case s of
+        "browser" -> Browser
+        "os_kernel" -> OsKernel
+        "crypto" -> Crypto
+        "compression" -> Compression
+        "parsers" -> Parsers
+        "networking" -> Networking
+        "systems" -> Systems
+        "collections" -> Collections
+        "databases" -> Databases
+        "media" -> Media
+        "compilers" -> Compilers
+        "distributed" -> Distributed
+        "cli" -> Cli
+        _ -> OtherCat
+
+
+tierToString : Tier -> String
+tierToString t =
+    case t of
+        Moonshot -> "moonshot"
+        Subsystem -> "subsystem"
+        Library -> "library"
+        Primitive -> "primitive"
+        TierUnknown -> "unknown"
+
+
+stringToTier : String -> Tier
+stringToTier s =
+    case s of
+        "moonshot" -> Moonshot
+        "subsystem" -> Subsystem
+        "library" -> Library
+        "primitive" -> Primitive
+        _ -> TierUnknown
+
+
+statusToString : Status -> String
+statusToString s =
+    case s of
+        FullSpec -> "full_spec"
+        Verified -> "verified"
+        Open -> "open"
+        Unknown -> "unknown"
+
+
+stringToStatus : String -> Status
+stringToStatus s =
+    case s of
+        "full_spec" -> FullSpec
+        "verified" -> Verified
+        "open" -> Open
+        _ -> Unknown
+
+
+allCategories : List ( String, String )
+allCategories =
+    [ ( "browser", "Browser" )
+    , ( "os_kernel", "OS Kernel" )
+    , ( "crypto", "Crypto" )
+    , ( "compression", "Compression" )
+    , ( "parsers", "Parsers" )
+    , ( "networking", "Networking" )
+    , ( "systems", "Systems" )
+    , ( "collections", "Collections" )
+    , ( "databases", "Databases" )
+    , ( "media", "Media" )
+    , ( "compilers", "Compilers" )
+    , ( "distributed", "Distributed" )
+    , ( "cli", "CLI" )
+    ]
+
+
+
+-- BENCHMARK
+
+
+type alias BestBench =
+    { function : String
+    , ns_per_op : Float
+    , speedup_x : Maybe Float
+    , baseline_name : String
+    }
+
+
+optString : String -> String -> D.Decoder String
+optString field fallback =
+    D.oneOf [ D.field field D.string, D.succeed fallback ]
+
+
+optInt : String -> Int -> D.Decoder Int
+optInt field fallback =
+    D.oneOf [ D.field field D.int, D.succeed fallback ]
+
+
+optBool : String -> Bool -> D.Decoder Bool
+optBool field fallback =
+    D.oneOf [ D.field field D.bool, D.succeed fallback ]
+
+
+benchDecoder : D.Decoder BestBench
+benchDecoder =
+    D.map4 BestBench
+        (optString "function" "")
+        (D.oneOf [ D.field "ns_per_op" D.float, D.succeed 0.0 ])
+        (D.maybe (D.field "speedup_x" D.float))
+        (optString "baseline_name" "")
+
+
+
+-- TARGET
+
+
+type alias Target =
+    { id : String
+    , name : String
+    , category : Category
+    , tier : Tier
+    , replaces : String
+    , cves : List String
+    , why : String
+    , maraca_seed : String
+    , status : Status
+    , note : String
+    , submitted_by : String
+    , claimed_by : String
+    , claimed_at : String
+    , upvotes : Int
+    , agent_prompt_url : String
+    , seed_version : Maybe String
+    , seed_kind : Maybe String
+    , proved : Bool
+    , axioms : Int
+    , proof_holes : Int
+    , repository : String
+    , best_bench : Maybe BestBench
+    }
+
+
+
+
+
+
+
+
+targetDecoder : D.Decoder Target
+targetDecoder =
+    D.map4 initialAccumulator
+        (D.field "id" D.string)
+        (D.field "name" D.string)
+        (D.map stringToCategory (D.field "category" D.string))
+        (D.map stringToTier (D.field "tier" D.string))
+        |> andThenTarget
+
+andThenTarget : D.Decoder TargetAccum -> D.Decoder Target
+andThenTarget decBase =
+    D.andThen step2 (D.andThen step1 decBase)
+    |> D.andThen step3
+    |> D.andThen step4
+    |> D.andThen step5
+
+step1 : TargetAccum -> D.Decoder TargetAccum
+step1 acc =
+    D.map4 (\replaces cves why maraca_seed ->
+        { acc | replaces = replaces, cves = cves, why = why, maraca_seed = maraca_seed }
+    )
+        (optString "replaces" "")
+        (D.oneOf [ D.field "cves" (D.list D.string), D.succeed [] ])
+        (optString "why" "")
+        (optString "maraca_seed" "")
+
+step2 : TargetAccum -> D.Decoder TargetAccum
+step2 acc =
+    D.map4 (\status note submitted_by claimed_by ->
+        { acc | status = status, note = note, submitted_by = submitted_by, claimed_by = claimed_by }
+    )
+        (D.map stringToStatus (optString "status" "open"))
+        (optString "note" "")
+        (optString "submitted_by" "community")
+        (optString "claimed_by" "")
+
+step3 : TargetAccum -> D.Decoder TargetAccum
+step3 acc =
+    D.map4 (\claimed_at upvotes agent_prompt_url proved ->
+        { acc | claimed_at = claimed_at, upvotes = upvotes, agent_prompt_url = agent_prompt_url, proved = proved }
+    )
+        (optString "claimed_at" "")
+        (optInt "upvotes" 0)
+        (optString "agent_prompt_url" "")
+        (optBool "proved" False)
+
+step4 : TargetAccum -> D.Decoder TargetAccum
+step4 acc =
+    D.map4 (\axioms proof_holes repository best_bench ->
+        { acc | axioms = axioms, proof_holes = proof_holes, repository = repository, best_bench = best_bench }
+    )
+        (optInt "axioms" 0)
+        (optInt "proof_holes" 0)
+        (optString "repository" "")
+        (D.oneOf [ D.field "best_bench" (D.nullable benchDecoder), D.succeed Nothing ])
+
+step5 : TargetAccum -> D.Decoder Target
+step5 acc =
+    D.map2 (\seed_version seed_kind ->
+        Target acc.id acc.name acc.category acc.tier acc.replaces acc.cves acc.why acc.maraca_seed acc.status acc.note acc.submitted_by acc.claimed_by acc.claimed_at acc.upvotes acc.agent_prompt_url seed_version seed_kind acc.proved acc.axioms acc.proof_holes acc.repository acc.best_bench
+    )
+        (D.oneOf [ D.field "seed_version" (D.nullable D.string), D.succeed Nothing ])
+        (D.oneOf [ D.field "seed_kind" (D.nullable D.string), D.succeed Nothing ])
+
+
+
+type alias TargetAccum =
+    { id : String, name : String, category : Category, tier : Tier
+    , replaces : String, cves : List String, why : String, maraca_seed : String
+    , status : Status, note : String, submitted_by : String, claimed_by : String
+    , claimed_at : String, upvotes : Int, agent_prompt_url : String, proved : Bool
+    , seed_version : Maybe String, seed_kind : Maybe String
+    , axioms : Int, proof_holes : Int, repository : String, best_bench : Maybe BestBench
+    }
+
+
+initialAccumulator : String -> String -> Category -> Tier -> TargetAccum
+initialAccumulator id name cat tier =
+    { id = id, name = name, category = cat, tier = tier
+    , replaces = "", cves = [], why = "", maraca_seed = ""
+    , status = Open, note = "", submitted_by = "", claimed_by = ""
+    , claimed_at = "", upvotes = 0, agent_prompt_url = "", proved = False
+    , seed_version = Nothing, seed_kind = Nothing
+    , axioms = 0, proof_holes = 0, repository = "", best_bench = Nothing
+    }
+
+
+
+
+
+-- WORLD
+
+
+type alias World =
+    { total : Int
+    , full_spec : Int
+    , verified : Int
+    , open : Int
+    , moonshots : Int
+    , site_url : String
+    , repo_url : String
+    , skill_url : String
+    , discord_url : String
+    , targets : List Target
+    }
+
+
+type alias WorldPartial =
+    { total : Int, full_spec : Int, verified : Int, open_count : Int
+    , moonshots : Int, site_url : String, repo_url : String, skill_url : String
+    }
+
+
+worldDecoder : D.Decoder World
+worldDecoder =
+    D.map4 (\total full_spec verified open ->
+        { total = total, full_spec = full_spec, verified = verified, open_count = open
+        , moonshots = 0, site_url = "", repo_url = "", skill_url = "", discord_url = ""
+        , targets = []
+        })
+        (optInt "total" 0)
+        (optInt "full_spec" 0)
+        (optInt "verified" 0)
+        (optInt "open" 0)
+        |> D.andThen (\partial ->
+            D.map4 (\moonshots site_url repo_url skill_url ->
+                { partial | moonshots = moonshots, site_url = site_url, repo_url = repo_url, skill_url = skill_url }
+            )
+                (optInt "moonshots" 0)
+                (optString "site_url" "https://rewriteeverything.com")
+                (optString "repo_url" "https://github.com/apenugon/rewritetheworld")
+                (optString "skill_url" "https://rewriteeverything.com/skill.md")
+        )
+        |> D.andThen (\partial ->
+            D.map2 (\discord_url targets ->
+                World
+                    partial.total partial.full_spec partial.verified partial.open_count
+                    partial.moonshots partial.site_url partial.repo_url partial.skill_url
+                    discord_url targets
+            )
+                (optString "discord_url" "https://discord.gg/ZqFTvpWVJ")
+                (D.oneOf [ D.field "targets" (D.list targetDecoder), D.succeed [] ])
+        )
+
+
+
+
+-- FILTERS
+
+
+type TierFilter
+    = AllTiers
+
+
+type StatusFilter
+    = AllStatus
+
+
+type alias Filters =
+    { tier : Maybe Tier
+    , status : Maybe Status
+    , search : String
+    , category : Maybe String
+    }
+
+
+
+-- FORM
+
+
+type alias SubmissionForm =
+    { name : String
+    , replaces : String
+    , category : String
+    , tier : String
+    , cves : String
+    , why : String
+    , submitted_by : String
+    }
+
+
+initialForm : SubmissionForm
+initialForm =
+    { name = ""
+    , replaces = ""
+    , category = "systems"
+    , tier = "subsystem"
+    , cves = ""
+    , why = ""
+    , submitted_by = ""
+    }
+
+
+
+-- ENCODERS
+
+
+submissionEncoder : SubmissionForm -> E.Value
+submissionEncoder form =
+    E.object
+        [ ( "name", E.string form.name )
+        , ( "category", E.string form.category )
+        , ( "tier", E.string form.tier )
+        , ( "replaces", E.string form.replaces )
+        , ( "cves", E.list E.string (splitCves form.cves) )
+        , ( "why", E.string form.why )
+        , ( "submitted_by", E.string form.submitted_by )
+        ]
+
+
+claimEncoder : String -> E.Value
+claimEncoder handle =
+    E.object [ ( "claimed_by", E.string handle ) ]
+
+
+splitCves : String -> List String
+splitCves s =
+    s
+        |> String.split ","
+        |> List.map String.trim
+        |> List.filter (\x -> not (String.isEmpty x))

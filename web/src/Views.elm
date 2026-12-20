@@ -256,6 +256,7 @@ topHeader model =
                 , topLink model.route World "World"
                 , topLink model.route Toolchains "Toolchains"
                 , topLink model.route QuickStart "Docs"
+                , a [ class "topbar-link topbar-gh", href "https://discord.gg/ZqFTvpWVJ", target "_blank" ] [ text "Discord ↗" ]
                 , a [ class "topbar-link topbar-gh", href "https://github.com/apenugon/maraca", target "_blank" ] [ text "GitHub ↗" ]
                 , case model.currentUser of
                     Just user ->
@@ -2795,6 +2796,8 @@ footerView model =
                 , a [ href "#/roots", onClick (NavigateTo Roots) ] [ text "AnTT Roots" ]
                 , a [ href "#/toolchains", onClick (NavigateTo Toolchains) ] [ text "Toolchains" ]
                 , a [ href "#/tokens", onClick (NavigateTo Account) ] [ text "API Tokens" ]
+                , a [ href "https://rewriteeverything.com", target "_blank" ] [ text "rewriteeverything.com ↗" ]
+                , a [ href "https://discord.gg/ZqFTvpWVJ", target "_blank" ] [ text "Discord ↗" ]
                 , a [ href "https://github.com/apenugon/maraca", target "_blank" ] [ text "maraca CLI ↗" ]
                 , a [ href "https://github.com/apenugon/maraca-registry", target "_blank" ] [ text "Registry Source ↗" ]
                 , a [ href "https://github.com/anthropics/rattle", target "_blank" ] [ text "Rattle ↗" ]
@@ -3207,10 +3210,16 @@ worldView model =
                                     [ text (if model.bountyFormOpen then "Close Bounty Form" else "+ Propose a Bounty") ]
                                 , a
                                     [ class "btn-secondary-full"
-                                    , href w.repo_url
+                                    , href "https://rewriteeverything.com"
                                     , target "_blank"
                                     ]
-                                    [ text "rewritetheworld CLI (rtw) ↗" ]
+                                    [ text "rewriteeverything.com ↗" ]
+                                , a
+                                    [ class "btn-secondary-full"
+                                    , href "https://discord.gg/ZqFTvpWVJ"
+                                    , target "_blank"
+                                    ]
+                                    [ text "Join Discord ↗" ]
                                 ]
                             ]
                         , div [ class "world-agent-banner" ]

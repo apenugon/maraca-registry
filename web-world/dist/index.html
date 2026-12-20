@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>rewriteeverything.com — Rewrite Everything in Formally Verified Rattle</title>
+
+  <!-- OG Meta -->
+  <meta property="og:title" content="rewriteeverything.com — Rewrite Everything in Formally Verified Rattle" />
+  <meta property="og:description" content="Open movement and live proof bounty board to rewrite critical software in formally verified Rattle, powered by maraca.dev." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://rewriteeverything.com" />
+  <meta property="og:image" content="https://rewriteeverything.com/og-image.png" />
+
+  <!-- Twitter Meta -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="rewriteeverything.com — Rewrite Everything in Formally Verified Rattle" />
+  <meta name="twitter:description" content="Open movement and live proof bounty board to rewrite critical software in formally verified Rattle." />
+  <meta name="twitter:image" content="https://rewriteeverything.com/og-image.png" />
+
+  <!-- Favicon (inline SVG) -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2310B981'/%3E%3Ctext x='16' y='22' font-size='18' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='bold'%3ER%3C/text%3E%3C/svg%3E" />
+
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="app"></div>
+
+  <script src="/elm.js"></script>
+  <script>
+    var app = Elm.Main.init({ node: document.getElementById("app") });
+
+    // Clipboard port
+    app.ports.copyToClipboard.subscribe(function(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function() {
+          // Show brief feedback
+          var btn = document.querySelector('.btn--copy:focus') || document.querySelector('.btn--copy');
+          if (btn) {
+            var orig = btn.textContent;
+            btn.textContent = '✓ Copied';
+            setTimeout(function() { btn.textContent = orig; }, 1500);
+          }
+        }).catch(function() {
+          // Fallback for older browsers
+          var ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        });
+      }
+    });
+  </script>
+</body>
+</html>

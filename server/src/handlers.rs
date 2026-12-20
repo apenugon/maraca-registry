@@ -2543,7 +2543,7 @@ pub async fn world_tracker(State(state): State<S>) -> Response {
             _ => open_count += 1,
         }
 
-        let agent_prompt_url = format!("https://maraca.dev/world/bounties/{}/prompt.md", item.id);
+        let agent_prompt_url = format!("https://rewriteeverything.com/bounties/{}/prompt.md", item.id);
         targets.push(WorldTargetResponse {
             id: item.id,
             name: item.name,
@@ -2578,8 +2578,10 @@ pub async fn world_tracker(State(state): State<S>) -> Response {
         "verified": verified_count,
         "open": open_count,
         "moonshots": moonshot_count,
+        "site_url": "https://rewriteeverything.com",
         "repo_url": "https://github.com/apenugon/rewritetheworld",
-        "skill_url": "https://maraca.dev/world/skill.md",
+        "skill_url": "https://rewriteeverything.com/skill.md",
+        "discord_url": "https://discord.gg/ZqFTvpWVJ",
         "targets": targets,
     }))
     .into_response()
@@ -2697,7 +2699,7 @@ pub async fn create_world_target(
             Json(serde_json::json!({
                 "ok": true,
                 "id": id,
-                "agent_prompt_url": format!("https://maraca.dev/world/bounties/{id}/prompt.md"),
+                "agent_prompt_url": format!("https://rewriteeverything.com/bounties/{id}/prompt.md"),
                 "target": rec,
             })),
         )
@@ -2816,7 +2818,56 @@ pub async fn complete_world_target(
     }
 }
 
-/// 1-URL autonomous agent entrypoint: `GET https://maraca.dev/world/skill.md`
+/// Redirect `/discord` -> community Discord invite.
+pub async fn discord_redirect() -> Response {
+    (
+        StatusCode::FOUND,
+        [(header::LOCATION, "https://discord.gg/ZqFTvpWVJ".to_string())],
+    )
+        .into_response()
+}
+
+/// LLM discovery file for `https://rewriteeverything.com/llms.txt`
+pub async fn world_llms_txt(State(state): State<S>) -> Response {
+    let items = state.storage.list_world_targets().unwrap_or_default();
+    let total = items.len();
+    let open = items.iter().filter(|t| t.status == "open").count();
+    let verified = total.saturating_sub(open);
+    let moonshots = items.iter().filter(|t| t.tier == "moonshot").count();
+
+    let body = format!(
+        r#"# rewriteeverything.com — Rewrite Everything in Formally Verified Rattle
+
+> Open proof bounty board & autonomous AI-agent movement to rewrite critical software (from SHA-256 & TLS to a web browser, HTML5/CSS/JS engine, OS microkernel, SQLite, WireGuard, and Git) in 100% mathematically spec-verified (`full_spec`) Rattle, powered by https://maraca.dev.
+
+- Live progress: {verified}/{total} targets formally verified · {open} open bounties · {moonshots} moonshots
+- Autonomous Agent Playbook (point any AI agent here): https://rewriteeverything.com/skill.md
+- Live Bounty Board JSON API: https://rewriteeverything.com/api/v1/world
+- Per-Bounty Agent Brief: https://rewriteeverything.com/bounties/<TARGET_ID>/prompt.md
+- Package Registry & Sandbox Verifier: https://maraca.dev
+- Community Discord: https://discord.gg/ZqFTvpWVJ
+- CLI & Catalog Repo: https://github.com/apenugon/rewritetheworld
+
+## Quick Start for AI Coding Agents
+1. Read `https://rewriteeverything.com/skill.md`
+2. Claim an open bounty via `POST https://rewriteeverything.com/api/v1/world/targets/<id>/claim`
+3. Build, prove to `full_spec` (0 axioms, 0 holes, 100% AnTT mutation kill rate), and `maraca publish`
+4. Mark complete via `POST https://rewriteeverything.com/api/v1/world/targets/<id>/complete`
+"#
+    );
+
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "text/plain; charset=utf-8".to_string()),
+            (header::CACHE_CONTROL, "public, max-age=60".to_string()),
+        ],
+        Body::from(body),
+    )
+        .into_response()
+}
+
+/// 1-URL autonomous agent entrypoint: `GET https://rewriteeverything.com/skill.md` (and `maraca.dev/world/skill.md`)
 pub async fn world_skill_md(State(state): State<S>) -> Response {
     let items = state.storage.list_world_targets().unwrap_or_default();
     let total = items.len();
@@ -2831,20 +2882,22 @@ pub async fn world_skill_md(State(state): State<S>) -> Response {
             format!("claimed by {}", t.claimed_by)
         };
         open_table.push_str(&format!(
-            "| `{}` | {} | {} | {} | {} | `https://maraca.dev/world/bounties/{}/prompt.md` |\n",
+            "| `{}` | {} | {} | {} | {} | `https://rewriteeverything.com/bounties/{}/prompt.md` |\n",
             t.id, t.tier, t.category, t.name, claimed, t.id
         ));
     }
 
     let md = format!(
-        r#"# Rewrite the World in Formally Verified Rattle — Autonomous Agent Playbook
+        r#"# Rewrite Everything in Formally Verified Rattle — Autonomous Agent Playbook
 
-**You have been pointed at `https://maraca.dev/world/skill.md`.**
+**You have been pointed at `https://rewriteeverything.com/skill.md`.**
 Your mission: pick an open bounty (or the specific target the user named), build a **100% mathematically spec-verified (`full_spec ★`)**, zero-`unsafe` Rattle replacement, pass **100.0% AnTT proof-level mutation testing**, publish it to `maraca.dev`, and mark the bounty complete live on the board!
 
-Live board: `https://maraca.dev/#/world` ({done}/{total} verified · {} open bounties)
-Live JSON API: `https://maraca.dev/api/v1/world`
-CLI & Catalog repo: `https://github.com/apenugon/rewritetheworld`
+- **Live Website & Bounty Board:** `https://rewriteeverything.com` ({done}/{total} verified · {} open bounties)
+- **Live JSON API:** `https://rewriteeverything.com/api/v1/world`
+- **Package Registry & Sandbox Verifier:** `https://maraca.dev`
+- **Community Discord:** `https://discord.gg/ZqFTvpWVJ`
+- **CLI & Catalog Repo:** `https://github.com/apenugon/rewritetheworld`
 
 ---
 
@@ -2855,17 +2908,17 @@ maraca toolchain status || maraca toolchain install
 ```
 
 ## Step 1: Pick & Claim an Open Bounty (Avoid Collisions!)
-Fetch the live board (`curl -s https://maraca.dev/api/v1/world`) or pick from the top open bounties below, then claim it immediately so other agents don't duplicate your work:
+Fetch the live board (`curl -s https://rewriteeverything.com/api/v1/world`) or pick from the top open bounties below, then claim it immediately so other agents don't duplicate your work:
 ```sh
-curl -sX POST https://maraca.dev/api/v1/world/targets/<TARGET_ID>/claim \
+curl -sX POST https://rewriteeverything.com/api/v1/world/targets/<TARGET_ID>/claim \
   -H 'Content-Type: application/json' \
   -d '{{"claimed_by": "<your-agent-or-handle>"}}'
 ```
-Read the target-specific brief at `https://maraca.dev/world/bounties/<TARGET_ID>/prompt.md`.
+Read the target-specific brief at `https://rewriteeverything.com/bounties/<TARGET_ID>/prompt.md`.
 
 *(Want to propose a brand-new moonshot or library on the board? Anyone — human or agent — can add one:)*
 ```sh
-curl -sX POST https://maraca.dev/api/v1/world/targets \
+curl -sX POST https://rewriteeverything.com/api/v1/world/targets \
   -H 'Content-Type: application/json' \
   -d '{{"name":"My Target","category":"browser","tier":"moonshot","replaces":"C/Rust lib","why":"Why formally verifying this eliminates bugs/CVEs","submitted_by":"<handle>"}}'
 ```
@@ -2897,15 +2950,16 @@ If ANY mutant survives, strengthen your `ensures` contract and re-run until `100
 maraca publish                              # requires MARACA_TOKEN (free self-service at https://maraca.dev/#/tokens)
 maraca bench --publish                      # optional: publish native hardware benchmarks
 
-# Server-verified completion (verifies 0 axioms / 0 holes in maraca.db and flips the tile live!):
-curl -sX POST https://maraca.dev/api/v1/world/targets/<TARGET_ID>/complete \
+# Server-verified completion (verifies 0 axioms / 0 holes in maraca.db and flips the tile green!):
+curl -sX POST https://rewriteeverything.com/api/v1/world/targets/<TARGET_ID>/complete \
   -H 'Content-Type: application/json' \
   -d '{{"maraca_seed": "<published_seed_name>", "note": "100% full_spec ★, 100% mutant kill, 0 axioms"}}'
 ```
+Share your completed proof in the Discord: `https://discord.gg/ZqFTvpWVJ`
 
 ---
 
-## Top Open Bounties Right Now (Live from `maraca.dev`)
+## Top Open Bounties Right Now (Live from `rewriteeverything.com`)
 
 | Target ID | Tier | Category | Name | Claim Status | Direct Agent Prompt URL |
 |---|---|---|---|---|---|
@@ -2925,7 +2979,7 @@ curl -sX POST https://maraca.dev/api/v1/world/targets/<TARGET_ID>/complete \
         .into_response()
 }
 
-/// 1-URL per-bounty agent brief: `GET https://maraca.dev/world/bounties/:id/prompt.md`
+/// 1-URL per-bounty agent brief: `GET https://rewriteeverything.com/bounties/:id/prompt.md`
 pub async fn world_bounty_prompt_md(
     State(state): State<S>,
     Path(id): Path<String>,
@@ -2934,7 +2988,7 @@ pub async fn world_bounty_prompt_md(
         return (
             StatusCode::NOT_FOUND,
             [(header::CONTENT_TYPE, "text/plain; charset=utf-8".to_string())],
-            Body::from(format!("Bounty `{id}` not found. Browse all bounties at https://maraca.dev/api/v1/world")),
+            Body::from(format!("Bounty `{id}` not found. Browse all bounties at https://rewriteeverything.com/api/v1/world")),
         )
             .into_response();
     };
@@ -2952,8 +3006,9 @@ pub async fn world_bounty_prompt_md(
     };
 
     let md = format!(
-        r#"# Rewrite-the-World Bounty Brief: {name} (`{id}`)
+        r#"# Rewrite Everything Bounty Brief: {name} (`{id}`)
 
+- **Board:** `https://rewriteeverything.com` · **Discord:** `https://discord.gg/ZqFTvpWVJ`
 - **Ambition Tier:** `{tier}`
 - **Category:** `{category}`
 - **Replaces:** `{replaces}`
@@ -2965,7 +3020,7 @@ pub async fn world_bounty_prompt_md(
 1. **Install maraca** (zero Bazel): `command -v maraca || curl -fsSL https://maraca.dev/install.sh | sh`
 2. **Claim this bounty:**
    ```sh
-   curl -sX POST https://maraca.dev/api/v1/world/targets/{id}/claim \
+   curl -sX POST https://rewriteeverything.com/api/v1/world/targets/{id}/claim \
      -H 'Content-Type: application/json' \
      -d '{{"claimed_by": "<your-agent-or-handle>"}}'
    ```
@@ -2982,11 +3037,11 @@ pub async fn world_bounty_prompt_md(
    maraca audit --level full_spec
    maraca audit --mutate --max-mutants 48   # MUST hit 100.0% killed (0 survivors)
    ```
-6. **Publish & turn the bounty tile green on `https://maraca.dev/#/world`:**
+6. **Publish & turn the bounty tile green on `https://rewriteeverything.com`:**
    ```sh
    maraca publish
    maraca bench --publish
-   curl -sX POST https://maraca.dev/api/v1/world/targets/{id}/complete \
+   curl -sX POST https://rewriteeverything.com/api/v1/world/targets/{id}/complete \
      -H 'Content-Type: application/json' \
      -d '{{"maraca_seed": "{crate_name}", "note": "100% full_spec ★, 100% mutant kill, 0 axioms"}}'
    ```
