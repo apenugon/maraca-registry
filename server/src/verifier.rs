@@ -775,7 +775,23 @@ impl ServerVerifier {
                 .map_err(|e| ValidationError::new(format!("writing dep MODULE.bazel: {e}")))?;
 
             let dep_opts = read_seed_build_opts(&dep_dir);
-            let dep_build = render_clean_build_bazel(&seed.name, &seed.kind, &sub_deps, false, &dep_opts);
+            let bazel_sub_deps: Vec<String> = if seed.kind == "root" {
+                sub_deps.clone()
+            } else {
+                sub_deps
+                    .iter()
+                    .filter(|sd| {
+                        all_seeds
+                            .iter()
+                            .find(|s| &s.name == *sd)
+                            .map(|s| s.kind != "root")
+                            .unwrap_or(true)
+                    })
+                    .cloned()
+                    .collect()
+            };
+            let dep_build =
+                render_clean_build_bazel(&seed.name, &seed.kind, &bazel_sub_deps, false, &dep_opts);
             fs::write(dep_dir.join("BUILD.bazel"), dep_build)
                 .map_err(|e| ValidationError::new(format!("writing dep BUILD.bazel: {e}")))?;
 
@@ -815,6 +831,13 @@ impl ServerVerifier {
         let direct_names: Vec<String> = direct_deps
             .iter()
             .filter(|d| !d.optional)
+            .filter(|d| {
+                kind == "root"
+                    || !all_deps
+                        .get(&d.name)
+                        .map(|p| is_root_seed_dir(p))
+                        .unwrap_or(false)
+            })
             .map(|d| d.name.clone())
             .collect();
         let build = render_clean_build_bazel(name, kind, &direct_names, include_tests, build_opts);
@@ -928,6 +951,21 @@ fn read_seed_build_opts(dir: &Path) -> SeedBuildOpts {
         }
     }
     opts
+}
+
+fn is_root_seed_dir(dir: &Path) -> bool {
+    let text = fs::read_to_string(dir.join("maraca.toml"))
+        .or_else(|_| fs::read_to_string(dir.join("Seed.toml")))
+        .unwrap_or_default();
+    for line in text.lines() {
+        let t = line.trim();
+        if let Some((k, v)) = t.split_once('=') {
+            if k.trim() == "kind" && v.trim().trim_matches('"') == "root" {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 fn render_clean_build_bazel(
