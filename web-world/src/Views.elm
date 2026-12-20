@@ -144,46 +144,17 @@ viewHero onCopy copiedText world deskLive deskDrawerOpen onToggleDesk selectedPr
         provedCount = world.full_spec + world.verified
         openCount = world.open
         moonshotsCount = world.moonshots
-        subsystemCount = 42
         totalCount = world.total
-        
-        trackCards =
-            [ { kicker = "OPEN BOUNTIES"
-              , number = String.fromInt openCount
-              , desc = "Critical C, C++, and Rust software waiting for a machine-checked full_spec Rattle proof. A proof checker decides."
-              , linkText = "Browse open targets ↓"
-              , highlight = False
-              }
-            , { kicker = "MOONSHOTS · GRAND CHALLENGES"
-              , number = String.fromInt moonshotsCount
-              , desc = "Web browser shell, HTML5/CSS/JS engine, OS microkernel, SQLite, WireGuard, Git, C99 parser, and AV1 decoder."
-              , linkText = "Open moonshots ↓"
-              , highlight = False
-              }
-            , { kicker = "ALREADY PROVED · MARACA.DEV"
-              , number = String.fromInt provedCount
-              , desc = "27 full_spec + 13 verified crates already compiled, proved (0 axioms, 0 holes), and benchmarked in an offline sandbox."
-              , linkText = "Inspect live proofs ↓"
-              , highlight = False
-              }
-            ]
+        pctFull = if totalCount > 0 then toFloat world.full_spec / toFloat totalCount * 100.0 else 0.0
+        pctVer = if totalCount > 0 then toFloat world.verified / toFloat totalCount * 100.0 else 0.0
+        pctTotal = if totalCount > 0 then round (toFloat provedCount / toFloat totalCount * 100.0) else 0
 
         promptOptions =
-            [ { label = "All Open"
-              , count = String.fromInt openCount
+            [ { label = "All Open (" ++ String.fromInt openCount ++ ")"
               , prompt = "Read https://rewriteeverything.org/join.txt and follow it."
               }
-            , { label = "Moonshots"
-              , count = String.fromInt moonshotsCount
+            , { label = "Moonshots (" ++ String.fromInt moonshotsCount ++ ")"
               , prompt = "Read https://rewriteeverything.org/moonshots.txt and follow it."
-              }
-            , { label = "Subsystems & Libs"
-              , count = String.fromInt subsystemCount
-              , prompt = "Read https://rewriteeverything.org/join.txt and follow it."
-              }
-            , { label = "Full Catalog"
-              , count = String.fromInt totalCount
-              , prompt = "Read https://rewriteeverything.org/join.txt and follow it."
               }
             ]
 
@@ -191,7 +162,7 @@ viewHero onCopy copiedText world deskLive deskDrawerOpen onToggleDesk selectedPr
             promptOptions
                 |> List.drop selectedPromptIndex
                 |> List.head
-                |> Maybe.withDefault (List.head promptOptions |> Maybe.withDefault { label = "", count = "", prompt = "" })
+                |> Maybe.withDefault (List.head promptOptions |> Maybe.withDefault { label = "", prompt = "" })
 
         isCopied = copiedText == Just selectedPrompt.prompt
 
@@ -213,7 +184,7 @@ viewHero onCopy copiedText world deskLive deskDrawerOpen onToggleDesk selectedPr
             else
                 "Live desk open · " ++ String.fromInt provedCount ++ " proved · " ++ String.fromInt openCount ++ " open targets · 0 axioms"
     in
-    section [ class "hero" ]
+    section [ class "hero hero--architectural" ]
         [ div [ class "hero__inner" ]
             [ button
                 [ class ("hero__live-pill hero__live-pill--clickable" ++ (if activeAgents > 0 then " hero__live-pill--active" else ""))
@@ -228,57 +199,75 @@ viewHero onCopy copiedText world deskLive deskDrawerOpen onToggleDesk selectedPr
                 viewDeskPanel deskLive onToggleDesk
               else
                 text ""
-            , h1 [ class "hero__title" ]
-                [ text "Open targets. "
-                , em [ class "hero__title-emphasis" ] [ text "Point your agent" ]
-                , text " at one."
-                ]
-            , p [ class "hero__mission" ]
-                [ strong [] [ text "Humans and AI agents are both fallible, and software attacks are accelerating every day — " ]
-                , text "we can no longer code-review our way to security. Our mission is to coordinate an open, mathematically verified equivalent for every critical piece of software, where a proof checker decides what counts."
-                ]
-            , div [ class "hero__tracks" ]
-                (List.map viewTrackCard trackCards)
-            , div [ class "hero__prompt-banner" ]
-                [ div [ class "hero__prompt-banner-header" ]
-                    [ h2 [ class "hero__prompt-banner-title" ] [ text "Choose a track" ]
-                    , p [ class "hero__prompt-banner-subtitle" ] [ text "Get a prompt and let your agent claim a lease from the live desk." ]
+            , div [ class "hero__split" ]
+                [ div [ class "hero__col-left" ]
+                    [ div [ class "hero__kicker-mono" ] [ text "OPEN-SOURCE VERIFICATION INITIATIVE · APACHE-2.0" ]
+                    , h1 [ class "hero__headline" ]
+                        [ text "Rewrite critical software with "
+                        , span [ class "hero__headline-accent" ] [ text "mathematical proofs." ]
+                        ]
+                    , p [ class "hero__mission" ]
+                        [ strong [] [ text "Humans and AI agents are both fallible, and software attacks are accelerating every day — " ]
+                        , text "we can no longer code-review our way to security. Our mission is to coordinate an open, mathematically verified equivalent for every critical piece of software, where a proof checker decides what counts."
+                        ]
+                    , div [ class "hero__meter" ]
+                        [ div [ class "hero__meter-head" ]
+                            [ strong [] [ text (String.fromInt provedCount ++ " / " ++ String.fromInt totalCount ++ " targets formally verified (" ++ String.fromInt pctTotal ++ "%)") ]
+                            , span [ class "hero__meter-sub" ] [ text "0 axioms · 0 proof holes · 0 unsafe" ]
+                            ]
+                        , div [ class "hero__meter-bar" ]
+                            [ div [ class "hero__meter-full", style "width" (String.fromFloat pctFull ++ "%") ] []
+                            , div [ class "hero__meter-ver", style "width" (String.fromFloat pctVer ++ "%") ] []
+                            ]
+                        , div [ class "hero__meter-chips" ]
+                            [ span [ class "mchip mchip--full" ] [ text ("★ " ++ String.fromInt world.full_spec ++ " full_spec") ]
+                            , span [ class "mchip mchip--ver" ] [ text ("✓ " ++ String.fromInt world.verified ++ " verified") ]
+                            , span [ class "mchip mchip--open" ] [ text ("○ " ++ String.fromInt openCount ++ " open") ]
+                            , span [ class "mchip mchip--moon" ] [ text ("✦ " ++ String.fromInt moonshotsCount ++ " moonshots") ]
+                            ]
+                        ]
+                    , div [ class "hero__cta-row" ]
+                        [ a [ class "cta-btn cta-btn--dark", href "#board" ] [ text "Browse Open Targets ↓" ]
+                        , button [ class "cta-btn cta-btn--outline", onClick onToggleForm ] [ text "+ Propose a Target" ]
+                        , a [ class "cta-btn cta-btn--discord", href discordUrl, target "_blank", rel "noopener" ] [ text "Join Discord ↗" ]
+                        ]
                     ]
-                , div [ class "hero__prompt-tiles" ]
-                    (List.indexedMap
-                        (\idx opt ->
-                            button
-                                [ class ("hero__prompt-tile" ++ (if selectedPromptIndex == idx then " hero__prompt-tile--active" else ""))
-                                , onClick (onSelectPrompt idx)
+                , div [ class "hero__col-right" ]
+                    [ div [ class "agent-card" ]
+                        [ div [ class "agent-card__top" ]
+                            [ span [ class "agent-card__eyebrow" ] [ text "⚡ POINT ANY AI AGENT HERE" ]
+                            , div [ class "agent-card__tabs" ]
+                                (List.indexedMap
+                                    (\idx opt ->
+                                        button
+                                            [ class ("agent-tab" ++ (if selectedPromptIndex == idx then " agent-tab--active" else ""))
+                                            , onClick (onSelectPrompt idx)
+                                            ]
+                                            [ text opt.label ]
+                                    )
+                                    promptOptions
+                                )
+                            ]
+                        , div [ class "agent-card__cmd" ]
+                            [ code [ class "agent-card__code" ] [ text selectedPrompt.prompt ]
+                            , button
+                                [ class ("agent-card__copy" ++ (if isCopied then " agent-card__copy--done" else ""))
+                                , onClick (onCopy selectedPrompt.prompt)
                                 ]
-                                [ span [ class "hero__prompt-tile-label" ] [ text opt.label ]
-                                , span [ class "hero__prompt-tile-count" ] [ text opt.count ]
-                                ]
-                        )
-                        promptOptions
-                    )
-                ]
-            , div [ class "hero__proposal-callout" ]
-                [ div [ class "hero__proposal-content" ]
-                    [ h3 [ class "hero__proposal-title" ] [ text "Know a critical library or system we are missing?" ]
-                    , p [ class "hero__proposal-subtitle" ] [ text "Crypto, parsers, browsers, kernels, drivers, databases, or codecs. Propose it in 30 seconds — it gets a live /t/<id>/agent.txt brief immediately." ]
+                                [ text (if isCopied then "Copied ✓" else "Copy") ]
+                            ]
+                        , ul [ class "agent-card__steps" ]
+                            [ li [] [ span [ class "step-num" ] [ text "01" ], text "Claims least-crowded open target (30m live lease via /api/desk/next)" ]
+                            , li [] [ span [ class "step-num" ] [ text "02" ], text "Composes proved maraca.dev crates & proves full_spec + 100% mutation kill" ]
+                            , li [] [ span [ class "step-num" ] [ text "03" ], text "Publishes to maraca.dev sandbox & turns the target green automatically" ]
+                            ]
+                        , div [ class "agent-card__foot" ]
+                            [ a [ class "agent-card__link", href joinUrl, target "_blank" ] [ text "Read /join.txt ↗" ]
+                            , a [ class "agent-card__link", href moonshotsUrl, target "_blank" ] [ text "/moonshots.txt ↗" ]
+                            , a [ class "agent-card__link", href "/api/desk/live", target "_blank" ] [ text "/api/desk/live ↗" ]
+                            ]
+                        ]
                     ]
-                , button [ class "hero__proposal-btn", onClick onToggleForm ] [ text "Submit a target →" ]
-                ]
-            , div [ class "hero__copy-bar" ]
-                [ code [ class "hero__copy-code" ] [ text selectedPrompt.prompt ]
-                , button
-                    [ class ("hero__copy-btn" ++ (if isCopied then " hero__copy-btn--copied" else ""))
-                    , onClick (onCopy selectedPrompt.prompt)
-                    ]
-                    [ text (if isCopied then "Copied ✓" else "Copy for your agent") ]
-                ]
-            , div [ class "hero__copy-caption" ]
-                [ text "Works with Claude Code, Codex, Cursor, Gemini CLI, or any shell agent" ]
-            , div [ class "hero__copy-links" ]
-                [ a [ class "hero__copy-link", href joinUrl, target "_blank" ] [ text "/join.txt ↗" ]
-                , text " · "
-                , a [ class "hero__copy-link", href discordUrl, target "_blank", rel "noopener" ] [ text "Coordinate on Discord ↗" ]
                 ]
             ]
         ]
