@@ -17,6 +17,7 @@ use subtle::ConstantTimeEq;
 use crate::models::{
     ApiTokenInfo, AuthIdentity, BenchmarkEntry, BenchmarkRun, CreatedApiToken, Database,
     Dependency, Seed, SeedVersion, ToolchainRelease, UserProfile, UserPublic, Verification,
+    WorldTargetRecord,
 };
 
 #[derive(Debug)]
@@ -165,6 +166,25 @@ CREATE TABLE IF NOT EXISTS benchmarks (
     created_at      TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_benchmarks_seed ON benchmarks(seed_name, id DESC);
+
+CREATE TABLE IF NOT EXISTS world_targets (
+    id            TEXT PRIMARY KEY,
+    name          TEXT NOT NULL,
+    category      TEXT NOT NULL,
+    tier          TEXT NOT NULL DEFAULT 'library',
+    replaces      TEXT NOT NULL,
+    cves_json     TEXT NOT NULL DEFAULT '[]',
+    why           TEXT NOT NULL,
+    maraca_seed   TEXT NOT NULL DEFAULT '',
+    status        TEXT NOT NULL DEFAULT 'open',
+    note          TEXT NOT NULL DEFAULT '',
+    submitted_by  TEXT NOT NULL DEFAULT 'official',
+    claimed_by    TEXT NOT NULL DEFAULT '',
+    claimed_at    TEXT NOT NULL DEFAULT '',
+    upvotes       INTEGER NOT NULL DEFAULT 0,
+    created_at    TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_world_targets_cat ON world_targets(category, status);
 "#;
 
 impl Storage {
@@ -1117,6 +1137,205 @@ impl Storage {
                 ],
             )?;
             Ok(conn.last_insert_rowid())
+        })
+    }
+
+    /// Idempotently seed built-in Rewrite-the-World targets into SQLite without
+    /// overwriting community-submitted targets, upvotes, or claims.
+    pub fn sync_world_catalog(&self, items: &[WorldTargetRecord]) -> Result<()> {
+        self.with_conn(|conn| {
+            let tx = conn.transaction()?;
+            for item in items {
+                let cves_json = serde_json::to_string(&item.cves)?;
+                tx.execute(
+                    "INSERT INTO world_targets
+                     (id, name, category, tier, replaces, cves_json, why, maraca_seed, status, note,
+                      submitted_by, claimed_by, claimed_at, upvotes, created_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
+                     ON CONFLICT(id) DO UPDATE SET
+                       tier = excluded.tier,
+                       category = excluded.category,
+                       cves_json = excluded.cves_json,
+                       maraca_seed = CASE WHEN world_targets.maraca_seed = '' THEN excluded.maraca_seed ELSE world_targets.maraca_seed END,
+                       status = CASE WHEN world_targets.status = 'open' AND excluded.status != 'open' THEN excluded.status
+                                     WHEN world_targets.status = 'verified' AND excluded.status = 'full_spec' THEN 'full_spec'
+                                     ELSE world_targets.status END",
+                    params![
+                        item.id,
+                        item.name,
+                        item.category,
+                        item.tier,
+                        item.replaces,
+                        cves_json,
+                        item.why,
+                        item.maraca_seed,
+                        item.status,
+                        item.note,
+                        item.submitted_by,
+                        item.claimed_by,
+                        item.claimed_at,
+                        item.upvotes as i64,
+                        item.created_at,
+                    ],
+                )?;
+            }
+            tx.commit()?;
+            Ok(())
+        })
+    }
+
+    pub fn list_world_targets(&self) -> Result<Vec<WorldTargetRecord>> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT id, name, category, tier, replaces, cves_json, why, maraca_seed, status,
+                        note, submitted_by, claimed_by, claimed_at, upvotes, created_at
+                 FROM world_targets
+                 ORDER BY
+                   CASE tier WHEN 'moonshot' THEN 0 WHEN 'subsystem' THEN 1 WHEN 'library' THEN 2 ELSE 3 END,
+                   upvotes DESC,
+                   CASE status WHEN 'open' THEN 0 WHEN 'full_spec' THEN 1 ELSE 2 END,
+                   id ASC",
+            )?;
+            let rows = stmt
+                .query_map([], |r| {
+                    let cves_s: String = r.get(5)?;
+                    let cves: Vec<String> = serde_json::from_str(&cves_s).unwrap_or_default();
+                    Ok(WorldTargetRecord {
+                        id: r.get(0)?,
+                        name: r.get(1)?,
+                        category: r.get(2)?,
+                        tier: r.get(3)?,
+                        replaces: r.get(4)?,
+                        cves,
+                        why: r.get(6)?,
+                        maraca_seed: r.get(7)?,
+                        status: r.get(8)?,
+                        note: r.get(9)?,
+                        submitted_by: r.get(10)?,
+                        claimed_by: r.get(11)?,
+                        claimed_at: r.get(12)?,
+                        upvotes: r.get::<_, i64>(13)? as u64,
+                        created_at: r.get(14)?,
+                    })
+                })?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            Ok(rows)
+        })
+    }
+
+    pub fn get_world_target(&self, id: &str) -> Result<Option<WorldTargetRecord>> {
+        self.with_conn(|conn| {
+            conn.query_row(
+                "SELECT id, name, category, tier, replaces, cves_json, why, maraca_seed, status,
+                        note, submitted_by, claimed_by, claimed_at, upvotes, created_at
+                 FROM world_targets WHERE id = ?1",
+                params![id],
+                |r| {
+                    let cves_s: String = r.get(5)?;
+                    let cves: Vec<String> = serde_json::from_str(&cves_s).unwrap_or_default();
+                    Ok(WorldTargetRecord {
+                        id: r.get(0)?,
+                        name: r.get(1)?,
+                        category: r.get(2)?,
+                        tier: r.get(3)?,
+                        replaces: r.get(4)?,
+                        cves,
+                        why: r.get(6)?,
+                        maraca_seed: r.get(7)?,
+                        status: r.get(8)?,
+                        note: r.get(9)?,
+                        submitted_by: r.get(10)?,
+                        claimed_by: r.get(11)?,
+                        claimed_at: r.get(12)?,
+                        upvotes: r.get::<_, i64>(13)? as u64,
+                        created_at: r.get(14)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(Into::into)
+        })
+    }
+
+    pub fn insert_world_target(&self, item: &WorldTargetRecord) -> Result<bool> {
+        let cves_json = serde_json::to_string(&item.cves)?;
+        self.with_conn(|conn| {
+            let changed = conn.execute(
+                "INSERT OR IGNORE INTO world_targets
+                 (id, name, category, tier, replaces, cves_json, why, maraca_seed, status, note,
+                  submitted_by, claimed_by, claimed_at, upvotes, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+                params![
+                    item.id,
+                    item.name,
+                    item.category,
+                    item.tier,
+                    item.replaces,
+                    cves_json,
+                    item.why,
+                    item.maraca_seed,
+                    item.status,
+                    item.note,
+                    item.submitted_by,
+                    item.claimed_by,
+                    item.claimed_at,
+                    item.upvotes as i64,
+                    item.created_at,
+                ],
+            )?;
+            Ok(changed > 0)
+        })
+    }
+
+    pub fn upvote_world_target(&self, id: &str) -> Result<Option<u64>> {
+        self.with_conn(|conn| {
+            let changed = conn.execute(
+                "UPDATE world_targets SET upvotes = upvotes + 1 WHERE id = ?1",
+                params![id],
+            )?;
+            if changed == 0 {
+                return Ok(None);
+            }
+            let n: i64 = conn.query_row(
+                "SELECT upvotes FROM world_targets WHERE id = ?1",
+                params![id],
+                |r| r.get(0),
+            )?;
+            Ok(Some(n as u64))
+        })
+    }
+
+    pub fn claim_world_target(
+        &self,
+        id: &str,
+        claimed_by: &str,
+        claimed_at: &str,
+    ) -> Result<bool> {
+        self.with_conn(|conn| {
+            let changed = conn.execute(
+                "UPDATE world_targets SET claimed_by = ?2, claimed_at = ?3 WHERE id = ?1",
+                params![id, claimed_by, claimed_at],
+            )?;
+            Ok(changed > 0)
+        })
+    }
+
+    pub fn complete_world_target(
+        &self,
+        id: &str,
+        maraca_seed: &str,
+        status: &str,
+        note: &str,
+    ) -> Result<bool> {
+        self.with_conn(|conn| {
+            let changed = conn.execute(
+                "UPDATE world_targets
+                 SET maraca_seed = ?2, status = ?3,
+                     note = CASE WHEN ?4 != '' THEN ?4 ELSE note END
+                 WHERE id = ?1",
+                params![id, maraca_seed, status, note],
+            )?;
+            Ok(changed > 0)
         })
     }
 }

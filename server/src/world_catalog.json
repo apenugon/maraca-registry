@@ -3,6 +3,7 @@
     "id": "sha256",
     "name": "SHA-256 Digest",
     "category": "crypto",
+    "tier": "primitive",
     "replaces": "OpenSSL EVP / Rust sha2 (RustCrypto)",
     "cves": [
       "CVE-2016-2183",
@@ -10,13 +11,14 @@
     ],
     "why": "Pad-lock timing leaks and 32-bit padding bugs in C hash libs; a total, constant-time Rattle SHA-256 removes both.",
     "maraca_seed": "sha256",
-    "status": "verified",
+    "status": "full_spec",
     "note": "FIPS 180-4 SHA-256, fully proven total and panic-free, zero dependencies."
   },
   {
     "id": "sha384",
     "name": "SHA-384 / SHA-512 Digest",
     "category": "crypto",
+    "tier": "primitive",
     "replaces": "OpenSSL / Rust sha2 (RustCrypto)",
     "cves": [
       "CVE-2016-2183"
@@ -30,17 +32,19 @@
     "id": "blake3",
     "name": "BLAKE3 Hash / MAC / XOF",
     "category": "crypto",
+    "tier": "primitive",
     "replaces": "Rust blake3 / C reference",
     "cves": [],
     "why": "Merkle-tree chunking and XOF output length handling; verified against official test vectors.",
     "maraca_seed": "blake3",
-    "status": "verified",
+    "status": "full_spec",
     "note": "Official-test-vector-compliant BLAKE3 hash, keyed MAC, KDF, XOF."
   },
   {
     "id": "chacha20poly1305",
     "name": "ChaCha20-Poly1305 AEAD",
     "category": "crypto",
+    "tier": "primitive",
     "replaces": "BoringSSL / Rust chacha20poly1305",
     "cves": [],
     "why": "Nonce reuse and AEAD tag forgery are catastrophic; formally verified RFC 8439 AEAD.",
@@ -52,6 +56,7 @@
     "id": "x25519",
     "name": "X25519 Key Exchange",
     "category": "crypto",
+    "tier": "primitive",
     "replaces": "OpenSSL / Rust x25519 (dalek)",
     "cves": [
       "CVE-2018-0734"
@@ -65,6 +70,7 @@
     "id": "ecdsa",
     "name": "ECDSA / ECDH (P-256, P-384)",
     "category": "crypto",
+    "tier": "primitive",
     "replaces": "OpenSSL / Rust p256+p384",
     "cves": [
       "CVE-2022-0778"
@@ -78,6 +84,7 @@
     "id": "x509",
     "name": "X.509 Certificate Verification",
     "category": "crypto",
+    "tier": "primitive",
     "replaces": "OpenSSL x509 / Rust x509-parser",
     "cves": [
       "CVE-2023-0286"
@@ -91,6 +98,7 @@
     "id": "mlkem",
     "name": "ML-KEM (Kyber) Post-Quantum",
     "category": "crypto",
+    "tier": "primitive",
     "replaces": "liboqs / Rust ml-kem",
     "cves": [],
     "why": "Lattice sampling and decapsulation correctness are hard to audit; NIST FIPS 203 verified.",
@@ -102,6 +110,7 @@
     "id": "hmac_hkdf",
     "name": "HMAC / HKDF Key Derivation",
     "category": "crypto",
+    "tier": "primitive",
     "replaces": "OpenSSL KDF / Rust hmac+hkdf",
     "cves": [],
     "why": "Key-derivation length and expand-label edge cases; 100% full_spec RFC 8018 PBKDF2.",
@@ -113,6 +122,7 @@
     "id": "lz4",
     "name": "LZ4 Block Compression",
     "category": "compression",
+    "tier": "library",
     "replaces": "lz4 (C) / lz4_flex (Rust)",
     "cves": [
       "CVE-2021-3520"
@@ -126,6 +136,7 @@
     "id": "gzip",
     "name": "Gzip (RFC 1952)",
     "category": "compression",
+    "tier": "library",
     "replaces": "zlib gzip / flate2 (Rust)",
     "cves": [
       "CVE-2018-18517"
@@ -139,6 +150,7 @@
     "id": "deflate",
     "name": "DEFLATE (RFC 1951)",
     "category": "compression",
+    "tier": "library",
     "replaces": "zlib / miniz (C)",
     "cves": [
       "CVE-2022-37434"
@@ -152,6 +164,7 @@
     "id": "tar",
     "name": "POSIX USTAR tar",
     "category": "compression",
+    "tier": "subsystem",
     "replaces": "libarchive tar / Rust tar",
     "cves": [
       "CVE-2021-42284"
@@ -165,6 +178,7 @@
     "id": "zstd",
     "name": "Zstandard (zstd)",
     "category": "compression",
+    "tier": "library",
     "replaces": "zstd (C) / zstd-rs",
     "cves": [
       "CVE-2022-4899"
@@ -178,6 +192,7 @@
     "id": "brotli",
     "name": "Brotli Compression",
     "category": "compression",
+    "tier": "library",
     "replaces": "brotli (C) / brotli-rs",
     "cves": [],
     "why": "Complex context mixing and dictionary handling; open bounty for a verified codec.",
@@ -189,6 +204,7 @@
     "id": "bzip2",
     "name": "bzip2 Compression",
     "category": "compression",
+    "tier": "library",
     "replaces": "bzip2 (C)",
     "cves": [
       "CVE-2019-12900"
@@ -202,6 +218,7 @@
     "id": "xz",
     "name": "XZ / LZMA Compression",
     "category": "compression",
+    "tier": "library",
     "replaces": "xz / liblzma (C)",
     "cves": [
       "CVE-2022-1271"
@@ -215,6 +232,7 @@
     "id": "json",
     "name": "JSON (RFC 8259)",
     "category": "parsers",
+    "tier": "library",
     "replaces": "cJSON / serde_json (Rust)",
     "cves": [
       "CVE-2022-24784"
@@ -228,6 +246,7 @@
     "id": "toml",
     "name": "TOML Parser",
     "category": "parsers",
+    "tier": "library",
     "replaces": "toml-rs / toml (Rust)",
     "cves": [],
     "why": "Table/array-of-tables edge cases; pure-Rattle TOML parser and renderer.",
@@ -239,6 +258,7 @@
     "id": "url",
     "name": "URL (RFC 3986)",
     "category": "parsers",
+    "tier": "library",
     "replaces": "url crate (Rust) / libcurl",
     "cves": [
       "CVE-2023-30589"
@@ -252,6 +272,7 @@
     "id": "regex",
     "name": "Regular Expressions",
     "category": "parsers",
+    "tier": "library",
     "replaces": "RE2 / regex (Rust)",
     "cves": [
       "CVE-2022-35046"
@@ -265,6 +286,7 @@
     "id": "cbor",
     "name": "CBOR (RFC 8949)",
     "category": "parsers",
+    "tier": "library",
     "replaces": "tinycbor / ciborium (Rust)",
     "cves": [],
     "why": "Indeterminate encoding and unbounded recursion; 100% full_spec deterministic CBOR.",
@@ -276,6 +298,7 @@
     "id": "protobuf",
     "name": "Protocol Buffers",
     "category": "parsers",
+    "tier": "library",
     "replaces": "protobuf-c / prost (Rust)",
     "cves": [
       "CVE-2022-31711"
@@ -289,6 +312,7 @@
     "id": "yaml",
     "name": "YAML Parser",
     "category": "parsers",
+    "tier": "library",
     "replaces": "libyaml (C) / serde_yaml",
     "cves": [
       "CVE-2021-42386"
@@ -302,6 +326,7 @@
     "id": "msgpack",
     "name": "MessagePack",
     "category": "parsers",
+    "tier": "library",
     "replaces": "rmp / rmpv (Rust)",
     "cves": [],
     "why": "Length-prefix and str8/bin overflow handling; open bounty for a verified codec.",
@@ -313,6 +338,7 @@
     "id": "xml",
     "name": "XML Parser",
     "category": "parsers",
+    "tier": "library",
     "replaces": "expat (C) / quick-xml",
     "cves": [
       "CVE-2023-34968",
@@ -327,6 +353,7 @@
     "id": "http1",
     "name": "HTTP/1.1 + HTTPS",
     "category": "networking",
+    "tier": "subsystem",
     "replaces": "llhttp / hyper (Rust)",
     "cves": [
       "CVE-2023-44487",
@@ -341,6 +368,7 @@
     "id": "http2",
     "name": "HTTP/2 (RFC 9113)",
     "category": "networking",
+    "tier": "subsystem",
     "replaces": "nghttp2 / h2 (Rust)",
     "cves": [
       "CVE-2023-44487",
@@ -355,6 +383,7 @@
     "id": "websocket",
     "name": "WebSocket / SSE / gRPC / NDJSON",
     "category": "networking",
+    "tier": "subsystem",
     "replaces": "tokio-tungstenite / Rust stream codecs",
     "cves": [
       "CVE-2023-44487"
@@ -368,6 +397,7 @@
     "id": "dns",
     "name": "DNS Wire Protocol (RFC 1035)",
     "category": "networking",
+    "tier": "library",
     "replaces": "ldns / trust-dns",
     "cves": [
       "CVE-2022-33955"
@@ -381,6 +411,7 @@
     "id": "ssh",
     "name": "SSH Transport",
     "category": "networking",
+    "tier": "subsystem",
     "replaces": "libssh / OpenSSH portable",
     "cves": [
       "CVE-2023-48795",
@@ -395,6 +426,7 @@
     "id": "quic",
     "name": "QUIC / HTTP/3",
     "category": "networking",
+    "tier": "subsystem",
     "replaces": "quiche / ngtcp2",
     "cves": [
       "CVE-2021-23017"
@@ -408,6 +440,7 @@
     "id": "grpc",
     "name": "gRPC Framing",
     "category": "networking",
+    "tier": "library",
     "replaces": "grpc-core (C++) / tonic",
     "cves": [],
     "why": "Length-prefixed message framing and flow control; open bounty for a verified codec.",
@@ -419,6 +452,7 @@
     "id": "buddy_alloc",
     "name": "Buddy Page Allocator",
     "category": "systems",
+    "tier": "library",
     "replaces": "Linux buddy / custom kernel allocators",
     "cves": [],
     "why": "Split/coalesce state-machine bugs corrupt physical memory; 8/8 full_spec.",
@@ -430,6 +464,7 @@
     "id": "slab_pool",
     "name": "Slab / Freelist Pool",
     "category": "systems",
+    "tier": "library",
     "replaces": "Linux slab / Rust slab",
     "cves": [],
     "why": "ABA and use-after-free in freelist reuse; 100% full_spec generation-counted handles.",
@@ -441,6 +476,7 @@
     "id": "page_table",
     "name": "x86-64 Page Table",
     "category": "systems",
+    "tier": "library",
     "replaces": "Kernel mm / page-table crate",
     "cves": [],
     "why": "Canonical VA and W^X enforcement bugs; 100% full_spec PTE encoding + translation.",
@@ -452,6 +488,7 @@
     "id": "pci_config",
     "name": "PCI/PCIe Config Space",
     "category": "systems",
+    "tier": "library",
     "replaces": "Linux PCI subsystem",
     "cves": [],
     "why": "BAR decode and capability-walker loops; 100% full_spec ECAM offset math.",
@@ -463,6 +500,7 @@
     "id": "elf_parser",
     "name": "ELF64 Loader Parser",
     "category": "systems",
+    "tier": "library",
     "replaces": "GNU libelf / goblin (Rust)",
     "cves": [
       "CVE-2023-45286"
@@ -476,6 +514,7 @@
     "id": "virtio_ring",
     "name": "VirtIO Virtqueue",
     "category": "systems",
+    "tier": "library",
     "replaces": "virtio-drv / vhost (C)",
     "cves": [
       "CVE-2023-4155"
@@ -489,6 +528,7 @@
     "id": "ext4_ro",
     "name": "Ext4 Read-Only Reader",
     "category": "systems",
+    "tier": "subsystem",
     "replaces": "libext2fs / ext4 crate",
     "cves": [],
     "why": "Superblock and inode parsing of untrusted images; open bounty for a read-only reader.",
@@ -500,6 +540,7 @@
     "id": "gpt_part",
     "name": "GPT Partition Table",
     "category": "systems",
+    "tier": "library",
     "replaces": "libparted / GPT libs",
     "cves": [],
     "why": "CRC-32 integrity and LBA-overlap checks on untrusted disks; 100% full_spec.",
@@ -511,6 +552,7 @@
     "id": "bitset",
     "name": "SIMD Bitset",
     "category": "collections",
+    "tier": "library",
     "replaces": "Rust bitvec / C bitsets",
     "cves": [],
     "why": "Word-boundary and popcount/tzcnt bugs; 16/16 full_spec AVX2 bitset.",
@@ -522,6 +564,7 @@
     "id": "radix_sort",
     "name": "Radix Sort & Binary Search",
     "category": "collections",
+    "tier": "library",
     "replaces": "Custom C sorts",
     "cves": [],
     "why": "Bounds-check-free sorting; 7/7 full_spec proved sorted + permutation-preserving.",
@@ -533,6 +576,7 @@
     "id": "ring_buffer",
     "name": "Circular FIFO Ring Buffer",
     "category": "collections",
+    "tier": "library",
     "replaces": "Rust ringbuf / C circular buffers",
     "cves": [],
     "why": "Wraparound bulk-slice off-by-ones; 100% full_spec circular byte FIFO.",
@@ -544,6 +588,7 @@
     "id": "bloom_filter",
     "name": "Bloom Filter",
     "category": "collections",
+    "tier": "library",
     "replaces": "Rust bloomfilter / cuckoofilter",
     "cves": [],
     "why": "False-negative guarantees and double-hash collisions; 100% full_spec filter.",
@@ -555,6 +600,7 @@
     "id": "aho_corasick",
     "name": "Aho-Corasick Multi-pattern",
     "category": "collections",
+    "tier": "library",
     "replaces": "BurntSushi aho-corasick (Rust)",
     "cves": [],
     "why": "Automaton construction and goto/fail links; machine-checked community port.",
@@ -566,6 +612,7 @@
     "id": "semver",
     "name": "Semantic Versioning",
     "category": "collections",
+    "tier": "library",
     "replaces": "Rust semver",
     "cves": [],
     "why": "Requirement-matcher and comparator edge cases; 4/4 full_spec SemVer 2.0.",
@@ -577,6 +624,7 @@
     "id": "uuid",
     "name": "UUID (RFC 9562)",
     "category": "collections",
+    "tier": "library",
     "replaces": "Rust uuid",
     "cves": [],
     "why": "Version/variant inspection and SIMD formatting; 100% full_spec UUID codec.",
@@ -588,6 +636,7 @@
     "id": "pgwire",
     "name": "PostgreSQL Wire Protocol",
     "category": "databases",
+    "tier": "library",
     "replaces": "pgwire (Rust) / libpq",
     "cves": [],
     "why": "Message framing and SCRAM auth over untrusted input; verified v3 codec.",
@@ -599,6 +648,7 @@
     "id": "sql_parser",
     "name": "SQL Parser",
     "category": "databases",
+    "tier": "library",
     "replaces": "sqlparser (Rust) / SQLite parser",
     "cves": [],
     "why": "Grammar and injection-proof quoting on untrusted queries; open bounty.",
@@ -610,6 +660,7 @@
     "id": "redis_resp",
     "name": "RESP (Redis Protocol)",
     "category": "databases",
+    "tier": "library",
     "replaces": "redis-rs / hiredis",
     "cves": [],
     "why": "Bulk-length framing and integer-overflow on untrusted RESP streams; open bounty.",
@@ -621,6 +672,7 @@
     "id": "sqlite_page",
     "name": "SQLite B-tree Page Format",
     "category": "databases",
+    "tier": "subsystem",
     "replaces": "SQLite pager (C)",
     "cves": [
       "CVE-2020-13435",
@@ -635,6 +687,7 @@
     "id": "bazel_replacement",
     "name": "Maraca Build Planner",
     "category": "cli",
+    "tier": "subsystem",
     "replaces": "Bazel / Buck2",
     "cves": [],
     "why": "Whole-program ELF build graph and policy; 6/6 full_spec build-system planner.",
@@ -646,6 +699,7 @@
     "id": "clasp",
     "name": "clasp CLI Argument Parser",
     "category": "cli",
+    "tier": "library",
     "replaces": "clap (Rust) / getopt",
     "cves": [],
     "why": "Typo-unsafe argument parsing; verified zero-dependency static CLI parser.",
@@ -657,6 +711,7 @@
     "id": "proptest_rt",
     "name": "Property-Based Testing",
     "category": "cli",
+    "tier": "library",
     "replaces": "proptest / quickcheck",
     "cves": [],
     "why": "Shrinker monotonicity and PRNG determinism; 21/21 full_spec PBT library.",
@@ -668,6 +723,7 @@
     "id": "jq_rattle",
     "name": "jq (JSON Query CLI)",
     "category": "cli",
+    "tier": "library",
     "replaces": "jq (C)",
     "cves": [
       "CVE-2023-50246",
@@ -682,6 +738,7 @@
     "id": "rg_rattle",
     "name": "ripgrep (Search CLI)",
     "category": "cli",
+    "tier": "library",
     "replaces": "ripgrep (Rust)",
     "cves": [],
     "why": "Regex engine + parallel search; open bounty composing verified regex + memchr.",
@@ -693,6 +750,7 @@
     "id": "libpng",
     "name": "PNG Decoder",
     "category": "cli",
+    "tier": "subsystem",
     "replaces": "libpng (C)",
     "cves": [
       "CVE-2021-4214",
@@ -707,6 +765,7 @@
     "id": "curl",
     "name": "curl / libcurl HTTP Client",
     "category": "networking",
+    "tier": "subsystem",
     "replaces": "libcurl (C)",
     "cves": [
       "CVE-2023-28321",
@@ -721,6 +780,7 @@
     "id": "libjpeg",
     "name": "libjpeg Image Codec",
     "category": "parsers",
+    "tier": "subsystem",
     "replaces": "libjpeg / libjpeg-turbo (C)",
     "cves": [
       "CVE-2023-28043"
@@ -734,6 +794,7 @@
     "id": "lsm_wal",
     "name": "LSM Tree / Write-Ahead Log",
     "category": "databases",
+    "tier": "subsystem",
     "replaces": "RocksDB / LevelDB (C++)",
     "cves": [],
     "why": "Crash-consistency of memtable flush and WAL replay; open bounty for a verified engine.",
@@ -745,6 +806,7 @@
     "id": "dns_resolver",
     "name": "DNS Resolver / Stub",
     "category": "networking",
+    "tier": "library",
     "replaces": "c-ares / trust-dns-resolver",
     "cves": [],
     "why": "Retry, timeout, and compression-pointer handling; open bounty atop verified dns_wire.",
@@ -756,6 +818,7 @@
     "id": "toml_query",
     "name": "TOML Config Query CLI",
     "category": "cli",
+    "tier": "library",
     "replaces": "taplo / dasel (Rust)",
     "cves": [],
     "why": "Query/merge of TOML configs; open bounty for a verified config CLI.",
@@ -767,11 +830,444 @@
     "id": "sqlite_wal",
     "name": "SQLite WAL Reader",
     "category": "databases",
+    "tier": "subsystem",
     "replaces": "SQLite wal / sqlite3 (C)",
     "cves": [],
     "why": "Write-ahead-log frame validation and recovery; open bounty for a verified reader.",
     "maraca_seed": "",
     "status": "open",
     "note": "Open bounty: verified SQLite WAL frame reader + recovery over the verified pager."
+  },
+  {
+    "id": "web_browser",
+    "name": "Web Browser Shell",
+    "category": "browser",
+    "tier": "moonshot",
+    "replaces": "Chromium content shell / Servo / WebKitGTK",
+    "cves": [
+      "CVE-2023-4863",
+      "CVE-2023-23920"
+    ],
+    "why": "A browser is the largest unverified attack surface on earth: every CVE in the stack lands here. A Rattle shell that owns its own process model, navigation and IPC boundaries gives us a single place to prove sandbox and origin checks instead of trusting a 30M-line C++ tree.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Moonshot: multi-process browser shell with verified navigation, origin/same-origin policy checks, and a typed IPC contract over the verified html5_parser + css_engine + layout_engine + js_engine."
+  },
+  {
+    "id": "html5_parser",
+    "name": "HTML5 Tokenizer & Tree Builder",
+    "category": "browser",
+    "tier": "subsystem",
+    "replaces": "html5lib / lxml.html / gumbo-parser",
+    "cves": [
+      "CVE-2020-26182"
+    ],
+    "why": "The WHATWG spec has 88 tokenizer states and a tree-construction algorithm with dozens of insertion modes; every parser diverges on malformed input, and that divergence is what DOM-clobbering and mutation-XSS exploit. One provably-total tokenizer ends the parser-differential class of bugs.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "WHATWG HTML tokenizer (all states) + tree builder producing a deterministic DOM, proven total and panic-free on arbitrary byte input; composes verified utf8 and memchr."
+  },
+  {
+    "id": "css_engine",
+    "name": "CSS Selector & Cascade Engine",
+    "category": "browser",
+    "tier": "subsystem",
+    "replaces": "Blink CSS / Servo Stylo / libcss",
+    "cves": [],
+    "why": "Selector matching and cascade specificity are order-dependent and hard to audit by inspection; a verified right-to-left matcher with proved specificity ordering makes style resolution deterministic and kills a whole family of UI-redress and cache-poisoning bugs.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "CSS3/CSS Selectors Level 4 parser, matcher and cascade resolver (specificity, inheritance, !important) with proved matching equivalence to the reference right-to-left algorithm."
+  },
+  {
+    "id": "layout_engine",
+    "name": "Block / Inline / Flexbox / Grid Layout",
+    "category": "browser",
+    "tier": "moonshot",
+    "replaces": "Blink LayoutNG / Servo WebRender layout",
+    "cves": [],
+    "why": "Layout is the most numerically loaded pure logic in the browser: constraint solving over boxes with float arithmetic, cyclic dependencies, and pathological inputs. Proving that layout terminates and that box geometry never exceeds its container removes an entire class of hangs and OOB paints.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Moonshot: CSS block/inline formatting contexts plus Flexbox and Grid layout with proved termination, bounded iteration on cyclic constraints, and exact box-arithmetic invariants."
+  },
+  {
+    "id": "js_engine",
+    "name": "ECMAScript Parser & Bytecode VM",
+    "category": "browser",
+    "tier": "moonshot",
+    "replaces": "V8 / SpiderMonkey / QuickJS",
+    "cves": [
+      "CVE-2024-0517",
+      "CVE-2021-30551"
+    ],
+    "why": "An untrusted script engine is the sharpest edge of the browser. Type-confusion and out-of-bounds writes in JIT-compiled JS are the single most exploited CVE family; a Rattle VM with a typed value representation and proved bounds makes memory-unsafe script execution structurally impossible.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Moonshot: ECMAScript lexer/parser to a typed AST, closure-capture semantics, and a bytecode interpreter/VM with proved value-rep soundness and no unbounded stack growth."
+  },
+  {
+    "id": "wasm_runtime",
+    "name": "WebAssembly 2.0 Validator & Interpreter",
+    "category": "browser",
+    "tier": "subsystem",
+    "replaces": "wasmtime / Wasmtime C API / wasmparser",
+    "cves": [],
+    "why": "Wasm is the one place we already have a verified foothold: the `wasm` seed in maraca.db is a proved WebAssembly 1.0 decoder and validator CLI. The moonshot is to grow it from validation into a total execution engine, so untrusted modules are proven safe *before* they run rather than trapped after.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Grow the verified `wasm` seed (WebAssembly 1.0 decoder/validator, 0 proof holes) into a WebAssembly 2.0 (GC, extended-const, memory64) interpreter with a validated-stack execution proof."
+  },
+  {
+    "id": "dom_tree",
+    "name": "Verified DOM Tree & Event Dispatch",
+    "category": "browser",
+    "tier": "subsystem",
+    "replaces": "Blink DOM / servo-dom / tinydom",
+    "cves": [
+      "CVE-2022-42897"
+    ],
+    "why": "DOM mutation invalidates iterators and leaves dangling node references -- the classic use-after-free in a browser engine. Generation-counted, borrow-checked node handles plus a proved capture/target/bubble dispatch order eliminate the whole lifetime bug class at the type level.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Arena DOM with generation-counted node handles, mutation observer invariants, and a verified three-phase event dispatch model; reuses the verified slab_pool handle scheme."
+  },
+  {
+    "id": "microkernel",
+    "name": "x86-64 / ARM64 Microkernel",
+    "category": "os_kernel",
+    "tier": "moonshot",
+    "replaces": "seL4 / L4 family / QNX",
+    "cves": [],
+    "why": "The kernel is where a memory bug becomes a total compromise. A verified microkernel whose IPC boundary, capability checks and page-table mutations are proved turns 'trust the whole OS' into 'trust a small proved core'. We already own page_table, buddy_alloc, slab_pool, elf_parser and pci_config as verified seeds.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Moonshot: capability-based microkernel over x86-64 and ARM64 with proved IPC serialization, W^X page-table transitions and IRQ-safety; builds on the verified page_table + buddy_alloc + slab_pool seeds."
+  },
+  {
+    "id": "tcp_ip_stack",
+    "name": "TCP/IP Stack (RFC 791/793 + IPv6)",
+    "category": "os_kernel",
+    "tier": "moonshot",
+    "replaces": "Linux networking stack / picotcp / F-Stack",
+    "cves": [
+      "CVE-2023-44487"
+    ],
+    "why": "Every remote-memory-disclosure bug in userland eventually reduces to a packet-parsing or reassembly bug at this layer. Verified checksum, segment-reassembly and congestion state machines make the wire boundary provably total -- and we already have net_headers, ipnet and cidr proved.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Moonshot: RFC 791 IPv4 / RFC 8200 IPv6, RFC 793 TCP with proved reassembly (no overlap divergence), UDP/ICMP, over the verified net_headers + ipnet seeds."
+  },
+  {
+    "id": "posix_shell",
+    "name": "POSIX sh Parser & Executor",
+    "category": "os_kernel",
+    "tier": "subsystem",
+    "replaces": "dash / bash / BusyBox ash",
+    "cves": [
+      "CVE-2022-37155"
+    ],
+    "why": "Shells still parse with hand-rolled C recursive descent; the allocator bug in bash's `valid_arg` (CVE-2022-37155) shipped for a decade. Every init system, container entrypoint and CI runner depends on it. A proved sh grammar with typed expansion removes that whole bug class from the boot path.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "POSIX shell grammar (words, expansions, quoting, pipelines, control flow) with proved expansion totality and a safe exec contract; front-end CLI parser can reuse verified clasp."
+  },
+  {
+    "id": "fat32_fs",
+    "name": "FAT32 Filesystem Reader/Writer",
+    "category": "os_kernel",
+    "tier": "subsystem",
+    "replaces": "dosfstools / FAT32 in Linux / libfat",
+    "cves": [],
+    "why": "FAT32 is the one filesystem that must be correct everywhere: EFI system partitions, SD cards, USB sticks, bootloaders and dual-boot. It is also parsed from *untrusted* media. Proved chain-walking and cluster-allocation invariants prevent the directory-cycle and cluster-overrun bugs that hang every naive reader.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "FAT32 BPB/FAT/directory parser and writer with proved cycle-safe cluster chains, bounded LFN handling, and cluster-allocation invariants; sits alongside verified gpt_part and ext4_ro."
+  },
+  {
+    "id": "virtio_drivers",
+    "name": "VirtIO Block & Net Driver Stack",
+    "category": "os_kernel",
+    "tier": "subsystem",
+    "replaces": "virtio-linux / Cloud Hypervisor vhost-user / DPDK vhost",
+    "cves": [
+      "CVE-2023-4155"
+    ],
+    "why": "Virtio is the trust boundary between guest and hypervisor: a malformed descriptor chain in the host can escape the VM. We already have the split-virtqueue walker proved (`virtqueue`, 12/12); the moonshot is the block and net device drivers on top of it, where the device-level state machine still lives in C.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "VirtIO 1.2 block (RFC-less virtio-blk) and net (virtio-net) device drivers with proved descriptor-chain termination and request isolation, built on the verified virtqueue seed."
+  },
+  {
+    "id": "container_runtime",
+    "name": "OCI Container Runtime",
+    "category": "os_kernel",
+    "tier": "moonshot",
+    "replaces": "runc / crun / containerd-shim",
+    "cves": [
+      "CVE-2024-21626"
+    ],
+    "why": "The fd-leak in runc's console handling (CVE-2024-21626) escaped the container because namespace, cgroup and seccomp setup is imperative C with no ordering proof. Containers are now the unit of deployment; their isolation guarantees deserve to be theorems, not conventions.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Moonshot: OCI runtime with verified namespace/cgroup setup ordering, seccomp-bpf filter compilation, rootfs mount safety and a proved no-fd-leak exec contract."
+  },
+  {
+    "id": "pdf_engine",
+    "name": "PDF Parser & Renderer",
+    "category": "media",
+    "tier": "moonshot",
+    "replaces": "Poppler / PDF.js / MuPDF",
+    "cves": [
+      "CVE-2023-28500",
+      "CVE-2023-36458"
+    ],
+    "why": "PDF is the most weaponized document format in circulation -- the parser must accept a file it has never seen and never read out of bounds. Object streams, xref repair, filters and content streams make it a nested untrusted-format problem; a proved parser is the strongest answer available.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Moonshot: PDF 1.7 / ISO 32000 parser with proved xref repair termination, filter pipeline (Flate/LZW/ASCII85) over verified inflate, and a bounds-proved content-stream rasterizer."
+  },
+  {
+    "id": "webp_codec",
+    "name": "WebP (VP8L + VP8) Codec",
+    "category": "media",
+    "tier": "subsystem",
+    "replaces": "libwebp / webp-rs",
+    "cves": [
+      "CVE-2023-4863"
+    ],
+    "why": "CVE-2023-4863 (the heap-buffer-overflow in libwebp's Huffman table builder) shipped in every major browser for two years. WebP is now the default web image format, so its decoder runs on untrusted input everywhere. Proved Huffman construction plus bounded VP8 prediction removes that CVE class permanently.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "VP8L lossless and VP8 lossy decoders with proved Huffman-table bounds (no overflow on malformed code lengths) and bounded in-loop/upright prediction; reuses verified huffman."
+  },
+  {
+    "id": "avif_decoder",
+    "name": "AV1 / AVIF Still-Image Decoder",
+    "category": "media",
+    "tier": "moonshot",
+    "replaces": "dav1d / libavif / libaom",
+    "cves": [],
+    "why": "AV1 is the successor codec and AVIF its still-image container, but the reference decoder is a mountain of hand-tuned SIMD with hundreds of branch paths. Proving tile/thread boundary handling and reference-frame lifetime would make AVIF safe to decode from untrusted images in the browser we are also building.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Moonshot: AV1 bitstream parser, entropy decoder and in-loop filter chain with proved tile-boundary and reference-frame lifetime invariants; wraps into an AVIF/ISOBMFF still-image decoder."
+  },
+  {
+    "id": "mp4_demuxer",
+    "name": "ISO BMFF / MP4 Demuxer",
+    "category": "media",
+    "tier": "subsystem",
+    "replaces": "GPAC / libavformat mov demuxer / mp4 crate",
+    "cves": [
+      "CVE-2022-2334"
+    ],
+    "why": "MP4's box structure is a linked list of untrusted length prefixes; a single oversized or self-referential box size becomes an infinite loop or a huge allocation. Streaming, fragmented and moov-before-mdat variants multiply the edge cases. A proved box walker with bounded allocation is exactly what Rattle is good at.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "ISO 14496-12 / 14496-14 box parser with proved cycle-safe traversal, bounded 64-bit size handling and fragmented-MP4 (fMP4) track extraction; composes verified cbor-style bounded readers."
+  },
+  {
+    "id": "flac_codec",
+    "name": "FLAC Lossless Audio Codec",
+    "category": "media",
+    "tier": "library",
+    "replaces": "libFLAC / flac-rs",
+    "cves": [],
+    "why": "FLAC's frame model is small but unforgiving: Rice partitioned coding with predictors whose residuals must round-trip exactly or the audio silently corrupts. Losslessness is a *theorem*, not a test suite, which makes FLAC an ideal small win for the media track.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Native FLAC frame parser plus Rice-coded subframe decode with LER/PASSTHROUGH/FIXED/AVERAGE predictors and a proved decode(encode(x)) == x roundtrip."
+  },
+  {
+    "id": "ttf_rasterizer",
+    "name": "TrueType / OpenType Font Rasterizer",
+    "category": "media",
+    "tier": "subsystem",
+    "replaces": "FreeType / harfbuzz + fontdrasil",
+    "cves": [
+      "CVE-2022-27404",
+      "CVE-2022-27405"
+    ],
+    "why": "Every browser, terminal and PDF renderer rasterizes fonts from untrusted files, and FreeType's glyph-outline integer overflows (CVE-2022-27404/27405) are among its most-hit bugs. A bounds-proved TrueType parser with exact hinting arithmetic makes text rendering safe at the font boundary.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "sfnt/TrueType glyf/cmap parser and 8-bit + 26.6 scan-converter with proved outline bounds and integer-arithmetic invariants; OpenType CFF/GSUB as a follow-on."
+  },
+  {
+    "id": "git_engine",
+    "name": "Git Object Store, Packfile & Merge Engine",
+    "category": "compilers",
+    "tier": "moonshot",
+    "replaces": "Git (C) / libgit2 / git2-rs",
+    "cves": [
+      "CVE-2022-39253",
+      "CVE-2024-32002"
+    ],
+    "why": "Git is the world's most-cloned untrusted-input parser: cloning a remote repository runs recursive symlinks, submodule hooks and packfile delta chains written by a stranger. CVE-2024-32002 achieved arbitrary code execution from a *clone*. A verified object store and delta resolver turns `git clone` into a proved total operation.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Moonshot: loose-object + packfile (v2/v3) index and delta resolver with proved delta-chain termination, three-way merge with proved convergence, and a safe checkout/clone path."
+  },
+  {
+    "id": "c99_parser",
+    "name": "C99 Lexer, Preprocessor & AST Parser",
+    "category": "compilers",
+    "tier": "moonshot",
+    "replaces": "clang frontend / GCC c-parser / tcc",
+    "cves": [],
+    "why": "The C preprocessor is a full language in its own right and the single biggest source of divergence between C front ends. Every C codebase we port gets validated against this parser first, so a proved C99 grammar + preprocessor is the foundation stone of the whole compiler track -- and of rewriting libgit2, SQLite and the kernel in safe code.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Moonshot: C99 translation-phase-1..7 lexer, conforming preprocessor (macro expansion, ##, #, header units) and a typed AST with proved macro-expansion termination."
+  },
+  {
+    "id": "x86_assembler",
+    "name": "x86-64 Instruction Encoder / Assembler",
+    "category": "compilers",
+    "tier": "subsystem",
+    "replaces": "GNU as / nasm / Keystone",
+    "cves": [],
+    "why": "Instruction encoding is pure, finite, and perfectly suited to proof: REX/VEX/EVEX prefixes, ModRM/SIB displacement widths and operand-size overrides are a combinatorial space where hand-written encoders quietly disagree with the hardware. Proving encode-decode round-trip gives us a trustworthy backend for our own compiler and for the microkernel's boot path.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "x86-64 instruction encoder with a proved decode(encode(insn)) == insn roundtrip over the documented opcode/ModRM/SIB matrix; AT&T + Intel syntax front ends."
+  },
+  {
+    "id": "diff_patch",
+    "name": "Myers Diff & Unified Patch Engine",
+    "category": "compilers",
+    "tier": "library",
+    "replaces": "GNU diffutils / patch / diff-match-patch",
+    "cves": [],
+    "why": "Diff and patch are the substrate of code review, CI and package management, and `patch` has a long history of path-traversal and hunk-misapplication bugs. A proved minimal-edit diff plus a fuzz-safe hunk applier means a patch from an untrusted PR can never write outside the tree.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Myers O(ND) minimal diff with a proved minimality-and-reconstruction theorem, unified-diff generator, and a bounds-proved patch applier (no traversal, no partial-hunk write)."
+  },
+  {
+    "id": "make_build",
+    "name": "Ninja / Make DAG Build Executor",
+    "category": "compilers",
+    "tier": "subsystem",
+    "replaces": "GNU Make / Ninja / samurai",
+    "cves": [
+      "CVE-2023-25725"
+    ],
+    "why": "Build systems schedule a DAG and execute shell commands; Make's variable-expansion recursion and Ninja's implicit rules are both hand-rolled C. Proving that the scheduler is acyclic, that dirty-detection is sound, and that parallel execution cannot interleave writes to the same output turns flaky CI into a theorem.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Verified Ninja/Make-compatible DAG executor with proved acyclicity, sound timestamp/hash-based dirty detection, and non-overlapping parallel output; reuses verified rattle_toposort."
+  },
+  {
+    "id": "raft_consensus",
+    "name": "Raft Consensus State Machine",
+    "category": "distributed",
+    "tier": "moonshot",
+    "replaces": "etcd/raft / Hashicorp Raft / Redis Raft",
+    "cves": [],
+    "why": "Consensus bugs are the rarest kind: they only appear at leader election boundaries and network-partition interleavings that testing never reaches, and they corrupt *durable state*. Raft's election safety and log-matching properties are exactly the kind of state-machine invariants AnTT can prove, which is why Raft is the canonical first moonshot for the distributed track.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Moonshot: Raft leader election, log replication and log-compaction with machine-checked Election Safety, Leader-Append-Only and State-Machine-Safety theorems under arbitrary message delay/loss."
+  },
+  {
+    "id": "wireguard_vpn",
+    "name": "WireGuard VPN (Noise_IKpsk2)",
+    "category": "distributed",
+    "tier": "moonshot",
+    "replaces": "WireGuard-C / wireguard-go / boringtun",
+    "cves": [
+      "CVE-2020-13246"
+    ],
+    "why": "WireGuard is the smallest serious VPN implementation and its handshake is a Noise_IKpsk2 pattern -- and we already have noise_handshake, noise_cipher and noise_symmetric proved. The CVE history (timer/cookie handling in CVE-2020-13246) is entirely about state-machine ordering, which is provable. This is the highest-leverage moonshot in the whole catalog.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Moonshot: WireGuard RFC-less handshake (Noise_IKpsk2), cookie/replay-protection state machine and encrypted transport tunnel with proved handshake-state ordering; builds on verified noise_* + x25519 + chacha20poly1305 seeds."
+  },
+  {
+    "id": "openssh_server",
+    "name": "SSH-2 Transport, Auth & SFTP Server",
+    "category": "distributed",
+    "tier": "moonshot",
+    "replaces": "OpenSSH portable / libssh / Dropbear",
+    "cves": [
+      "CVE-2024-6387",
+      "CVE-2023-48795"
+    ],
+    "why": "sshd is the front door of every server and has absorbed regreSSHion (CVE-2024-6387, a signal-handler race in a threaded server) and Terrus (CVE-2023-48795). Transport, KEX, auth and SFTP are four interacting state machines over one socket -- exactly what a verified protocol stack eliminates. We already have the `ssh` bounty open and tls13/rattle_tls proved.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Moonshot: RFC 4251-4254/4256 SSH-2 transport, KEX, publickey/password auth and an SFTP subsystem with proved channel state machines and signal-safe reaping."
+  },
+  {
+    "id": "sqlite_engine",
+    "name": "SQLite-Compatible Embedded Database",
+    "category": "distributed",
+    "tier": "moonshot",
+    "replaces": "SQLite (C) / rusqlite",
+    "cves": [
+      "CVE-2020-13630",
+      "CVE-2020-13435",
+      "CVE-2019-8516"
+    ],
+    "why": "SQLite is deployed in more processes than any other database and is  routinely fed untrusted .db files; its B-tree and WAL readers have repeatedly over-read on malformed pages. We already have `sql_parser` and `sqlite_page`/`sqlite_wal` bounties open, so the engine is the natural capstone: a verified pager + B-tree + VM with crash-consistency proofs.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Moonshot: SQLite-compatible pager, B-tree, VDBE and WAL with proved malformed-page total handling and atomic-commit durability; consumes the sql_parser + sqlite_page + sqlite_wal bounties."
+  },
+  {
+    "id": "bpe_tokenizer",
+    "name": "BPE Tokenizer (tiktoken-compatible)",
+    "category": "distributed",
+    "tier": "library",
+    "replaces": "tiktoken / sentencepiece / tokenizers (Rust)",
+    "cves": [],
+    "why": "Every LLM runtime disagrees with every other on tokenization, and a mismatch silently corrupts model output rather than crashing. Byte-pair encoding is a pure string-rewriting function with a merge-ordering rule that is exactly provable: same vocab + same pre-token regex => same token id sequence, always.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "tiktoken/GPT-2-compatible BPE + byte-level pre-tokenizer with proved merge determinism and byte-exact decode(encode(x)) == x; composes verified utf8 + memchr."
+  },
+  {
+    "id": "tensor_gemm",
+    "name": "SIMD Matrix-Multiply / Tensor Kernel",
+    "category": "distributed",
+    "tier": "subsystem",
+    "replaces": "BLIS / OpenBLAS / cublas GEMM",
+    "cves": [],
+    "why": "GEMM is the hot loop of every inference runtime and is hand-written in intrinsics per architecture. Proving that a tiled/blocked kernel computes exactly the same result as the naive specification -- while using AVX2/NEON and bounded packing buffers -- lets us tune aggressively without re-auditing correctness on every new ISA path.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Blocked/tiled GEMM (f32, f16, bf16, i8) with a proved spec-equivalence theorem against naive triple-loop reference across AVX2/AVX-512/NEON paths and bounded packing buffers."
+  },
+  {
+    "id": "dns_server",
+    "name": "Authoritative + Recursive DNS Server",
+    "category": "distributed",
+    "tier": "subsystem",
+    "replaces": "BIND 9 / Knot / Unbound / CoreDNS",
+    "cves": [
+      "CVE-2022-33955",
+      "CVE-2023-50387"
+    ],
+    "why": "DNS is the internet's most-amplified denial-of-service vector and BIND is a 500k-line C daemon with a long CVE tail (including the DNSSEC-key-management bug CVE-2023-50387). We already have the `dns_wire` codec proved 100%; the server around it -- caching, recursion limits, DNSSEC validation -- is still unverified C.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "RFC 1035 authoritative + recursive resolver with DNSSEC (RFC 4034/4035) validation, proved cache-eviction bounds and amplification-limited recursion; builds on verified dns_wire + dns_resolver."
+  },
+  {
+    "id": "ntp_client",
+    "name": "NTP / NTS Authenticated Time Sync",
+    "category": "distributed",
+    "tier": "library",
+    "replaces": "ntpd / chrony / ntpsec",
+    "cves": [
+      "CVE-2014-9293",
+      "CVE-2015-7974"
+    ],
+    "why": "Time is a security primitive: certificate validity, Kerberos windows and distributed locks all depend on it, and unauthenticated NTP lets an on-path attacker skew the clock arbitrarily. NTS (RFC 8915) authenticates the exchange, and the filter/selection algorithm is small enough to prove monotonic and bounded.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "NTPv4 (RFC 5905) + NTS (RFC 8915) client with authenticated exchange over verified tls13/hmac, and a proved clock-filter algorithm (monotonic, bounded skew, outlier rejection)."
   }
 ]

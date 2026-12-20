@@ -1,5 +1,6 @@
 module Api exposing
     ( createApiToken
+    , createWorldTarget
     , deleteSeed
     , fetchHealth
     , fetchMe
@@ -14,6 +15,7 @@ module Api exposing
     , logoutUser
     , registerUser
     , revokeApiToken
+    , upvoteWorldTarget
     )
 
 import Http
@@ -260,6 +262,57 @@ fetchWorld toMsg =
     Http.get
         { url = apiUrl [ "world" ] []
         , expect = Http.expectJson toMsg worldResponseDecoder
+        }
+
+
+createWorldTarget :
+    Maybe String
+    -> { name : String, category : String, tier : String, replaces : String, cves : List String, why : String, submittedBy : String }
+    -> (Result String String -> msg)
+    -> Cmd msg
+createWorldTarget maybeTok payload toMsg =
+    let
+        hdrs =
+            case maybeTok of
+                Just t ->
+                    [ authHeader t ]
+
+                Nothing ->
+                    []
+    in
+    Http.request
+        { method = "POST"
+        , headers = hdrs
+        , url = apiUrl [ "world", "targets" ] []
+        , body =
+            Http.jsonBody
+                (Encode.object
+                    [ ( "name", Encode.string payload.name )
+                    , ( "category", Encode.string payload.category )
+                    , ( "tier", Encode.string payload.tier )
+                    , ( "replaces", Encode.string payload.replaces )
+                    , ( "cves", Encode.list Encode.string payload.cves )
+                    , ( "why", Encode.string payload.why )
+                    , ( "submitted_by", Encode.string payload.submittedBy )
+                    ]
+                )
+        , expect = expectJsonWithError toMsg (Decode.field "id" Decode.string)
+        , timeout = Nothing
+        , tracker = Nothing
+        }
+
+
+upvoteWorldTarget : String -> (Result Http.Error ( String, Int ) -> msg) -> Cmd msg
+upvoteWorldTarget id toMsg =
+    Http.post
+        { url = apiUrl [ "world", "targets", id, "upvote" ] []
+        , body = Http.emptyBody
+        , expect =
+            Http.expectJson toMsg
+                (Decode.map2 Tuple.pair
+                    (Decode.field "id" Decode.string)
+                    (Decode.field "upvotes" Decode.int)
+                )
         }
 
 

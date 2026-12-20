@@ -3118,7 +3118,7 @@ worldView model =
     div [ class "container" ]
         [ case model.worldData of
             Nothing ->
-                div [ class "state-box" ] [ text "Loading Rewrite-the-World tracker…" ]
+                div [ class "state-box" ] [ text "Loading Rewrite-the-World bounty board…" ]
 
             Just w ->
                 let
@@ -3141,6 +3141,7 @@ worldView model =
                                 (\t ->
                                     (model.worldCategory == "all" || t.category == model.worldCategory)
                                         && (model.worldStatusFilter == "all" || t.status == model.worldStatusFilter)
+                                        && (model.worldTierFilter == "all" || t.tier == model.worldTierFilter)
                                         && (String.isEmpty qLower
                                                 || String.contains qLower (String.toLower t.id)
                                                 || String.contains qLower (String.toLower t.name)
@@ -3151,55 +3152,94 @@ worldView model =
                                 )
 
                     categories =
-                        [ ( "all", "All" )
+                        [ ( "all", "All Categories" )
+                        , ( "browser", "Web Browser" )
+                        , ( "os_kernel", "OS & Kernel" )
                         , ( "crypto", "Crypto & TLS" )
                         , ( "compression", "Compression" )
                         , ( "parsers", "Parsers" )
                         , ( "networking", "Networking" )
-                        , ( "systems", "Systems & Kernel" )
+                        , ( "systems", "Systems" )
                         , ( "collections", "Data Structures" )
                         , ( "databases", "Databases" )
+                        , ( "media", "Media & PDF" )
+                        , ( "compilers", "Compilers & Git" )
+                        , ( "distributed", "Distributed & AI" )
                         , ( "cli", "CLIs & DevEx" )
+                        ]
+
+                    tiers =
+                        [ ( "all", "All Tiers" )
+                        , ( "moonshot", "✦ Moonshots (" ++ String.fromInt w.moonshots ++ ")" )
+                        , ( "subsystem", "⚙ Subsystems" )
+                        , ( "library", "◆ Libraries" )
+                        , ( "primitive", "⚡ Primitives" )
                         ]
 
                     statuses =
                         [ ( "all", "All (" ++ String.fromInt w.total ++ ")" )
+                        , ( "open", "○ Open Bounties (" ++ String.fromInt w.open ++ ")" )
                         , ( "full_spec", "★ Full Spec (" ++ String.fromInt w.full_spec ++ ")" )
                         , ( "verified", "✔ Verified (" ++ String.fromInt w.verified ++ ")" )
-                        , ( "open", "○ Open Bounties (" ++ String.fromInt w.open ++ ")" )
                         ]
+
+                    agentOneLiner =
+                        "Read " ++ w.skill_url ++ " — pick an open bounty, claim it, build a 100% full_spec verified Rattle port, pass 100% proof-mutation testing, and publish it to maraca.dev."
                 in
                 div [ class "world-page" ]
                     [ div [ class "world-hero" ]
                         [ div [ class "world-hero-top" ]
                             [ div []
-                                [ span [ class "world-kicker" ] [ text "REWRITE THE WORLD IN RATTLE" ]
-                                , h1 [ class "world-title" ] [ text "Replacing Critical C & Rust Software with Formally Proved Rattle" ]
+                                [ span [ class "world-kicker" ] [ text "REWRITE LITERALLY EVERYTHING IN FORMALLY VERIFIED RATTLE" ]
+                                , h1 [ class "world-title" ] [ text "Rewrite the World — Open Proof Bounty Board" ]
                                 , p [ class "world-sub" ]
-                                    [ text "Every completed target is machine-checked on maraca.dev with "
-                                    , strong [] [ text "0 axioms, 0 proof holes, and 0 unsafe" ]
-                                    , text " — gated by 100% AnTT proof-level mutation testing via "
-                                    , code [] [ text "rtw verify" ]
-                                    , text "."
+                                    [ text "From cryptographic primitives to a "
+                                    , strong [] [ text "verified web browser, HTML5/CSS/JS engine, OS microkernel, SQLite, and Git" ]
+                                    , text ". Point any AI coding agent at one URL — or add your own bounty below."
                                     ]
                                 ]
                             , div [ class "world-hero-actions" ]
-                                [ a
-                                    [ class "btn-primary-full"
+                                [ button
+                                    [ type_ "button"
+                                    , class "btn-primary-full"
+                                    , onClick ToggleBountyForm
+                                    ]
+                                    [ text (if model.bountyFormOpen then "Close Bounty Form" else "+ Propose a Bounty") ]
+                                , a
+                                    [ class "btn-secondary-full"
                                     , href w.repo_url
                                     , target "_blank"
                                     ]
                                     [ text "rewritetheworld CLI (rtw) ↗" ]
-                                , copySnippet model.copiedCmd "rtw next && rtw scaffold <target>"
                                 ]
                             ]
+                        , div [ class "world-agent-banner" ]
+                            [ div [ class "world-agent-head" ]
+                                [ span [ class "world-agent-label" ] [ text "⚡ POINT ANY AI AGENT HERE (CLAUDE CODE · CODEX · GEMINI · CURSOR)" ]
+                                , a [ class "world-agent-link", href "/world/skill.md", target "_blank" ]
+                                    [ text "View /world/skill.md ↗" ]
+                                ]
+                            , copySnippet model.copiedCmd agentOneLiner
+                            ]
+                        , case model.bountySuccess of
+                            Just msg ->
+                                div [ class "world-banner-ok" ] [ text msg ]
+
+                            Nothing ->
+                                text ""
+                        , if model.bountyFormOpen then
+                            bountySubmitForm model
+
+                          else
+                            text ""
                         , div [ class "world-progress-wrap" ]
                             [ div [ class "world-progress-head" ]
-                                [ strong [] [ text (String.fromInt completed ++ " / " ++ String.fromInt w.total ++ " core targets formally verified (" ++ String.fromInt pct ++ "%)") ]
+                                [ strong [] [ text (String.fromInt completed ++ " / " ++ String.fromInt w.total ++ " targets formally verified (" ++ String.fromInt pct ++ "%)") ]
                                 , span [ class "world-progress-breakdown" ]
                                     [ span [ class "world-stat-pill world-pill-full" ] [ text ("★ " ++ String.fromInt w.full_spec ++ " full_spec") ]
                                     , span [ class "world-stat-pill world-pill-ver" ] [ text ("✔ " ++ String.fromInt w.verified ++ " verified") ]
                                     , span [ class "world-stat-pill world-pill-open" ] [ text ("○ " ++ String.fromInt w.open ++ " open") ]
+                                    , span [ class "world-stat-pill world-pill-moon" ] [ text ("✦ " ++ String.fromInt w.moonshots ++ " moonshots") ]
                                     ]
                                 ]
                             , div [ class "world-progress-bar" ]
@@ -3218,6 +3258,18 @@ worldView model =
                         ]
                     , div [ class "world-controls" ]
                         [ div [ class "world-filter-row" ]
+                            (List.map
+                                (\( key, label ) ->
+                                    button
+                                        [ type_ "button"
+                                        , class ("world-chip" ++ (if model.worldTierFilter == key then " world-chip-active" else ""))
+                                        , onClick (WorldTierChanged key)
+                                        ]
+                                        [ text label ]
+                                )
+                                tiers
+                            )
+                        , div [ class "world-filter-row" ]
                             (List.map
                                 (\( key, label ) ->
                                     button
@@ -3245,7 +3297,7 @@ worldView model =
                             , input
                                 [ class "world-search"
                                 , type_ "search"
-                                , placeholder "Filter targets, CVEs, or C/Rust libraries…"
+                                , placeholder "Filter targets, moonshots, CVEs, or C/Rust libs…"
                                 , value model.worldQuery
                                 , onInput WorldQueryChanged
                                 ]
@@ -3258,6 +3310,114 @@ worldView model =
                       else
                         div [ class "world-grid" ] (List.map (worldCardView model.copiedCmd) filtered)
                     ]
+        ]
+
+
+bountySubmitForm : Data -> Html Msg
+bountySubmitForm model =
+    Html.form [ class "world-submit-form", onSubmit SubmitBounty ]
+        [ h3 [ class "world-submit-title" ] [ text "Propose a New Rewrite-the-World Bounty" ]
+        , p [ class "world-submit-sub" ]
+            [ text "Anyone can add a primitive, library, subsystem, or moonshot (e.g. browser component, kernel driver, codec, database). It immediately gets a live "
+            , code [] [ text "/world/bounties/<id>/prompt.md" ]
+            , text " agent URL."
+            ]
+        , case model.bountyError of
+            Just err ->
+                div [ class "world-banner-err" ] [ text err ]
+
+            Nothing ->
+                text ""
+        , div [ class "world-form-grid" ]
+            [ div [ class "world-field" ]
+                [ label [] [ text "Target Name *" ]
+                , input
+                    [ type_ "text"
+                    , placeholder "e.g. HTML5 Tree Builder, Wayland Compositor, SQLite B-Tree"
+                    , value model.bountyName
+                    , onInput BountyNameChanged
+                    , required True
+                    ]
+                    []
+                ]
+            , div [ class "world-field" ]
+                [ label [] [ text "Replaces (C/C++/Rust/Go software) *" ]
+                , input
+                    [ type_ "text"
+                    , placeholder "e.g. Blink / libxml2 / OpenSSL"
+                    , value model.bountyReplaces
+                    , onInput BountyReplacesChanged
+                    , required True
+                    ]
+                    []
+                ]
+            , div [ class "world-field" ]
+                [ label [] [ text "Category" ]
+                , select [ onInput BountyCategoryChanged, value model.bountyCategory ]
+                    [ option [ value "browser" ] [ text "Web Browser & Rendering" ]
+                    , option [ value "os_kernel" ] [ text "OS Kernel & Drivers" ]
+                    , option [ value "crypto" ] [ text "Crypto & TLS" ]
+                    , option [ value "compression" ] [ text "Compression & Archives" ]
+                    , option [ value "parsers" ] [ text "Parsers & Serialization" ]
+                    , option [ value "networking" ] [ text "Networking & Protocols" ]
+                    , option [ value "systems" ] [ text "Systems & Memory" ]
+                    , option [ value "collections" ] [ text "Data Structures" ]
+                    , option [ value "databases" ] [ text "Databases & Storage" ]
+                    , option [ value "media" ] [ text "Images, Video, Audio & PDF" ]
+                    , option [ value "compilers" ] [ text "Compilers, Assemblers & Git" ]
+                    , option [ value "distributed" ] [ text "Distributed Systems, VPN & AI" ]
+                    , option [ value "cli" ] [ text "CLIs & Developer Tools" ]
+                    ]
+                ]
+            , div [ class "world-field" ]
+                [ label [] [ text "Ambition Tier" ]
+                , select [ onInput BountyTierChanged, value model.bountyTier ]
+                    [ option [ value "moonshot" ] [ text "✦ Moonshot (Grand Challenge)" ]
+                    , option [ value "subsystem" ] [ text "⚙ Subsystem" ]
+                    , option [ value "library" ] [ text "◆ Library" ]
+                    , option [ value "primitive" ] [ text "⚡ Primitive" ]
+                    ]
+                ]
+            , div [ class "world-field" ]
+                [ label [] [ text "Historical CVEs (optional, comma-separated)" ]
+                , input
+                    [ type_ "text"
+                    , placeholder "e.g. CVE-2023-4863, CVE-2021-3520"
+                    , value model.bountyCves
+                    , onInput BountyCvesChanged
+                    ]
+                    []
+                ]
+            , div [ class "world-field" ]
+                [ label [] [ text "Your Handle (optional)" ]
+                , input
+                    [ type_ "text"
+                    , placeholder "e.g. @alice or github handle"
+                    , value model.bountyAuthor
+                    , onInput BountyAuthorChanged
+                    ]
+                    []
+                ]
+            ]
+        , div [ class "world-field world-field-full" ]
+            [ label [] [ text "Why formally verify this? *" ]
+            , textarea
+                [ rows 2
+                , placeholder "Explain what security bugs, memory-safety CVEs, or spec-compliance gaps formal verification eliminates…"
+                , value model.bountyWhy
+                , onInput BountyWhyChanged
+                , required True
+                ]
+                []
+            ]
+        , div [ class "world-form-actions" ]
+            [ button
+                [ type_ "submit"
+                , class "btn-primary-full"
+                , disabled model.bountyBusy
+                ]
+                [ text (if model.bountyBusy then "Posting bounty…" else "Post to Live Bounty Board") ]
+            ]
         ]
 
 
@@ -3274,9 +3434,22 @@ worldCardView copiedCmd t =
             else
                 ( "world-status world-status-open", "○ OPEN BOUNTY" )
 
+        ( tierClass, tierText ) =
+            if t.tier == "moonshot" then
+                ( "world-tier world-tier-moonshot", "✦ MOONSHOT" )
+
+            else if t.tier == "subsystem" then
+                ( "world-tier world-tier-subsystem", "⚙ SUBSYSTEM" )
+
+            else if t.tier == "primitive" then
+                ( "world-tier world-tier-primitive", "⚡ PRIMITIVE" )
+
+            else
+                ( "world-tier world-tier-library", "◆ LIBRARY" )
+
         cmd =
             if String.isEmpty t.maraca_seed then
-                "rtw scaffold " ++ t.id
+                "Read " ++ t.agent_prompt_url ++ " and complete this verified Rattle bounty."
 
             else if t.seed_kind == Just "bin" then
                 "maraca install " ++ t.maraca_seed
@@ -3284,7 +3457,7 @@ worldCardView copiedCmd t =
             else
                 "maraca add " ++ t.maraca_seed
     in
-    div [ class ("world-card world-card-" ++ t.status) ]
+    div [ class ("world-card world-card-" ++ t.status ++ (if t.tier == "moonshot" then " world-card-moonshot" else "")) ]
         [ div [ class "world-card-top" ]
             [ div [ class "world-card-head" ]
                 [ if String.isEmpty t.maraca_seed then
@@ -3297,9 +3470,19 @@ worldCardView copiedCmd t =
                         , onClick (NavigateTo (SeedDetail t.maraca_seed))
                         ]
                         [ text t.name ]
+                , span [ class tierClass ] [ text tierText ]
                 , span [ class "world-cat-tag" ] [ text t.category ]
                 ]
-            , span [ class badgeClass ] [ text badgeText ]
+            , div [ class "world-card-right" ]
+                [ button
+                    [ type_ "button"
+                    , class "world-upvote-btn"
+                    , title "Upvote this bounty"
+                    , onClick (UpvoteBounty t.id)
+                    ]
+                    [ text ("▲ " ++ String.fromInt t.upvotes) ]
+                , span [ class badgeClass ] [ text badgeText ]
+                ]
             ]
         , div [ class "world-replaces" ]
             [ span [ class "world-replaces-label" ] [ text "Replaces: " ]
@@ -3319,8 +3502,19 @@ worldCardView copiedCmd t =
                         [ text (t.maraca_seed ++ " v" ++ ver ++ " · " ++ String.fromInt t.axioms ++ " axioms") ]
 
                 Nothing ->
-                    span [ class "world-meta-item world-meta-open" ]
-                        [ text "Unclaimed — ready for human or AI agent port" ]
+                    if String.isEmpty t.claimed_by then
+                        span [ class "world-meta-item world-meta-open" ]
+                            [ text ("Submitted by " ++ t.submitted_by ++ " · ")
+                            , a [ href ("/world/bounties/" ++ t.id ++ "/prompt.md"), target "_blank" ]
+                                [ text "Agent Prompt ↗" ]
+                            ]
+
+                    else
+                        span [ class "world-meta-item world-meta-claimed" ]
+                            [ text ("⚡ Claimed by " ++ t.claimed_by ++ " · ")
+                            , a [ href ("/world/bounties/" ++ t.id ++ "/prompt.md"), target "_blank" ]
+                                [ text "Prompt ↗" ]
+                            ]
             , case t.best_bench of
                 Just b ->
                     span [ class "world-bench-pill" ]

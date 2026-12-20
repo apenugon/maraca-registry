@@ -85,7 +85,19 @@ type alias Data =
     , worldData : Maybe WorldResponse
     , worldCategory : String
     , worldStatusFilter : String
+    , worldTierFilter : String
     , worldQuery : String
+    , bountyFormOpen : Bool
+    , bountyName : String
+    , bountyCategory : String
+    , bountyTier : String
+    , bountyReplaces : String
+    , bountyCves : String
+    , bountyWhy : String
+    , bountyAuthor : String
+    , bountyBusy : Bool
+    , bountyError : Maybe String
+    , bountySuccess : Maybe String
     }
 
 
@@ -100,12 +112,18 @@ type alias WorldTarget =
     { id : String
     , name : String
     , category : String
+    , tier : String
     , replaces : String
     , cves : List String
     , why : String
     , maraca_seed : String
     , status : String
     , note : String
+    , submitted_by : String
+    , claimed_by : String
+    , claimed_at : String
+    , upvotes : Int
+    , agent_prompt_url : String
     , seed_version : Maybe String
     , seed_kind : Maybe String
     , proved : Bool
@@ -121,7 +139,9 @@ type alias WorldResponse =
     , full_spec : Int
     , verified : Int
     , open : Int
+    , moonshots : Int
     , repo_url : String
+    , skill_url : String
     , targets : List WorldTarget
     }
 
@@ -420,7 +440,20 @@ type Msg
     | GotWorld (Result Http.Error WorldResponse)
     | WorldCategoryChanged String
     | WorldStatusChanged String
+    | WorldTierChanged String
     | WorldQueryChanged String
+    | ToggleBountyForm
+    | BountyNameChanged String
+    | BountyCategoryChanged String
+    | BountyTierChanged String
+    | BountyReplacesChanged String
+    | BountyCvesChanged String
+    | BountyWhyChanged String
+    | BountyAuthorChanged String
+    | SubmitBounty
+    | GotBountyCreated (Result String String)
+    | UpvoteBounty String
+    | GotBountyUpvoted (Result Http.Error ( String, Int ))
 
 
 
@@ -722,12 +755,18 @@ worldTargetDecoder =
         |> andMap (Json.field "id" Json.string)
         |> andMap (Json.field "name" Json.string)
         |> andMap (Json.field "category" Json.string)
+        |> andMap (Json.oneOf [ Json.field "tier" Json.string, Json.succeed "library" ])
         |> andMap (Json.field "replaces" Json.string)
         |> andMap (Json.oneOf [ Json.field "cves" (Json.list Json.string), Json.succeed [] ])
         |> andMap (Json.field "why" Json.string)
         |> andMap (Json.oneOf [ Json.field "maraca_seed" Json.string, Json.succeed "" ])
         |> andMap (Json.field "status" Json.string)
         |> andMap (Json.oneOf [ Json.field "note" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "submitted_by" Json.string, Json.succeed "official" ])
+        |> andMap (Json.oneOf [ Json.field "claimed_by" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "claimed_at" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "upvotes" Json.int, Json.succeed 0 ])
+        |> andMap (Json.oneOf [ Json.field "agent_prompt_url" Json.string, Json.succeed "" ])
         |> andMap (Json.oneOf [ Json.field "seed_version" (Json.nullable Json.string), Json.succeed Nothing ])
         |> andMap (Json.oneOf [ Json.field "seed_kind" (Json.nullable Json.string), Json.succeed Nothing ])
         |> andMap (Json.oneOf [ Json.field "proved" Json.bool, Json.succeed False ])
@@ -744,5 +783,7 @@ worldResponseDecoder =
         |> andMap (Json.field "full_spec" Json.int)
         |> andMap (Json.field "verified" Json.int)
         |> andMap (Json.field "open" Json.int)
+        |> andMap (Json.oneOf [ Json.field "moonshots" Json.int, Json.succeed 0 ])
         |> andMap (Json.oneOf [ Json.field "repo_url" Json.string, Json.succeed "https://github.com/apenugon/rewritetheworld" ])
+        |> andMap (Json.oneOf [ Json.field "skill_url" Json.string, Json.succeed "https://maraca.dev/world/skill.md" ])
         |> andMap (Json.field "targets" (Json.list worldTargetDecoder))

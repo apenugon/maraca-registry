@@ -2089,23 +2089,7 @@ pub async fn seed_badge_svg(
         .into_response()
 }
 
-// ---------- Rewrite-the-World live tracker (/api/v1/world) ----------
-
-#[derive(Debug, Clone, Deserialize)]
-struct WorldCatalogItem {
-    id: String,
-    name: String,
-    category: String,
-    replaces: String,
-    #[serde(default)]
-    cves: Vec<String>,
-    why: String,
-    #[serde(default)]
-    maraca_seed: String,
-    status: String,
-    #[serde(default)]
-    note: String,
-}
+// ---------- Rewrite-the-World live SQLite bounty board & agent URLs ----------
 
 #[derive(Debug, Serialize)]
 struct WorldBenchSummary {
@@ -2119,12 +2103,19 @@ struct WorldTargetResponse {
     id: String,
     name: String,
     category: String,
+    tier: String,
     replaces: String,
     cves: Vec<String>,
     why: String,
     maraca_seed: String,
     status: String,
     note: String,
+    submitted_by: String,
+    claimed_by: String,
+    claimed_at: String,
+    upvotes: u64,
+    created_at: String,
+    agent_prompt_url: String,
     seed_version: Option<String>,
     seed_kind: Option<String>,
     proved: bool,
@@ -2136,10 +2127,88 @@ struct WorldTargetResponse {
 
 const DEFAULT_WORLD_CATALOG_JSON: &str = include_str!("world_catalog.json");
 
+pub fn sync_default_world_catalog(storage: &crate::storage::Storage) {
+    if let Ok(items) = serde_json::from_str::<Vec<WorldTargetRecord>>(DEFAULT_WORLD_CATALOG_JSON) {
+        let _ = storage.sync_world_catalog(&items);
+    }
+}
+
+fn slugify_world_id(raw: &str) -> String {
+    let mut out = String::new();
+    let mut prev_sep = false;
+    for c in raw.trim().to_ascii_lowercase().chars() {
+        if c.is_ascii_alphanumeric() {
+            out.push(c);
+            prev_sep = false;
+        } else if (c == '_' || c == '-' || c == ' ' || c == '/') && !prev_sep && !out.is_empty() {
+            out.push('_');
+            prev_sep = true;
+        }
+        if out.len() >= 40 {
+            break;
+        }
+    }
+    out.trim_matches('_').to_string()
+}
+
+fn is_valid_world_category(cat: &str) -> bool {
+    matches!(
+        cat,
+        "browser"
+            | "os_kernel"
+            | "crypto"
+            | "compression"
+            | "parsers"
+            | "networking"
+            | "systems"
+            | "collections"
+            | "databases"
+            | "media"
+            | "compilers"
+            | "distributed"
+            | "cli"
+    )
+}
+
+fn is_valid_world_tier(tier: &str) -> bool {
+    matches!(tier, "moonshot" | "subsystem" | "library" | "primitive")
+}
+
+async fn seed_has_full_spec_policy(state: &S, seed_name: &str, version: &str) -> bool {
+    let blob_path = state.storage.seed_blob_path(seed_name, version);
+    if let Ok(tarball) = state.storage.read_blob(&blob_path).await {
+        let gz = flate2::read::GzDecoder::new(std::io::Cursor::new(&tarball));
+        let mut archive = tar::Archive::new(gz);
+        if let Ok(entries) = archive.entries() {
+            for entry in entries.flatten() {
+                let p = entry
+                    .path()
+                    .map(|x| x.to_string_lossy().trim_start_matches("./").to_string())
+                    .unwrap_or_default();
+                if p == "maraca.toml" || p == "Seed.toml" {
+                    let mut txt = String::new();
+                    use std::io::Read;
+                    if entry.take(64 * 1024).read_to_string(&mut txt).is_ok()
+                        && txt.contains("level = \"full_spec\"")
+                    {
+                        return true;
+                    }
+                    break;
+                }
+            }
+        }
+    }
+    false
+}
+
 pub async fn world_tracker(State(state): State<S>) -> Response {
-    let items: Vec<WorldCatalogItem> = match serde_json::from_str(DEFAULT_WORLD_CATALOG_JSON) {
-        Ok(v) => v,
-        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("world catalog error: {e}")),
+    let items = match state.storage.list_world_targets() {
+        Ok(v) if !v.is_empty() => v,
+        Ok(_) => {
+            sync_default_world_catalog(&state.storage);
+            state.storage.list_world_targets().unwrap_or_default()
+        }
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
     };
 
     let all_seeds = match state.storage.list_all_seeds() {
@@ -2153,6 +2222,7 @@ pub async fn world_tracker(State(state): State<S>) -> Response {
     let mut full_spec_count: usize = 0;
     let mut verified_count: usize = 0;
     let mut open_count: usize = 0;
+    let mut moonshot_count: usize = 0;
 
     for item in items {
         let mut seed_version = None;
@@ -2173,30 +2243,13 @@ pub async fn world_tracker(State(state): State<S>) -> Response {
                     proved = v.verification.proved;
                     axioms = v.verification.axioms;
                     proof_holes = v.verification.proof_holes;
-                    if proved && axioms == 0 && proof_holes == 0 && effective_status != "full_spec" {
-                        let blob_path = state.storage.seed_blob_path(&s.name, &v.version);
-                        if let Ok(tarball) = state.storage.read_blob(&blob_path).await {
-                            let gz = flate2::read::GzDecoder::new(std::io::Cursor::new(&tarball));
-                            let mut archive = tar::Archive::new(gz);
-                            if let Ok(entries) = archive.entries() {
-                                for entry in entries.flatten() {
-                                    let p = entry
-                                        .path()
-                                        .map(|x| x.to_string_lossy().trim_start_matches("./").to_string())
-                                        .unwrap_or_default();
-                                    if p == "maraca.toml" || p == "Seed.toml" {
-                                        let mut txt = String::new();
-                                        use std::io::Read;
-                                        if entry.take(64 * 1024).read_to_string(&mut txt).is_ok()
-                                            && txt.contains("level = \"full_spec\"")
-                                        {
-                                            effective_status = "full_spec".to_string();
-                                        }
-                                        break;
-                                    }
-                                }
-                            }
-                        }
+                    if proved
+                        && axioms == 0
+                        && proof_holes == 0
+                        && effective_status != "full_spec"
+                        && seed_has_full_spec_policy(&state, &s.name, &v.version).await
+                    {
+                        effective_status = "full_spec".to_string();
                     }
                 }
                 if let Ok(runs) = state.storage.list_benchmarks(&s.name) {
@@ -2215,22 +2268,33 @@ pub async fn world_tracker(State(state): State<S>) -> Response {
             }
         }
 
+        if item.tier == "moonshot" {
+            moonshot_count += 1;
+        }
         match effective_status.as_str() {
             "full_spec" => full_spec_count += 1,
             "verified" => verified_count += 1,
             _ => open_count += 1,
         }
 
+        let agent_prompt_url = format!("https://maraca.dev/world/bounties/{}/prompt.md", item.id);
         targets.push(WorldTargetResponse {
             id: item.id,
             name: item.name,
             category: item.category,
+            tier: item.tier,
             replaces: item.replaces,
             cves: item.cves,
             why: item.why,
             maraca_seed: item.maraca_seed,
             status: effective_status,
             note: item.note,
+            submitted_by: item.submitted_by,
+            claimed_by: item.claimed_by,
+            claimed_at: item.claimed_at,
+            upvotes: item.upvotes,
+            created_at: item.created_at,
+            agent_prompt_url,
             seed_version,
             seed_kind,
             proved,
@@ -2247,8 +2311,439 @@ pub async fn world_tracker(State(state): State<S>) -> Response {
         "full_spec": full_spec_count,
         "verified": verified_count,
         "open": open_count,
+        "moonshots": moonshot_count,
         "repo_url": "https://github.com/apenugon/rewritetheworld",
+        "skill_url": "https://maraca.dev/world/skill.md",
         "targets": targets,
     }))
     .into_response()
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateWorldTargetRequest {
+    #[serde(default)]
+    pub id: String,
+    pub name: String,
+    pub category: String,
+    #[serde(default = "default_req_tier")]
+    pub tier: String,
+    pub replaces: String,
+    #[serde(default)]
+    pub cves: Vec<String>,
+    pub why: String,
+    #[serde(default)]
+    pub submitted_by: String,
+}
+
+fn default_req_tier() -> String {
+    "library".to_string()
+}
+
+pub async fn create_world_target(
+    State(state): State<S>,
+    headers: HeaderMap,
+    Json(req): Json<CreateWorldTargetRequest>,
+) -> Response {
+    let name = req.name.trim();
+    let replaces = req.replaces.trim();
+    let why = req.why.trim();
+    let category = req.category.trim().to_ascii_lowercase();
+    let tier = req.tier.trim().to_ascii_lowercase();
+
+    if name.len() < 2 || name.len() > 80 {
+        return err_json(StatusCode::BAD_REQUEST, "name must be 2..=80 characters");
+    }
+    if replaces.len() < 2 || replaces.len() > 100 {
+        return err_json(StatusCode::BAD_REQUEST, "replaces must be 2..=100 characters");
+    }
+    if why.len() < 10 || why.len() > 500 {
+        return err_json(StatusCode::BAD_REQUEST, "why must be 10..=500 characters");
+    }
+    if !is_valid_world_category(&category) {
+        return err_json(
+            StatusCode::BAD_REQUEST,
+            "invalid category (use: browser, os_kernel, crypto, compression, parsers, networking, systems, collections, databases, media, compilers, distributed, cli)",
+        );
+    }
+    if !is_valid_world_tier(&tier) {
+        return err_json(
+            StatusCode::BAD_REQUEST,
+            "invalid tier (use: moonshot, subsystem, library, primitive)",
+        );
+    }
+
+    let id_src = if req.id.trim().is_empty() { name } else { req.id.trim() };
+    let id = slugify_world_id(id_src);
+    if id.len() < 2 {
+        return err_json(StatusCode::BAD_REQUEST, "could not derive valid slug id");
+    }
+
+    let clean_cves: Vec<String> = req
+        .cves
+        .into_iter()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty() && s.len() <= 32)
+        .take(8)
+        .collect();
+
+    // If caller sent a valid bearer session/token, attribute to their username.
+    let submitted_by = if let Some(tok) = extract_bearer(&headers) {
+        if let Ok(Some(auth)) = state
+            .storage
+            .authenticate_bearer(&tok, state.config.auth_token.as_deref())
+        {
+            match auth {
+                AuthIdentity::User { username, .. } => format!("@{username}"),
+                AuthIdentity::StaticAdmin => "official".to_string(),
+            }
+        } else if !req.submitted_by.trim().is_empty() {
+            req.submitted_by.trim().chars().take(32).collect()
+        } else {
+            "community".to_string()
+        }
+    } else if !req.submitted_by.trim().is_empty() {
+        req.submitted_by.trim().chars().take(32).collect()
+    } else {
+        "community".to_string()
+    };
+
+    let rec = WorldTargetRecord {
+        id: id.clone(),
+        name: name.to_string(),
+        category,
+        tier,
+        replaces: replaces.to_string(),
+        cves: clean_cves,
+        why: why.to_string(),
+        maraca_seed: String::new(),
+        status: "open".to_string(),
+        note: String::new(),
+        submitted_by,
+        claimed_by: String::new(),
+        claimed_at: String::new(),
+        upvotes: 1,
+        created_at: now_rfc3339(),
+    };
+
+    match state.storage.insert_world_target(&rec) {
+        Ok(true) => (
+            StatusCode::CREATED,
+            Json(serde_json::json!({
+                "ok": true,
+                "id": id,
+                "agent_prompt_url": format!("https://maraca.dev/world/bounties/{id}/prompt.md"),
+                "target": rec,
+            })),
+        )
+            .into_response(),
+        Ok(false) => err_json(
+            StatusCode::CONFLICT,
+            format!("bounty `{id}` already exists on the board"),
+        ),
+        Err(e) => err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
+    }
+}
+
+pub async fn upvote_world_target(
+    State(state): State<S>,
+    Path(id): Path<String>,
+) -> Response {
+    match state.storage.upvote_world_target(&id) {
+        Ok(Some(upvotes)) => Json(serde_json::json!({
+            "ok": true,
+            "id": id,
+            "upvotes": upvotes,
+        }))
+        .into_response(),
+        Ok(None) => err_json(StatusCode::NOT_FOUND, format!("bounty `{id}` not found")),
+        Err(e) => err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ClaimWorldTargetRequest {
+    #[serde(alias = "agent")]
+    pub claimed_by: String,
+}
+
+pub async fn claim_world_target(
+    State(state): State<S>,
+    Path(id): Path<String>,
+    Json(req): Json<ClaimWorldTargetRequest>,
+) -> Response {
+    let who: String = req.claimed_by.trim().chars().take(48).collect();
+    if who.len() < 2 {
+        return err_json(StatusCode::BAD_REQUEST, "claimed_by must be 2..=48 characters");
+    }
+    let now = now_rfc3339();
+    match state.storage.claim_world_target(&id, &who, &now) {
+        Ok(true) => Json(serde_json::json!({
+            "ok": true,
+            "id": id,
+            "claimed_by": who,
+            "claimed_at": now,
+        }))
+        .into_response(),
+        Ok(false) => err_json(StatusCode::NOT_FOUND, format!("bounty `{id}` not found")),
+        Err(e) => err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CompleteWorldTargetRequest {
+    pub maraca_seed: String,
+    #[serde(default)]
+    pub note: String,
+}
+
+pub async fn complete_world_target(
+    State(state): State<S>,
+    Path(id): Path<String>,
+    Json(req): Json<CompleteWorldTargetRequest>,
+) -> Response {
+    let seed_name = req.maraca_seed.trim();
+    if seed_name.is_empty() {
+        return err_json(StatusCode::BAD_REQUEST, "maraca_seed is required");
+    }
+    let all_seeds = match state.storage.list_all_seeds() {
+        Ok(s) => s,
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
+    };
+    let Some(seed) = all_seeds.iter().find(|s| s.name == seed_name) else {
+        return err_json(
+            StatusCode::BAD_REQUEST,
+            format!("seed `{seed_name}` is not published on maraca.dev yet — run `maraca publish` first"),
+        );
+    };
+    let Some(latest) = seed.versions.last() else {
+        return err_json(StatusCode::BAD_REQUEST, "seed has no published versions");
+    };
+    let v = &latest.verification;
+    if !v.proved || v.axioms > 0 || v.proof_holes > 0 {
+        return err_json(
+            StatusCode::BAD_REQUEST,
+            format!(
+                "seed `{seed_name}` v{} does not pass zero-trust verification (proved={}, axioms={}, holes={})",
+                latest.version, v.proved, v.axioms, v.proof_holes
+            ),
+        );
+    }
+
+    let status = if seed_has_full_spec_policy(&state, &seed.name, &latest.version).await {
+        "full_spec"
+    } else {
+        "verified"
+    };
+    let note: String = req.note.trim().chars().take(300).collect();
+
+    match state.storage.complete_world_target(&id, seed_name, status, &note) {
+        Ok(true) => Json(serde_json::json!({
+            "ok": true,
+            "id": id,
+            "maraca_seed": seed_name,
+            "version": latest.version,
+            "status": status,
+        }))
+        .into_response(),
+        Ok(false) => err_json(StatusCode::NOT_FOUND, format!("bounty `{id}` not found")),
+        Err(e) => err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
+    }
+}
+
+/// 1-URL autonomous agent entrypoint: `GET https://maraca.dev/world/skill.md`
+pub async fn world_skill_md(State(state): State<S>) -> Response {
+    let items = state.storage.list_world_targets().unwrap_or_default();
+    let total = items.len();
+    let open_items: Vec<&WorldTargetRecord> = items.iter().filter(|t| t.status == "open").collect();
+    let done = total.saturating_sub(open_items.len());
+
+    let mut open_table = String::new();
+    for t in open_items.iter().take(20) {
+        let claimed = if t.claimed_by.is_empty() {
+            "unclaimed".to_string()
+        } else {
+            format!("claimed by {}", t.claimed_by)
+        };
+        open_table.push_str(&format!(
+            "| `{}` | {} | {} | {} | {} | `https://maraca.dev/world/bounties/{}/prompt.md` |\n",
+            t.id, t.tier, t.category, t.name, claimed, t.id
+        ));
+    }
+
+    let md = format!(
+        r#"# Rewrite the World in Formally Verified Rattle — Autonomous Agent Playbook
+
+**You have been pointed at `https://maraca.dev/world/skill.md`.**
+Your mission: pick an open bounty (or the specific target the user named), build a **100% mathematically spec-verified (`full_spec ★`)**, zero-`unsafe` Rattle replacement, pass **100.0% AnTT proof-level mutation testing**, publish it to `maraca.dev`, and mark the bounty complete live on the board!
+
+Live board: `https://maraca.dev/#/world` ({done}/{total} verified · {} open bounties)
+Live JSON API: `https://maraca.dev/api/v1/world`
+CLI & Catalog repo: `https://github.com/apenugon/rewritetheworld`
+
+---
+
+## Step 0: Install `maraca` (Zero Bazel Required)
+```sh
+command -v maraca || curl -fsSL https://maraca.dev/install.sh | sh
+maraca toolchain status || maraca toolchain install
+```
+
+## Step 1: Pick & Claim an Open Bounty (Avoid Collisions!)
+Fetch the live board (`curl -s https://maraca.dev/api/v1/world`) or pick from the top open bounties below, then claim it immediately so other agents don't duplicate your work:
+```sh
+curl -sX POST https://maraca.dev/api/v1/world/targets/<TARGET_ID>/claim \
+  -H 'Content-Type: application/json' \
+  -d '{{"claimed_by": "<your-agent-or-handle>"}}'
+```
+Read the target-specific brief at `https://maraca.dev/world/bounties/<TARGET_ID>/prompt.md`.
+
+*(Want to propose a brand-new moonshot or library on the board? Anyone — human or agent — can add one:)*
+```sh
+curl -sX POST https://maraca.dev/api/v1/world/targets \
+  -H 'Content-Type: application/json' \
+  -d '{{"name":"My Target","category":"browser","tier":"moonshot","replaces":"C/Rust lib","why":"Why formally verifying this eliminates bugs/CVEs","submitted_by":"<handle>"}}'
+```
+
+## Step 2: Compose Existing Verified Crates First (Don't Reinvent Primitives!)
+Search the 365+ already-verified crates on `maraca.dev` before writing crypto, parsing, hashing, compression, or data structures from scratch:
+```sh
+maraca search <keyword>
+maraca add sha256 crc32 base64 hex lz4 url bitset btree_map
+```
+
+## Step 3: Write Exact Mathematical Specs & Prove (Inner Loop)
+1. Set `[policy] level = "full_spec"` in `maraca.toml` (`require_proved = true`).
+2. Write exact value-level AnTT specs in `specs/Lib.antt` for EVERY `pub fn` (pinning every output field/byte and every error variant — NO vacuous `length result >= 0` contracts).
+3. Use `maraca lemmas <query>` (21,969 indexed AnTT toolchain/stdlib lemmas) instead of guessing lemma names.
+4. Iterate fast with `maraca shake --brief`.
+
+## Step 4: Pass the Strict Anti-Cheating Verification Gate
+Every bounty MUST pass ALL THREE checks before publishing:
+```sh
+maraca verify                               # proved: true, 0 axioms, 0 proof holes, all tests passing
+maraca audit --level full_spec              # 100% full_spec mathematical compliance
+maraca audit --mutate --max-mutants 48      # 100.0% mutants killed (0 survivors!)
+```
+If ANY mutant survives, strengthen your `ensures` contract and re-run until `100.0%`.
+
+## Step 5: Publish & Mark the Bounty Complete Live!
+```sh
+maraca publish                              # requires MARACA_TOKEN (free self-service at https://maraca.dev/#/tokens)
+maraca bench --publish                      # optional: publish native hardware benchmarks
+
+# Server-verified completion (verifies 0 axioms / 0 holes in maraca.db and flips the tile live!):
+curl -sX POST https://maraca.dev/api/v1/world/targets/<TARGET_ID>/complete \
+  -H 'Content-Type: application/json' \
+  -d '{{"maraca_seed": "<published_seed_name>", "note": "100% full_spec ★, 100% mutant kill, 0 axioms"}}'
+```
+
+---
+
+## Top Open Bounties Right Now (Live from `maraca.dev`)
+
+| Target ID | Tier | Category | Name | Claim Status | Direct Agent Prompt URL |
+|---|---|---|---|---|---|
+{open_table}
+"#,
+        open_items.len()
+    );
+
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "text/markdown; charset=utf-8".to_string()),
+            (header::CACHE_CONTROL, "public, max-age=30".to_string()),
+        ],
+        Body::from(md),
+    )
+        .into_response()
+}
+
+/// 1-URL per-bounty agent brief: `GET https://maraca.dev/world/bounties/:id/prompt.md`
+pub async fn world_bounty_prompt_md(
+    State(state): State<S>,
+    Path(id): Path<String>,
+) -> Response {
+    let Some(t) = state.storage.get_world_target(&id).ok().flatten() else {
+        return (
+            StatusCode::NOT_FOUND,
+            [(header::CONTENT_TYPE, "text/plain; charset=utf-8".to_string())],
+            Body::from(format!("Bounty `{id}` not found. Browse all bounties at https://maraca.dev/api/v1/world")),
+        )
+            .into_response();
+    };
+
+    let cves = if t.cves.is_empty() {
+        "Eliminates memory-safety, UB, and spec-divergence bug classes.".to_string()
+    } else {
+        t.cves.join(", ")
+    };
+    let crate_name = t.id.replace('-', "_");
+    let claim_note = if t.claimed_by.is_empty() {
+        "Unclaimed — claim immediately before starting!".to_string()
+    } else {
+        format!("Currently claimed by `{}` (at {}).", t.claimed_by, t.claimed_at)
+    };
+
+    let md = format!(
+        r#"# Rewrite-the-World Bounty Brief: {name} (`{id}`)
+
+- **Ambition Tier:** `{tier}`
+- **Category:** `{category}`
+- **Replaces:** `{replaces}`
+- **Status:** `{status}` ({claim_note})
+- **Historical CVEs / Risks:** {cves}
+- **Why this matters:** {why}
+
+## Instructions for Autonomous AI Agents
+1. **Install maraca** (zero Bazel): `command -v maraca || curl -fsSL https://maraca.dev/install.sh | sh`
+2. **Claim this bounty:**
+   ```sh
+   curl -sX POST https://maraca.dev/api/v1/world/targets/{id}/claim \
+     -H 'Content-Type: application/json' \
+     -d '{{"claimed_by": "<your-agent-or-handle>"}}'
+   ```
+3. **Create the crate** (or break a `moonshot` into composable verified sub-crates published to `maraca.dev`!):
+   ```sh
+   maraca new --lib {crate_name}
+   cd {crate_name}
+   ```
+   Set `[policy] level = "full_spec"` in `maraca.toml`. Reuse existing proved crates from `maraca.dev` via `maraca add <dep>`.
+4. **Prove exact mathematical specs** using `maraca lemmas <query>` (21,969 AnTT lemmas) and `maraca shake --brief`.
+5. **Pass the anti-cheating gate:**
+   ```sh
+   maraca verify
+   maraca audit --level full_spec
+   maraca audit --mutate --max-mutants 48   # MUST hit 100.0% killed (0 survivors)
+   ```
+6. **Publish & turn the bounty tile green on `https://maraca.dev/#/world`:**
+   ```sh
+   maraca publish
+   maraca bench --publish
+   curl -sX POST https://maraca.dev/api/v1/world/targets/{id}/complete \
+     -H 'Content-Type: application/json' \
+     -d '{{"maraca_seed": "{crate_name}", "note": "100% full_spec ★, 100% mutant kill, 0 axioms"}}'
+   ```
+"#,
+        name = t.name,
+        id = t.id,
+        tier = t.tier,
+        category = t.category,
+        replaces = t.replaces,
+        status = t.status,
+        claim_note = claim_note,
+        cves = cves,
+        why = t.why,
+        crate_name = crate_name,
+    );
+
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "text/markdown; charset=utf-8".to_string()),
+            (header::CACHE_CONTROL, "public, max-age=30".to_string()),
+        ],
+        Body::from(md),
+    )
+        .into_response()
 }

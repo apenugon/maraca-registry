@@ -409,3 +409,40 @@ pub struct BenchmarkRun {
     pub entries: Vec<BenchmarkEntry>,
     pub created_at: String,
 }
+
+/// A live Rewrite-the-World bounty / tracking target stored in SQLite.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorldTargetRecord {
+    pub id: String,
+    pub name: String,
+    pub category: String,
+    #[serde(default = "default_world_tier")]
+    pub tier: String,
+    pub replaces: String,
+    #[serde(default)]
+    pub cves: Vec<String>,
+    pub why: String,
+    #[serde(default)]
+    pub maraca_seed: String,
+    pub status: String,
+    #[serde(default)]
+    pub note: String,
+    #[serde(default = "default_submitted_by")]
+    pub submitted_by: String,
+    #[serde(default)]
+    pub claimed_by: String,
+    #[serde(default)]
+    pub claimed_at: String,
+    #[serde(default)]
+    pub upvotes: u64,
+    #[serde(default)]
+    pub created_at: String,
+}
+
+fn default_world_tier() -> String {
+    "library".to_string()
+}
+
+fn default_submitted_by() -> String {
+    "official".to_string()
+}

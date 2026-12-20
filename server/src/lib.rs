@@ -132,11 +132,18 @@ pub fn build_app_with_verifier(
     verifier: Option<Arc<ServerVerifier>>,
     web_dir: &str,
 ) -> Router {
+    handlers::sync_default_world_catalog(&storage);
+
     let api = Router::new()
         .route("/api/v1/health", get(handlers::health))
         // Agent-first discovery & skill endpoints
         .route("/llms.txt", get(handlers::llms_txt))
         .route("/skill.md", get(handlers::skill_md))
+        .route("/world/skill.md", get(handlers::world_skill_md))
+        .route(
+            "/world/bounties/:id/prompt.md",
+            get(handlers::world_bounty_prompt_md),
+        )
         // Auth & self-service API tokens
         .route("/api/v1/auth/register", post(handlers::register))
         .route("/api/v1/auth/login", post(handlers::login))
@@ -165,7 +172,26 @@ pub fn build_app_with_verifier(
             "/api/v1/seeds/:name/badge.svg",
             get(handlers::seed_badge_svg),
         )
-        .route("/api/v1/world", get(handlers::world_tracker))
+        .route(
+            "/api/v1/world",
+            get(handlers::world_tracker),
+        )
+        .route(
+            "/api/v1/world/targets",
+            post(handlers::create_world_target),
+        )
+        .route(
+            "/api/v1/world/targets/:id/upvote",
+            post(handlers::upvote_world_target),
+        )
+        .route(
+            "/api/v1/world/targets/:id/claim",
+            post(handlers::claim_world_target),
+        )
+        .route(
+            "/api/v1/world/targets/:id/complete",
+            post(handlers::complete_world_target),
+        )
         .route(
             "/api/v1/seeds/:name/benchmarks",
             get(handlers::list_benchmarks).post(handlers::submit_benchmark),
