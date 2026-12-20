@@ -545,6 +545,100 @@ homeView model =
                         ]
                     ]
                 ]
+            , div [ class "dir-panel", style "margin-bottom" "1.25rem" ]
+                [ div [ class "dir-panel-head" ]
+                    [ h2 [ class "dir-panel-title" ] [ text "Zero-Trust Registry Verification — What maraca.dev Checks on Every Publish" ]
+                    , a [ class "dir-panel-more", href "#/docs", onClick (NavigateTo QuickStart) ]
+                        [ text "Verification tiers & --mutate →" ]
+                    ]
+                , div [ class "docs-compare-grid", style "padding" "1rem" ]
+                    [ div [ class "panel docs-concept-card" ]
+                        [ div [ class "docs-concept-head" ]
+                            [ span [ class "kind-pill kind-lib", style "flex-shrink" "0" ] [ text "01" ]
+                            , h3 [ class "docs-concept-title" ] [ text "Offline Sandbox Re-Build" ]
+                            ]
+                        , p [ class "docs-concept-body" ]
+                            [ text "We never trust client-submitted badges. Every publish is unpacked in a network-disabled, memory- and time-capped sandbox, recompiled from source, proved by Rattle + AnTT, and unit-tested before acceptance." ]
+                        ]
+                    , div [ class "panel docs-concept-card" ]
+                        [ div [ class "docs-concept-head" ]
+                            [ span [ class "kind-pill kind-bin", style "flex-shrink" "0" ] [ text "02" ]
+                            , h3 [ class "docs-concept-title" ] [ text "Transitive Closure Pinning" ]
+                            ]
+                        , p [ class "docs-concept-body" ]
+                            [ text "Every package and all transitive dependencies are staged together and verified under the identical Stage-5 compiler SHA-256 ("
+                            , strong [] [ text "✓ Verified Together (N)" ]
+                            , text "), ruling out interface skew."
+                            ]
+                        ]
+                    , div [ class "panel docs-concept-card" ]
+                        [ div [ class "docs-concept-head" ]
+                            [ span [ class "kind-pill kind-root", style "flex-shrink" "0" ] [ text "03" ]
+                            , h3 [ class "docs-concept-title" ] [ text "Zero Axioms & Zero Holes Gate" ]
+                            ]
+                        , p [ class "docs-concept-body" ]
+                            [ text "Every "
+                            , code [] [ text ".antt" ]
+                            , text " file in "
+                            , code [] [ text "specs/" ]
+                            , text ", "
+                            , code [] [ text "proofs/" ]
+                            , text ", and "
+                            , code [] [ text "lemmas/" ]
+                            , text " is statically audited for admitted axioms, "
+                            , code [] [ text "?" ]
+                            , text " proof holes, and unproved modules — any hole rejects the upload."
+                            ]
+                        ]
+                    , div [ class "panel docs-concept-card" ]
+                        [ div [ class "docs-concept-head" ]
+                            [ span [ class "kind-pill kind-lib", style "flex-shrink" "0" ] [ text "04" ]
+                            , h3 [ class "docs-concept-title" ] [ text "Value-Level Spec Grading" ]
+                            ]
+                        , p [ class "docs-concept-body" ]
+                            [ text "No inflated badges. Every "
+                            , code [] [ text "pub fn" ]
+                            , text " is graded against "
+                            , code [] [ text "specs/*.antt" ]
+                            , text " to separate "
+                            , strong [] [ text "★ Fully Spec-Verified" ]
+                            , text " from "
+                            , strong [] [ text "◐ Partial (Bounds & Safety)" ]
+                            , text ", listing every weak function publicly."
+                            ]
+                        ]
+                    , div [ class "panel docs-concept-card" ]
+                        [ div [ class "docs-concept-head" ]
+                            [ span [ class "kind-pill kind-bin", style "flex-shrink" "0" ] [ text "05" ]
+                            , h3 [ class "docs-concept-title" ] [ text "Proof Mutation Testing" ]
+                            ]
+                        , p [ class "docs-concept-body" ]
+                            [ text "Run "
+                            , code [] [ text "maraca shake --mutate" ]
+                            , text " to sabotage every "
+                            , code [] [ text "pub fn" ]
+                            , text " body ("
+                            , code [] [ text "false" ]
+                            , text ", "
+                            , code [] [ text "None" ]
+                            , text ", "
+                            , code [] [ text "0" ]
+                            , text ", flipped ops) under AnTT — proving your contracts reject broken code."
+                            ]
+                        ]
+                    , div [ class "panel docs-concept-card" ]
+                        [ div [ class "docs-concept-head" ]
+                            [ span [ class "kind-pill kind-root", style "flex-shrink" "0" ] [ text "06" ]
+                            , h3 [ class "docs-concept-title" ] [ text "Transparent Scope Disclosure" ]
+                            ]
+                        , p [ class "docs-concept-body" ]
+                            [ text "Every package page separates what AnTT mathematically proved from what remains outside the kernel ("
+                            , code [] [ text "#[unconfined]" ]
+                            , text " syscalls, bounds-only functions, or tests) so you audit trust in seconds."
+                            ]
+                        ]
+                    ]
+                ]
             , if List.isEmpty programSeeds then
                 text ""
 
@@ -1918,7 +2012,8 @@ Building with Rattle should not require a 4-hour Bazel bootstrap or blind trust 
 | Pillar | What maraca provides |
 |---|---|
 | **Zero-Bazel native driver, zero runtime deps** | Static Linux x86-64 and native macOS Apple Silicon binaries drive `rattle` and `antt` directly (~2s incremental builds). No Bazel, Homebrew, Rust, Python, or external `zstd` needed. |
-| **Only formally verified build system (Bazel is not verified)** | Bazel is millions of lines of unverified Java/Starlark. **maraca** replaces Bazel completely and formally proves its build-system & package-manager core in Rattle + AnTT: `maraca_core` (15/15 `#[total]` public functions, 0 axioms, 0 holes) and whole-program-verified x86-64 ELF `maraca_planner` (`maraca install maraca_planner`), proving subcommand routing, zero-Bazel step ordering, stale-cache purging, workspace DAG waves, `[policy]` verdicts, and contract-weakening diffs (leaving only OS child-process spawning outside Rattle 0.1.0's single-process syscall theorem). |
+| **Only formally verified build system (Bazel is not verified)** | Bazel is millions of lines of unverified Java/Starlark. **maraca** replaces Bazel completely and formally proves its build-system & package-manager core in Rattle + AnTT: `maraca_core` (18/18 `#[total]` public functions, 0 axioms, 0 holes) and whole-program-verified x86-64 ELF `maraca_planner` (`maraca install maraca_planner`), proving subcommand routing, zero-Bazel step ordering, stale-cache purging, workspace DAG waves, `[policy]` verdicts, lockfile drift gates, and contract-weakening diffs (leaving only OS child-process spawning outside Rattle 0.1.0's single-process syscall theorem). |
+| **Zero-trust server-side verification & honest spec grading** | Unlike tarball-only registries, `maraca.dev` never trusts client-submitted proofs. Every upload is recompiled, proved, and tested from source inside an offline sandbox with its entire transitive dependency closure (`✓ Verified Together`), statically audited for 0 axioms / 0 proof holes, and graded per-`pub fn` for **value-level spec compliance** vs. bounds-only contracts — backed locally by AnTT proof-level mutation testing (`maraca shake --mutate`). |
 | **Proof-pinned reproducible lockfile (`maraca.lock`)** | Pins exact versions, tarball/Git commit SHA-256 digests, proof certificates (`proved`, `axioms`, `proof_holes`), and Stage-5 compiler SHA-256. Enforce zero drift in CI via `maraca lock --check`, `--locked`, and offline `--frozen`. |
 | **Zero-trust `[policy]` (`used_functional` default)** | Call-site contract auditing lets you adopt partially verified crates (e.g. async runtimes) safely whenever every function **your crate calls** has machine-checked AnTT contracts — or tighten to `full_functional` / `strict` with per-crate allowlists and vacuous-contract rejection. |
 | **Proof-Checked SemVer & second-kernel recheck** | `maraca diff --fail-on-weakening` and `maraca update` block upgrades that weaken `ensures`, strengthen `requires`, or add `unsafe`/`extern`. `maraca shake --recheck-core` independently rechecks theorems via `antt-core`. |

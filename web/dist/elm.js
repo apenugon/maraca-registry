@@ -13917,7 +13917,7 @@ var $author$project$Views$docsView = function (model) {
 							[
 								$elm$html$Html$Attributes$class('panel docs-trust-card')
 							]),
-						$author$project$Views$renderMarkdown('\nBuilding with Rattle should not require a 4-hour Bazel bootstrap or blind trust in unverified third-party packages. **maraca** is built specifically for formal-verification workflows — for both human engineers and AI coding swarms:\n\n| Pillar | What maraca provides |\n|---|---|\n| **Zero-Bazel native driver, zero runtime deps** | Static Linux x86-64 and native macOS Apple Silicon binaries drive `rattle` and `antt` directly (~2s incremental builds). No Bazel, Homebrew, Rust, Python, or external `zstd` needed. |\n| **Only formally verified build system (Bazel is not verified)** | Bazel is millions of lines of unverified Java/Starlark. **maraca** replaces Bazel completely and formally proves its build-system & package-manager core in Rattle + AnTT: `maraca_core` (15/15 `#[total]` public functions, 0 axioms, 0 holes) and whole-program-verified x86-64 ELF `maraca_planner` (`maraca install maraca_planner`), proving subcommand routing, zero-Bazel step ordering, stale-cache purging, workspace DAG waves, `[policy]` verdicts, and contract-weakening diffs (leaving only OS child-process spawning outside Rattle 0.1.0\'s single-process syscall theorem). |\n| **Proof-pinned reproducible lockfile (`maraca.lock`)** | Pins exact versions, tarball/Git commit SHA-256 digests, proof certificates (`proved`, `axioms`, `proof_holes`), and Stage-5 compiler SHA-256. Enforce zero drift in CI via `maraca lock --check`, `--locked`, and offline `--frozen`. |\n| **Zero-trust `[policy]` (`used_functional` default)** | Call-site contract auditing lets you adopt partially verified crates (e.g. async runtimes) safely whenever every function **your crate calls** has machine-checked AnTT contracts — or tighten to `full_functional` / `strict` with per-crate allowlists and vacuous-contract rejection. |\n| **Proof-Checked SemVer & second-kernel recheck** | `maraca diff --fail-on-weakening` and `maraca update` block upgrades that weaken `ensures`, strengthen `requires`, or add `unsafe`/`extern`. `maraca shake --recheck-core` independently rechecks theorems via `antt-core`. |\n| **Workspaces, MCP & AI Agent Swarms** | `[workspace]` monorepos, `maraca plan --json` parallel swarm waves, built-in 9-tool MCP stdio server (`maraca mcp`), `maraca doctor`, `maraca inspect`, `maraca shake --brief`, `/llms.txt`, `/skill.md`, and `apenugon/setup-maraca@v1`. |\n| **Sandboxed `Verified Together ✓` Registry + BYO Compiler** | Every upload to `maraca.dev` is re-proved in an isolated sandbox with its transitive closure and tagged with hardware benchmarks — or point `MARACA_RATTLE_DIR` at your own locally bootstrapped `anthropics/rattle` checkout for full trust independence. |\n'))
+						$author$project$Views$renderMarkdown('\nBuilding with Rattle should not require a 4-hour Bazel bootstrap or blind trust in unverified third-party packages. **maraca** is built specifically for formal-verification workflows — for both human engineers and AI coding swarms:\n\n| Pillar | What maraca provides |\n|---|---|\n| **Zero-Bazel native driver, zero runtime deps** | Static Linux x86-64 and native macOS Apple Silicon binaries drive `rattle` and `antt` directly (~2s incremental builds). No Bazel, Homebrew, Rust, Python, or external `zstd` needed. |\n| **Only formally verified build system (Bazel is not verified)** | Bazel is millions of lines of unverified Java/Starlark. **maraca** replaces Bazel completely and formally proves its build-system & package-manager core in Rattle + AnTT: `maraca_core` (18/18 `#[total]` public functions, 0 axioms, 0 holes) and whole-program-verified x86-64 ELF `maraca_planner` (`maraca install maraca_planner`), proving subcommand routing, zero-Bazel step ordering, stale-cache purging, workspace DAG waves, `[policy]` verdicts, lockfile drift gates, and contract-weakening diffs (leaving only OS child-process spawning outside Rattle 0.1.0\'s single-process syscall theorem). |\n| **Zero-trust server-side verification & honest spec grading** | Unlike tarball-only registries, `maraca.dev` never trusts client-submitted proofs. Every upload is recompiled, proved, and tested from source inside an offline sandbox with its entire transitive dependency closure (`✓ Verified Together`), statically audited for 0 axioms / 0 proof holes, and graded per-`pub fn` for **value-level spec compliance** vs. bounds-only contracts — backed locally by AnTT proof-level mutation testing (`maraca shake --mutate`). |\n| **Proof-pinned reproducible lockfile (`maraca.lock`)** | Pins exact versions, tarball/Git commit SHA-256 digests, proof certificates (`proved`, `axioms`, `proof_holes`), and Stage-5 compiler SHA-256. Enforce zero drift in CI via `maraca lock --check`, `--locked`, and offline `--frozen`. |\n| **Zero-trust `[policy]` (`used_functional` default)** | Call-site contract auditing lets you adopt partially verified crates (e.g. async runtimes) safely whenever every function **your crate calls** has machine-checked AnTT contracts — or tighten to `full_functional` / `strict` with per-crate allowlists and vacuous-contract rejection. |\n| **Proof-Checked SemVer & second-kernel recheck** | `maraca diff --fail-on-weakening` and `maraca update` block upgrades that weaken `ensures`, strengthen `requires`, or add `unsafe`/`extern`. `maraca shake --recheck-core` independently rechecks theorems via `antt-core`. |\n| **Workspaces, MCP & AI Agent Swarms** | `[workspace]` monorepos, `maraca plan --json` parallel swarm waves, built-in 9-tool MCP stdio server (`maraca mcp`), `maraca doctor`, `maraca inspect`, `maraca shake --brief`, `/llms.txt`, `/skill.md`, and `apenugon/setup-maraca@v1`. |\n| **Sandboxed `Verified Together ✓` Registry + BYO Compiler** | Every upload to `maraca.dev` is re-proved in an isolated sandbox with its transitive closure and tagged with hardware benchmarks — or point `MARACA_RATTLE_DIR` at your own locally bootstrapped `anthropics/rattle` checkout for full trust independence. |\n'))
 					])),
 				A2(
 				$elm$html$Html$div,
@@ -16068,6 +16068,480 @@ var $author$project$Views$homeView = function (model) {
 																$elm$html$Html$text('MARACA_RATTLE_DIR')
 															])),
 														$elm$html$Html$text(' BYO compiler.')
+													]))
+											]))
+									]))
+							])),
+						A2(
+						$elm$html$Html$div,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('dir-panel'),
+								A2($elm$html$Html$Attributes$style, 'margin-bottom', '1.25rem')
+							]),
+						_List_fromArray(
+							[
+								A2(
+								$elm$html$Html$div,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('dir-panel-head')
+									]),
+								_List_fromArray(
+									[
+										A2(
+										$elm$html$Html$h2,
+										_List_fromArray(
+											[
+												$elm$html$Html$Attributes$class('dir-panel-title')
+											]),
+										_List_fromArray(
+											[
+												$elm$html$Html$text('Zero-Trust Registry Verification — What maraca.dev Checks on Every Publish')
+											])),
+										A2(
+										$elm$html$Html$a,
+										_List_fromArray(
+											[
+												$elm$html$Html$Attributes$class('dir-panel-more'),
+												$elm$html$Html$Attributes$href('#/docs'),
+												$elm$html$Html$Events$onClick(
+												$author$project$Types$NavigateTo($author$project$Types$QuickStart))
+											]),
+										_List_fromArray(
+											[
+												$elm$html$Html$text('Verification tiers & --mutate →')
+											]))
+									])),
+								A2(
+								$elm$html$Html$div,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('docs-compare-grid'),
+										A2($elm$html$Html$Attributes$style, 'padding', '1rem')
+									]),
+								_List_fromArray(
+									[
+										A2(
+										$elm$html$Html$div,
+										_List_fromArray(
+											[
+												$elm$html$Html$Attributes$class('panel docs-concept-card')
+											]),
+										_List_fromArray(
+											[
+												A2(
+												$elm$html$Html$div,
+												_List_fromArray(
+													[
+														$elm$html$Html$Attributes$class('docs-concept-head')
+													]),
+												_List_fromArray(
+													[
+														A2(
+														$elm$html$Html$span,
+														_List_fromArray(
+															[
+																$elm$html$Html$Attributes$class('kind-pill kind-lib'),
+																A2($elm$html$Html$Attributes$style, 'flex-shrink', '0')
+															]),
+														_List_fromArray(
+															[
+																$elm$html$Html$text('01')
+															])),
+														A2(
+														$elm$html$Html$h3,
+														_List_fromArray(
+															[
+																$elm$html$Html$Attributes$class('docs-concept-title')
+															]),
+														_List_fromArray(
+															[
+																$elm$html$Html$text('Offline Sandbox Re-Build')
+															]))
+													])),
+												A2(
+												$elm$html$Html$p,
+												_List_fromArray(
+													[
+														$elm$html$Html$Attributes$class('docs-concept-body')
+													]),
+												_List_fromArray(
+													[
+														$elm$html$Html$text('We never trust client-submitted badges. Every publish is unpacked in a network-disabled, memory- and time-capped sandbox, recompiled from source, proved by Rattle + AnTT, and unit-tested before acceptance.')
+													]))
+											])),
+										A2(
+										$elm$html$Html$div,
+										_List_fromArray(
+											[
+												$elm$html$Html$Attributes$class('panel docs-concept-card')
+											]),
+										_List_fromArray(
+											[
+												A2(
+												$elm$html$Html$div,
+												_List_fromArray(
+													[
+														$elm$html$Html$Attributes$class('docs-concept-head')
+													]),
+												_List_fromArray(
+													[
+														A2(
+														$elm$html$Html$span,
+														_List_fromArray(
+															[
+																$elm$html$Html$Attributes$class('kind-pill kind-bin'),
+																A2($elm$html$Html$Attributes$style, 'flex-shrink', '0')
+															]),
+														_List_fromArray(
+															[
+																$elm$html$Html$text('02')
+															])),
+														A2(
+														$elm$html$Html$h3,
+														_List_fromArray(
+															[
+																$elm$html$Html$Attributes$class('docs-concept-title')
+															]),
+														_List_fromArray(
+															[
+																$elm$html$Html$text('Transitive Closure Pinning')
+															]))
+													])),
+												A2(
+												$elm$html$Html$p,
+												_List_fromArray(
+													[
+														$elm$html$Html$Attributes$class('docs-concept-body')
+													]),
+												_List_fromArray(
+													[
+														$elm$html$Html$text('Every package and all transitive dependencies are staged together and verified under the identical Stage-5 compiler SHA-256 ('),
+														A2(
+														$elm$html$Html$strong,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('✓ Verified Together (N)')
+															])),
+														$elm$html$Html$text('), ruling out interface skew.')
+													]))
+											])),
+										A2(
+										$elm$html$Html$div,
+										_List_fromArray(
+											[
+												$elm$html$Html$Attributes$class('panel docs-concept-card')
+											]),
+										_List_fromArray(
+											[
+												A2(
+												$elm$html$Html$div,
+												_List_fromArray(
+													[
+														$elm$html$Html$Attributes$class('docs-concept-head')
+													]),
+												_List_fromArray(
+													[
+														A2(
+														$elm$html$Html$span,
+														_List_fromArray(
+															[
+																$elm$html$Html$Attributes$class('kind-pill kind-root'),
+																A2($elm$html$Html$Attributes$style, 'flex-shrink', '0')
+															]),
+														_List_fromArray(
+															[
+																$elm$html$Html$text('03')
+															])),
+														A2(
+														$elm$html$Html$h3,
+														_List_fromArray(
+															[
+																$elm$html$Html$Attributes$class('docs-concept-title')
+															]),
+														_List_fromArray(
+															[
+																$elm$html$Html$text('Zero Axioms & Zero Holes Gate')
+															]))
+													])),
+												A2(
+												$elm$html$Html$p,
+												_List_fromArray(
+													[
+														$elm$html$Html$Attributes$class('docs-concept-body')
+													]),
+												_List_fromArray(
+													[
+														$elm$html$Html$text('Every '),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('.antt')
+															])),
+														$elm$html$Html$text(' file in '),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('specs/')
+															])),
+														$elm$html$Html$text(', '),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('proofs/')
+															])),
+														$elm$html$Html$text(', and '),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('lemmas/')
+															])),
+														$elm$html$Html$text(' is statically audited for admitted axioms, '),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('?')
+															])),
+														$elm$html$Html$text(' proof holes, and unproved modules — any hole rejects the upload.')
+													]))
+											])),
+										A2(
+										$elm$html$Html$div,
+										_List_fromArray(
+											[
+												$elm$html$Html$Attributes$class('panel docs-concept-card')
+											]),
+										_List_fromArray(
+											[
+												A2(
+												$elm$html$Html$div,
+												_List_fromArray(
+													[
+														$elm$html$Html$Attributes$class('docs-concept-head')
+													]),
+												_List_fromArray(
+													[
+														A2(
+														$elm$html$Html$span,
+														_List_fromArray(
+															[
+																$elm$html$Html$Attributes$class('kind-pill kind-lib'),
+																A2($elm$html$Html$Attributes$style, 'flex-shrink', '0')
+															]),
+														_List_fromArray(
+															[
+																$elm$html$Html$text('04')
+															])),
+														A2(
+														$elm$html$Html$h3,
+														_List_fromArray(
+															[
+																$elm$html$Html$Attributes$class('docs-concept-title')
+															]),
+														_List_fromArray(
+															[
+																$elm$html$Html$text('Value-Level Spec Grading')
+															]))
+													])),
+												A2(
+												$elm$html$Html$p,
+												_List_fromArray(
+													[
+														$elm$html$Html$Attributes$class('docs-concept-body')
+													]),
+												_List_fromArray(
+													[
+														$elm$html$Html$text('No inflated badges. Every '),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('pub fn')
+															])),
+														$elm$html$Html$text(' is graded against '),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('specs/*.antt')
+															])),
+														$elm$html$Html$text(' to separate '),
+														A2(
+														$elm$html$Html$strong,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('★ Fully Spec-Verified')
+															])),
+														$elm$html$Html$text(' from '),
+														A2(
+														$elm$html$Html$strong,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('◐ Partial (Bounds & Safety)')
+															])),
+														$elm$html$Html$text(', listing every weak function publicly.')
+													]))
+											])),
+										A2(
+										$elm$html$Html$div,
+										_List_fromArray(
+											[
+												$elm$html$Html$Attributes$class('panel docs-concept-card')
+											]),
+										_List_fromArray(
+											[
+												A2(
+												$elm$html$Html$div,
+												_List_fromArray(
+													[
+														$elm$html$Html$Attributes$class('docs-concept-head')
+													]),
+												_List_fromArray(
+													[
+														A2(
+														$elm$html$Html$span,
+														_List_fromArray(
+															[
+																$elm$html$Html$Attributes$class('kind-pill kind-bin'),
+																A2($elm$html$Html$Attributes$style, 'flex-shrink', '0')
+															]),
+														_List_fromArray(
+															[
+																$elm$html$Html$text('05')
+															])),
+														A2(
+														$elm$html$Html$h3,
+														_List_fromArray(
+															[
+																$elm$html$Html$Attributes$class('docs-concept-title')
+															]),
+														_List_fromArray(
+															[
+																$elm$html$Html$text('Proof Mutation Testing')
+															]))
+													])),
+												A2(
+												$elm$html$Html$p,
+												_List_fromArray(
+													[
+														$elm$html$Html$Attributes$class('docs-concept-body')
+													]),
+												_List_fromArray(
+													[
+														$elm$html$Html$text('Run '),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('maraca shake --mutate')
+															])),
+														$elm$html$Html$text(' to sabotage every '),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('pub fn')
+															])),
+														$elm$html$Html$text(' body ('),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('false')
+															])),
+														$elm$html$Html$text(', '),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('None')
+															])),
+														$elm$html$Html$text(', '),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('0')
+															])),
+														$elm$html$Html$text(', flipped ops) under AnTT — proving your contracts reject broken code.')
+													]))
+											])),
+										A2(
+										$elm$html$Html$div,
+										_List_fromArray(
+											[
+												$elm$html$Html$Attributes$class('panel docs-concept-card')
+											]),
+										_List_fromArray(
+											[
+												A2(
+												$elm$html$Html$div,
+												_List_fromArray(
+													[
+														$elm$html$Html$Attributes$class('docs-concept-head')
+													]),
+												_List_fromArray(
+													[
+														A2(
+														$elm$html$Html$span,
+														_List_fromArray(
+															[
+																$elm$html$Html$Attributes$class('kind-pill kind-root'),
+																A2($elm$html$Html$Attributes$style, 'flex-shrink', '0')
+															]),
+														_List_fromArray(
+															[
+																$elm$html$Html$text('06')
+															])),
+														A2(
+														$elm$html$Html$h3,
+														_List_fromArray(
+															[
+																$elm$html$Html$Attributes$class('docs-concept-title')
+															]),
+														_List_fromArray(
+															[
+																$elm$html$Html$text('Transparent Scope Disclosure')
+															]))
+													])),
+												A2(
+												$elm$html$Html$p,
+												_List_fromArray(
+													[
+														$elm$html$Html$Attributes$class('docs-concept-body')
+													]),
+												_List_fromArray(
+													[
+														$elm$html$Html$text('Every package page separates what AnTT mathematically proved from what remains outside the kernel ('),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('#[unconfined]')
+															])),
+														$elm$html$Html$text(' syscalls, bounds-only functions, or tests) so you audit trust in seconds.')
 													]))
 											]))
 									]))
