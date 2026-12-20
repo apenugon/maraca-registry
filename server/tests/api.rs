@@ -1034,3 +1034,110 @@ pub fn double(x: u32) -> u32
     assert!(rep2["weak_functions"].as_array().unwrap().is_empty());
     assert!(rep2["upgrade_hints"].as_array().unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn world_board_anti_abuse_dedup_and_claim_conflict() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = make_app(dir.path());
+
+    // 1. Reject XSS/HTML markup in proposal
+    let bad = serde_json::json!({
+        "name": "<script>alert(1)</script>",
+        "category": "systems",
+        "tier": "library",
+        "replaces": "demo",
+        "why": "testing html markup rejection on the open board"
+    });
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::post("/api/v1/world/targets")
+                .header("content-type", "application/json")
+                .header("cf-connecting-ip", "203.0.113.10")
+                .body(Body::from(bad.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+
+    // 2. Create valid bounty
+    let good = serde_json::json!({
+        "id": "hn_test_bounty",
+        "name": "HN Test Bounty",
+        "category": "systems",
+        "tier": "library",
+        "replaces": "libc demo",
+        "why": "Verifying cache invalidation, upvote deduplication, and claim conflict handling"
+    });
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::post("/api/v1/world/targets")
+                .header("content-type", "application/json")
+                .header("cf-connecting-ip", "203.0.113.11")
+                .body(Body::from(good.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+
+    // 3. Upvote deduplicates per IP
+    let r1 = app
+        .clone()
+        .oneshot(
+            Request::post("/api/v1/world/targets/hn_test_bounty/upvote")
+                .header("cf-connecting-ip", "203.0.113.12")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(r1.status(), StatusCode::OK);
+    let j1: serde_json::Value = serde_json::from_str(&body_string(r1).await).unwrap();
+    assert_eq!(j1["upvotes"], 2);
+    assert_eq!(j1["already_upvoted"], false);
+
+    let r2 = app
+        .clone()
+        .oneshot(
+            Request::post("/api/v1/world/targets/hn_test_bounty/upvote")
+                .header("cf-connecting-ip", "203.0.113.12")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(r2.status(), StatusCode::OK);
+    let j2: serde_json::Value = serde_json::from_str(&body_string(r2).await).unwrap();
+    assert_eq!(j2["upvotes"], 2);
+    assert_eq!(j2["already_upvoted"], true);
+
+    // 4. First claim succeeds, second different claimant gets 409 Conflict
+    let c1 = app
+        .clone()
+        .oneshot(
+            Request::post("/api/v1/world/targets/hn_test_bounty/claim")
+                .header("content-type", "application/json")
+                .header("cf-connecting-ip", "203.0.113.13")
+                .body(Body::from(r#"{"claimed_by":"alice"}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(c1.status(), StatusCode::OK);
+
+    let c2 = app
+        .oneshot(
+            Request::post("/api/v1/world/targets/hn_test_bounty/claim")
+                .header("content-type", "application/json")
+                .header("cf-connecting-ip", "203.0.113.14")
+                .body(Body::from(r#"{"claimed_by":"bob"}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(c2.status(), StatusCode::CONFLICT);
+}
+

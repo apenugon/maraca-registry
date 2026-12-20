@@ -1,4 +1,4 @@
-module Views exposing (viewNavbar, viewHero, viewCategoryStrip, viewBoardHeader, viewFilterBar, viewBountyGrid, viewForm, viewFooter)
+module Views exposing (viewNavbar, viewHero, viewVerifiedShowcase, viewCategoryStrip, viewBoardHeader, viewFilterBar, viewBountyGrid, viewForm, viewProofStandard, viewFooter)
 
 import Html exposing (..)
 import Html.Attributes exposing (..)
@@ -63,9 +63,12 @@ copyPromptText targetId =
     "Read https://rewriteeverything.com/bounties/" ++ targetId ++ "/prompt.md and complete this verified Rattle bounty."
 
 
-copyInstallText : String -> String
-copyInstallText seed =
-    "maraca add " ++ seed
+copyInstallText : Maybe String -> String -> String
+copyInstallText seedKind seed =
+    if seedKind == Just "bin" then
+        "maraca install " ++ seed
+    else
+        "maraca add " ++ seed
 
 
 skillUrl : String
@@ -211,6 +214,66 @@ viewHero onCopy copiedText world =
 
 
 
+-- VERIFIED SHOWCASE (LIVE PROOF RIGHT ABOVE THE BOARD)
+
+
+viewVerifiedShowcase : List Target -> Int -> (() -> msg) -> Html msg
+viewVerifiedShowcase targets provedCount onShowFullSpec =
+    let
+        featuredIds =
+            [ "sha256", "blake3", "lz4", "tar", "url", "bitset" ]
+
+        featured =
+            List.filterMap
+                (\fid ->
+                    targets
+                        |> List.filter (\t -> t.id == fid && isVerifiedTarget t)
+                        |> List.head
+                )
+                featuredIds
+    in
+    if List.isEmpty featured then
+        text ""
+    else
+        section [ class "showcase" ]
+            [ div [ class "showcase__inner" ]
+                [ div [ class "showcase__head" ]
+                    [ div []
+                        [ span [ class "showcase__kicker" ] [ text "★ ALREADY PROVED & LIVE ON MARACA.DEV" ]
+                        , h2 [ class "showcase__title" ] [ text (String.fromInt provedCount ++ " targets already formally verified — inspect real proofs & benchmarks right now") ]
+                        ]
+                    , button [ class "btn btn--sm btn--outline-dark", onClick (onShowFullSpec ()) ]
+                        [ text "Filter to ★ Full Spec →" ]
+                    ]
+                , div [ class "showcase__grid" ]
+                    (List.map
+                        (\t ->
+                            let
+                                url = maracaUrl ++ "/#/seeds/" ++ t.maraca_seed
+                            in
+                            a [ class "showcase__card", href url, target "_blank", rel "noopener" ]
+                                [ div [ class "showcase__card-top" ]
+                                    [ strong [ class "showcase__name" ] [ text t.name ]
+                                    , span [ class "badge badge--green" ] [ text (statusLabel t.status) ]
+                                    ]
+                                , div [ class "showcase__replaces" ] [ text ("Replaces " ++ t.replaces) ]
+                                , div [ class "showcase__foot" ]
+                                    [ code [ class "showcase__seed" ] [ text ("maraca add " ++ t.maraca_seed) ]
+                                    , case t.best_bench of
+                                        Just b ->
+                                            span [ class "showcase__bench" ] [ text ("⚡ " ++ String.fromFloat b.ns_per_op ++ " ns/op") ]
+                                        Nothing ->
+                                            span [ class "showcase__bench" ] [ text "0 axioms · 0 holes ↗" ]
+                                    ]
+                                ]
+                        )
+                        featured
+                    )
+                ]
+            ]
+
+
+
 -- CATEGORY STRIP
 
 
@@ -261,11 +324,25 @@ viewCategoryStrip targets selectedCategory onSelectCategory =
                     [ text "All" ]
                     :: List.map
                         (\cat ->
+                            let
+                                isComplete = cat.total > 0 && cat.verified == cat.total
+                            in
                             button
-                                [ class ("cat-pill" ++ (if selectedCategory == Just cat.key then " cat-pill--active" else ""))
+                                [ class
+                                    ("cat-pill"
+                                        ++ (if selectedCategory == Just cat.key then " cat-pill--active" else if isComplete then " cat-pill--done" else "")
+                                    )
                                 , onClick (onSelectCategory (Just cat.key))
                                 ]
-                                [ text (cat.label ++ " " ++ String.fromInt cat.verified ++ "/" ++ String.fromInt cat.total) ]
+                                [ text
+                                    (cat.label
+                                        ++ " "
+                                        ++ String.fromInt cat.verified
+                                        ++ "/"
+                                        ++ String.fromInt cat.total
+                                        ++ (if isComplete then " ★" else "")
+                                    )
+                                ]
                         )
                         catStats
                 )
@@ -391,7 +468,7 @@ viewBountyCard copiedText claimingId claimHandleInput onUpvote onCopy onStartCla
                 maracaUrl ++ "/#/seeds/" ++ t.maraca_seed
             else
                 ""
-        installCmd = copyInstallText t.maraca_seed
+        installCmd = copyInstallText t.seed_kind t.maraca_seed
         promptCmd = copyPromptText t.id
         isClaimingThis = claimingId == Just t.id
     in
@@ -655,6 +732,34 @@ viewForm formOpen form onFormChange successMsg errorMsg submitMsg cancelMsg =
               else
                 text ""
             ]
+
+
+
+-- PROOF STANDARD & HONEST CAVEATS
+
+
+viewProofStandard : Html msg
+viewProofStandard =
+    section [ class "standard" ]
+        [ div [ class "standard__inner" ]
+            [ div [ class "standard__col" ]
+                [ h3 [ class "standard__title" ] [ text "What ★ FULL_SPEC Proves (Anti-Cheating Standard)" ]
+                , ul [ class "standard__list" ]
+                    [ li [] [ text "Every pub fn carries a machine-checked, value-level AnTT mathematical specification (not bounds/length-only or vacuous contracts)." ]
+                    , li [] [ text "0 axioms, 0 proof holes, and 0 unsafe blocks — re-compiled, re-proved, and unit-tested inside maraca.dev's offline sandbox." ]
+                    , li [] [ text "100.0% AnTT proof-level mutation kill rate (`maraca audit --mutate`): sabotaged function bodies must fail verification." ]
+                    ]
+                ]
+            , div [ class "standard__col standard__col--caveat" ]
+                [ h3 [ class "standard__title" ] [ text "Honest Scope & Research-Preview Caveats" ]
+                , ul [ class "standard__list" ]
+                    [ li [] [ text "Upstream Rattle and AnTT are unaudited research previews with known holes — do not deploy in production or trust them on hostile inputs yet." ]
+                    , li [] [ text "OS/network syscalls inside #[unconfined] entrypoints sit outside the AnTT kernel; pure protocol/crypto logic is proved inside it." ]
+                    , li [] [ text "This entire website, the 96-target catalog, the `rtw` CLI, and `maraca` are 100% open source (Apache-2.0) — PRs and Discord collaborators welcome." ]
+                    ]
+                ]
+            ]
+        ]
 
 
 

@@ -1172,3 +1172,184 @@ code {
     padding: 16px 16px 0;
   }
 }
+
+/* --- Verified Showcase Strip, Complete Category Pills & Honest Standard --- */
+.showcase {
+  background: #FFFFFF;
+  border-bottom: 1px solid #E2E8F0;
+}
+
+.showcase__inner {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+.showcase__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.showcase__kicker {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #059669;
+  margin-bottom: 4px;
+}
+
+.showcase__title {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.showcase__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.showcase__card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-left: 3px solid #10B981;
+  border-radius: 10px;
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.1s;
+}
+
+.showcase__card:hover {
+  border-color: #10B981;
+  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.12);
+  transform: translateY(-1px);
+}
+
+.showcase__card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.showcase__name {
+  font-size: 0.9rem;
+  color: #0F172A;
+}
+
+.showcase__replaces {
+  font-size: 0.78rem;
+  color: #64748B;
+}
+
+.showcase__foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+
+.showcase__seed {
+  font-size: 0.74rem;
+  color: #065F46;
+  background: #ECFDF5;
+  padding: 2px 7px;
+  border-radius: 4px;
+}
+
+.showcase__bench {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #475569;
+}
+
+.cat-pill--done {
+  background: #ECFDF5 !important;
+  color: #065F46 !important;
+  border-color: #A7F3D0 !important;
+  font-weight: 600;
+}
+
+.notice-bar {
+  max-width: 1232px;
+  margin: 12px auto 0;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: #EEF2FF;
+  border: 1px solid #C7D2FE;
+  color: #3730A3;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.standard {
+  max-width: 1280px;
+  margin: 24px auto 0;
+  padding: 0 24px;
+}
+
+.standard__inner {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.standard__col {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 20px 24px;
+}
+
+.standard__col--caveat {
+  background: #FFFBEB;
+  border-color: #FDE68A;
+}
+
+.standard__title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #0F172A;
+  margin-bottom: 10px;
+}
+
+.standard__list {
+  padding-left: 18px;
+  font-size: 0.84rem;
+  color: #475569;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  line-height: 1.55;
+}
+
+@media (max-width: 960px) {
+  .showcase__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .standard__inner {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .showcase__inner {
+    padding: 16px;
+  }
+  .showcase__grid {
+    grid-template-columns: 1fr;
+  }
+  .standard {
+    padding: 0 16px;
+  }
+}

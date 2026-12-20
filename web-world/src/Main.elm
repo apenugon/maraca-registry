@@ -31,6 +31,7 @@ type alias Model =
     , copyFeedback : Maybe String
     , claimingId : Maybe String
     , claimHandleInput : String
+    , claimNotice : Maybe String
     }
 
 
@@ -66,6 +67,7 @@ initialModel =
     , copyFeedback = Nothing
     , claimingId = Nothing
     , claimHandleInput = ""
+    , claimNotice = Nothing
     }
 
 
@@ -195,10 +197,27 @@ update msg model =
                 updatedWorld =
                     { w | targets = updatedTargets }
             in
-            ( { model | world = updatedWorld }, Cmd.none )
+            ( { model
+                | world = updatedWorld
+                , claimNotice = Just ("Claimed `" ++ resp.id ++ "` as " ++ resp.claimed_by ++ " — coordinate in Discord if you want collaborators!")
+              }
+            , Cmd.none
+            )
 
-        GotClaimResponse (Err _) ->
-            ( model, Cmd.none )
+        GotClaimResponse (Err err) ->
+            let
+                msgText =
+                    case err of
+                        Http.BadStatus 409 ->
+                            "That bounty is already claimed or verified — check Discord to collaborate or pick another open target."
+
+                        Http.BadStatus 429 ->
+                            "Rate limit reached (max 10 claims per 10 minutes). Please wait a moment and try again."
+
+                        _ ->
+                            "Could not claim bounty: " ++ httpErrorToString err
+            in
+            ( { model | claimNotice = Just msgText }, Cmd.none )
 
         CopyToClipboard text ->
             ( { model | copyFeedback = Just text }, copyToClipboard text )
@@ -255,10 +274,16 @@ applyFilters targets filters =
                 else
                     let
                         q = String.toLower filters.search
+                        cveHit =
+                            List.any (\c -> String.contains q (String.toLower c)) t.cves
                         inMatch =
-                            String.contains q (String.toLower t.name)
+                            String.contains q (String.toLower t.id)
+                                || String.contains q (String.toLower t.name)
                                 || String.contains q (String.toLower t.replaces)
                                 || String.contains q (String.toLower t.why)
+                                || String.contains q (String.toLower t.maraca_seed)
+                                || String.contains q (String.toLower t.note)
+                                || cveHit
                     in
                     inMatch
             )
@@ -284,11 +309,20 @@ view model =
             text ""
         , viewNavbar provedCount model.world.total ToggleForm
         , viewHero CopyToClipboard model.copyFeedback model.world
+        , viewVerifiedShowcase
+            model.world.targets
+            provedCount
+            (\() -> SetFilters { tier = Nothing, status = Just FullSpec, search = "", category = Nothing })
         , viewCategoryStrip
             model.world.targets
             model.filters.category
             SetCategory
         , viewBoardHeader (List.length filteredTargets) model.world.total model.formOpen ToggleForm
+        , case model.claimNotice of
+            Just notice ->
+                div [ class "notice-bar" ] [ text notice ]
+            Nothing ->
+                text ""
         , viewForm
             model.formOpen
             model.form
@@ -309,6 +343,7 @@ view model =
             CancelClaim
             SetClaimHandle
             ConfirmClaim
+        , viewProofStandard
         , viewFooter
         ]
 

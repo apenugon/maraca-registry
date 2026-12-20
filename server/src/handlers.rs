@@ -649,6 +649,8 @@ pub async fn publish_seed(
         .map(|a| a.username().to_string())
         .unwrap_or_else(|| "maraca-official".to_string());
 
+    invalidate_world_cache();
+
     (
         StatusCode::CREATED,
         Json(serde_json::json!({
@@ -2467,7 +2469,107 @@ async fn seed_has_full_spec_policy(state: &S, seed_name: &str, version: &str) ->
     false
 }
 
+struct CachedWorldJson {
+    json: String,
+    built_at: std::time::Instant,
+}
+
+struct WorldGuardState {
+    /// Cached serialized `/api/v1/world` JSON payload (10s TTL, invalidated on any write).
+    cache: Option<CachedWorldJson>,
+    /// Per-IP timestamps of recent bounty creations (sliding 10-min window).
+    create_hits: std::collections::HashMap<String, Vec<std::time::Instant>>,
+    /// Per-IP timestamps of recent claims (sliding 10-min window).
+    claim_hits: std::collections::HashMap<String, Vec<std::time::Instant>>,
+    /// Deduplication map for upvotes: `(ip, target_id) -> last_upvote_instant` (24h window).
+    upvote_dedup: std::collections::HashMap<(String, String), std::time::Instant>,
+}
+
+fn world_guard() -> &'static std::sync::Mutex<WorldGuardState> {
+    static GUARD: std::sync::OnceLock<std::sync::Mutex<WorldGuardState>> =
+        std::sync::OnceLock::new();
+    GUARD.get_or_init(|| {
+        std::sync::Mutex::new(WorldGuardState {
+            cache: None,
+            create_hits: std::collections::HashMap::new(),
+            claim_hits: std::collections::HashMap::new(),
+            upvote_dedup: std::collections::HashMap::new(),
+        })
+    })
+}
+
+pub fn invalidate_world_cache() {
+    if let Ok(mut g) = world_guard().lock() {
+        g.cache = None;
+    }
+}
+
+fn extract_client_ip(headers: &HeaderMap) -> String {
+    if let Some(ip) = headers
+        .get("cf-connecting-ip")
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        return ip.to_string();
+    }
+    if let Some(xff) = headers
+        .get("x-forwarded-for")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.split(',').next())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        return xff.to_string();
+    }
+    "local".to_string()
+}
+
+fn check_rate_limit(
+    map: &mut std::collections::HashMap<String, Vec<std::time::Instant>>,
+    ip: &str,
+    max_per_window: usize,
+    window: std::time::Duration,
+) -> bool {
+    let now = std::time::Instant::now();
+    // Bound memory under distributed bot storms.
+    if map.len() > 10_000 {
+        map.retain(|_, v| {
+            v.retain(|t| now.duration_since(*t) < window);
+            !v.is_empty()
+        });
+    }
+    let entry = map.entry(ip.to_string()).or_default();
+    entry.retain(|t| now.duration_since(*t) < window);
+    if entry.len() >= max_per_window {
+        return false;
+    }
+    entry.push(now);
+    true
+}
+
+fn contains_unsafe_markup(s: &str) -> bool {
+    s.contains('<') || s.contains('>') || s.contains('\0')
+}
+
 pub async fn world_tracker(State(state): State<S>) -> Response {
+    // Fast path: serve pre-serialized JSON from 10s in-memory cache (HN hug-of-death proof).
+    if let Ok(g) = world_guard().lock() {
+        if let Some(ref c) = g.cache {
+            if c.built_at.elapsed() < std::time::Duration::from_secs(10) {
+                return (
+                    StatusCode::OK,
+                    [
+                        (header::CONTENT_TYPE, "application/json; charset=utf-8".to_string()),
+                        (header::CACHE_CONTROL, "public, max-age=5".to_string()),
+                    ],
+                    Body::from(c.json.clone()),
+                )
+                    .into_response();
+            }
+        }
+    }
+
     let items = match state.storage.list_world_targets() {
         Ok(v) if !v.is_empty() => v,
         Ok(_) => {
@@ -2572,7 +2674,7 @@ pub async fn world_tracker(State(state): State<S>) -> Response {
     }
 
     let total = targets.len();
-    Json(serde_json::json!({
+    let payload = serde_json::json!({
         "total": total,
         "full_spec": full_spec_count,
         "verified": verified_count,
@@ -2583,8 +2685,23 @@ pub async fn world_tracker(State(state): State<S>) -> Response {
         "skill_url": "https://rewriteeverything.com/skill.md",
         "discord_url": "https://discord.gg/ZqFTvpWVJ",
         "targets": targets,
-    }))
-    .into_response()
+    });
+    let serialized = serde_json::to_string(&payload).unwrap_or_else(|_| "{}".to_string());
+    if let Ok(mut g) = world_guard().lock() {
+        g.cache = Some(CachedWorldJson {
+            json: serialized.clone(),
+            built_at: std::time::Instant::now(),
+        });
+    }
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "application/json; charset=utf-8".to_string()),
+            (header::CACHE_CONTROL, "public, max-age=5".to_string()),
+        ],
+        Body::from(serialized),
+    )
+        .into_response()
 }
 
 #[derive(Debug, Deserialize)]
@@ -2626,6 +2743,33 @@ pub async fn create_world_target(
     }
     if why.len() < 10 || why.len() > 500 {
         return err_json(StatusCode::BAD_REQUEST, "why must be 10..=500 characters");
+    }
+    if contains_unsafe_markup(name)
+        || contains_unsafe_markup(replaces)
+        || contains_unsafe_markup(why)
+        || contains_unsafe_markup(&req.submitted_by)
+    {
+        return err_json(StatusCode::BAD_REQUEST, "angle brackets / HTML markup are not allowed");
+    }
+    let ip = extract_client_ip(&headers);
+    if let Ok(mut g) = world_guard().lock() {
+        if !check_rate_limit(
+            &mut g.create_hits,
+            &ip,
+            5,
+            std::time::Duration::from_secs(600),
+        ) {
+            return err_json(
+                StatusCode::TOO_MANY_REQUESTS,
+                "rate limit reached (max 5 new bounties per 10 minutes per IP)",
+            );
+        }
+    }
+    if state.storage.list_world_targets().map(|v| v.len()).unwrap_or(0) >= 500 {
+        return err_json(
+            StatusCode::TOO_MANY_REQUESTS,
+            "bounty board capacity reached — coordinate new additions in Discord (https://discord.gg/ZqFTvpWVJ)",
+        );
     }
     if !is_valid_world_category(&category) {
         return err_json(
@@ -2694,16 +2838,19 @@ pub async fn create_world_target(
     };
 
     match state.storage.insert_world_target(&rec) {
-        Ok(true) => (
-            StatusCode::CREATED,
-            Json(serde_json::json!({
-                "ok": true,
-                "id": id,
-                "agent_prompt_url": format!("https://rewriteeverything.com/bounties/{id}/prompt.md"),
-                "target": rec,
-            })),
-        )
-            .into_response(),
+        Ok(true) => {
+            invalidate_world_cache();
+            (
+                StatusCode::CREATED,
+                Json(serde_json::json!({
+                    "ok": true,
+                    "id": id,
+                    "agent_prompt_url": format!("https://rewriteeverything.com/bounties/{id}/prompt.md"),
+                    "target": rec,
+                })),
+            )
+                .into_response()
+        }
         Ok(false) => err_json(
             StatusCode::CONFLICT,
             format!("bounty `{id}` already exists on the board"),
@@ -2714,15 +2861,53 @@ pub async fn create_world_target(
 
 pub async fn upvote_world_target(
     State(state): State<S>,
+    headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Response {
+    let ip = extract_client_ip(&headers);
+    let already_upvoted = if let Ok(mut g) = world_guard().lock() {
+        let now = std::time::Instant::now();
+        let day = std::time::Duration::from_secs(86_400);
+        if g.upvote_dedup.len() > 50_000 {
+            g.upvote_dedup.retain(|_, t| now.duration_since(*t) < day);
+        }
+        let key = (ip, id.clone());
+        match g.upvote_dedup.get(&key) {
+            Some(ts) if now.duration_since(*ts) < day => true,
+            _ => {
+                g.upvote_dedup.insert(key, now);
+                false
+            }
+        }
+    } else {
+        false
+    };
+
+    if already_upvoted {
+        return match state.storage.get_world_target(&id) {
+            Ok(Some(t)) => Json(serde_json::json!({
+                "ok": true,
+                "id": id,
+                "upvotes": t.upvotes,
+                "already_upvoted": true,
+            }))
+            .into_response(),
+            Ok(None) => err_json(StatusCode::NOT_FOUND, format!("bounty `{id}` not found")),
+            Err(e) => err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
+        };
+    }
+
     match state.storage.upvote_world_target(&id) {
-        Ok(Some(upvotes)) => Json(serde_json::json!({
-            "ok": true,
-            "id": id,
-            "upvotes": upvotes,
-        }))
-        .into_response(),
+        Ok(Some(upvotes)) => {
+            invalidate_world_cache();
+            Json(serde_json::json!({
+                "ok": true,
+                "id": id,
+                "upvotes": upvotes,
+                "already_upvoted": false,
+            }))
+            .into_response()
+        }
         Ok(None) => err_json(StatusCode::NOT_FOUND, format!("bounty `{id}` not found")),
         Err(e) => err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
     }
@@ -2736,6 +2921,7 @@ pub struct ClaimWorldTargetRequest {
 
 pub async fn claim_world_target(
     State(state): State<S>,
+    headers: HeaderMap,
     Path(id): Path<String>,
     Json(req): Json<ClaimWorldTargetRequest>,
 ) -> Response {
@@ -2743,15 +2929,58 @@ pub async fn claim_world_target(
     if who.len() < 2 {
         return err_json(StatusCode::BAD_REQUEST, "claimed_by must be 2..=48 characters");
     }
+    if contains_unsafe_markup(&who) {
+        return err_json(StatusCode::BAD_REQUEST, "invalid characters in handle");
+    }
+    let ip = extract_client_ip(&headers);
+    if let Ok(mut g) = world_guard().lock() {
+        if !check_rate_limit(
+            &mut g.claim_hits,
+            &ip,
+            10,
+            std::time::Duration::from_secs(600),
+        ) {
+            return err_json(
+                StatusCode::TOO_MANY_REQUESTS,
+                "rate limit reached (max 10 claims per 10 minutes per IP)",
+            );
+        }
+    }
+
+    match state.storage.get_world_target(&id) {
+        Ok(Some(existing)) => {
+            if existing.status != "open" {
+                return err_json(
+                    StatusCode::CONFLICT,
+                    format!("`{id}` is already formally verified on maraca.dev!"),
+                );
+            }
+            if !existing.claimed_by.is_empty() && !existing.claimed_by.eq_ignore_ascii_case(&who) {
+                return err_json(
+                    StatusCode::CONFLICT,
+                    format!(
+                        "`{id}` is already claimed by `{}` — coordinate in Discord (https://discord.gg/ZqFTvpWVJ) or pick another open bounty",
+                        existing.claimed_by
+                    ),
+                );
+            }
+        }
+        Ok(None) => return err_json(StatusCode::NOT_FOUND, format!("bounty `{id}` not found")),
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
+    }
+
     let now = now_rfc3339();
     match state.storage.claim_world_target(&id, &who, &now) {
-        Ok(true) => Json(serde_json::json!({
-            "ok": true,
-            "id": id,
-            "claimed_by": who,
-            "claimed_at": now,
-        }))
-        .into_response(),
+        Ok(true) => {
+            invalidate_world_cache();
+            Json(serde_json::json!({
+                "ok": true,
+                "id": id,
+                "claimed_by": who,
+                "claimed_at": now,
+            }))
+            .into_response()
+        }
         Ok(false) => err_json(StatusCode::NOT_FOUND, format!("bounty `{id}` not found")),
         Err(e) => err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
     }
@@ -2805,14 +3034,17 @@ pub async fn complete_world_target(
     let note: String = req.note.trim().chars().take(300).collect();
 
     match state.storage.complete_world_target(&id, seed_name, status, &note) {
-        Ok(true) => Json(serde_json::json!({
-            "ok": true,
-            "id": id,
-            "maraca_seed": seed_name,
-            "version": latest.version,
-            "status": status,
-        }))
-        .into_response(),
+        Ok(true) => {
+            invalidate_world_cache();
+            Json(serde_json::json!({
+                "ok": true,
+                "id": id,
+                "maraca_seed": seed_name,
+                "version": latest.version,
+                "status": status,
+            }))
+            .into_response()
+        }
         Ok(false) => err_json(StatusCode::NOT_FOUND, format!("bounty `{id}` not found")),
         Err(e) => err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
     }
