@@ -80,7 +80,7 @@ flowchart TB
 
 ```sh
 cd web
-elm make src/Main.elm --optimize --output=dist/app.js
+elm make src/Main.elm --optimize --output=dist/elm.js
 ```
 
 ### 2. Build & run the Rust registry server

@@ -13743,7 +13743,7 @@ var $author$project$Views$docsView = function (model) {
 							]),
 						_List_fromArray(
 							[
-								$elm$html$Html$text('Documentation & Getting Started')
+								$elm$html$Html$text('Documentation & Reference')
 							])),
 						A2(
 						$elm$html$Html$p,
@@ -13753,7 +13753,7 @@ var $author$project$Views$docsView = function (model) {
 							]),
 						_List_fromArray(
 							[
-								$elm$html$Html$text('How Rattle seeds and AnTT roots work together — and how to install, verify, and publish.')
+								$elm$html$Html$text('Seeds, Programs, and AnTT Roots — plus verification tiers, zero-trust [policy] auditing, maraca.toml, and zero-Bazel workflows.')
 							]))
 					])),
 				A2(
@@ -13772,7 +13772,7 @@ var $author$project$Views$docsView = function (model) {
 							]),
 						_List_fromArray(
 							[
-								$elm$html$Html$text('Seeds & Roots: Two Kinds of Packages')
+								$elm$html$Html$text('Three Kinds of Packages')
 							])),
 						A2(
 						$elm$html$Html$p,
@@ -13790,23 +13790,47 @@ var $author$project$Views$docsView = function (model) {
 									[
 										$elm$html$Html$text('roots grow from seeds')
 									])),
-								$elm$html$Html$text('. Executable Rattle libraries are '),
+								$elm$html$Html$text('. Reusable Rattle libraries are '),
 								A2(
 								$elm$html$Html$strong,
 								_List_Nil,
 								_List_fromArray(
 									[
-										$elm$html$Html$text('seeds')
+										$elm$html$Html$text('Seeds')
 									])),
-								$elm$html$Html$text(', while the pure mathematical theories and proof libraries they build on are '),
+								$elm$html$Html$text(', installable executables are '),
 								A2(
 								$elm$html$Html$strong,
 								_List_Nil,
 								_List_fromArray(
 									[
-										$elm$html$Html$text('roots')
+										$elm$html$Html$text('Programs')
 									])),
-								$elm$html$Html$text('.')
+								$elm$html$Html$text(', and pure mathematical theories and proof libraries are '),
+								A2(
+								$elm$html$Html$strong,
+								_List_Nil,
+								_List_fromArray(
+									[
+										$elm$html$Html$text('AnTT Roots')
+									])),
+								$elm$html$Html$text('. All three are configured with '),
+								A2(
+								$elm$html$Html$code,
+								_List_Nil,
+								_List_fromArray(
+									[
+										$elm$html$Html$text('maraca.toml')
+									])),
+								$elm$html$Html$text(' (legacy '),
+								A2(
+								$elm$html$Html$code,
+								_List_Nil,
+								_List_fromArray(
+									[
+										$elm$html$Html$text('Seed.toml')
+									])),
+								$elm$html$Html$text(' remains fully supported).')
 							])),
 						A2(
 						$elm$html$Html$div,
@@ -13850,7 +13874,7 @@ var $author$project$Views$docsView = function (model) {
 													]),
 												_List_fromArray(
 													[
-														$elm$html$Html$text('Rattle Seeds')
+														$elm$html$Html$text('Rattle Seeds (Libraries)')
 													]))
 											])),
 										A2(
@@ -13861,7 +13885,15 @@ var $author$project$Views$docsView = function (model) {
 											]),
 										_List_fromArray(
 											[
-												$elm$html$Html$text('Executable Rattle libraries and programs — the equivalent of Rust crates, except every pure function can carry formal '),
+												$elm$html$Html$text('Reusable proof-carrying Rattle libraries ('),
+												A2(
+												$elm$html$Html$code,
+												_List_Nil,
+												_List_fromArray(
+													[
+														$elm$html$Html$text('kind = \"lib\"')
+													])),
+												$elm$html$Html$text('). Pure functions carry formal '),
 												A2(
 												$elm$html$Html$code,
 												_List_Nil,
@@ -13877,7 +13909,7 @@ var $author$project$Views$docsView = function (model) {
 													[
 														$elm$html$Html$text('ensures')
 													])),
-												$elm$html$Html$text(' contracts and struct invariants proved down to x86-64 Linux machine code.')
+												$elm$html$Html$text(' contracts checked by AnTT down to x86-64 Linux machine code.')
 											])),
 										A2(
 										$elm$html$Html$ul,
@@ -13904,7 +13936,7 @@ var $author$project$Views$docsView = function (model) {
 														_List_Nil,
 														_List_fromArray(
 															[
-																$elm$html$Html$text('Seed.toml')
+																$elm$html$Html$text('maraca.toml')
 															])),
 														$elm$html$Html$text(', '),
 														A2(
@@ -13914,15 +13946,7 @@ var $author$project$Views$docsView = function (model) {
 															[
 																$elm$html$Html$text('src/lib.rt')
 															])),
-														$elm$html$Html$text(' (or '),
-														A2(
-														$elm$html$Html$code,
-														_List_Nil,
-														_List_fromArray(
-															[
-																$elm$html$Html$text('src/main.rt')
-															])),
-														$elm$html$Html$text('), '),
+														$elm$html$Html$text(', '),
 														A2(
 														$elm$html$Html$code,
 														_List_Nil,
@@ -13949,49 +13973,23 @@ var $author$project$Views$docsView = function (model) {
 														_List_Nil,
 														_List_fromArray(
 															[
-																$elm$html$Html$text('Library vs. Binary: ')
+																$elm$html$Html$text('Usage: ')
 															])),
-														$elm$html$Html$text('Use '),
 														A2(
 														$elm$html$Html$code,
 														_List_Nil,
 														_List_fromArray(
 															[
-																$elm$html$Html$text('maraca new foo --lib')
+																$elm$html$Html$text('maraca add fin_money')
 															])),
-														$elm$html$Html$text(' for reusable libraries (imported via '),
+														$elm$html$Html$text(' then '),
 														A2(
 														$elm$html$Html$code,
 														_List_Nil,
 														_List_fromArray(
 															[
-																$elm$html$Html$text('maraca add foo')
-															])),
-														$elm$html$Html$text('), or '),
-														A2(
-														$elm$html$Html$code,
-														_List_Nil,
-														_List_fromArray(
-															[
-																$elm$html$Html$text('maraca new app')
-															])),
-														$elm$html$Html$text(' for runnable binaries (published as '),
-														A2(
-														$elm$html$Html$code,
-														_List_Nil,
-														_List_fromArray(
-															[
-																$elm$html$Html$text('kind = \"bin\"')
-															])),
-														$elm$html$Html$text(' and installed globally via '),
-														A2(
-														$elm$html$Html$code,
-														_List_Nil,
-														_List_fromArray(
-															[
-																$elm$html$Html$text('maraca install app')
-															])),
-														$elm$html$Html$text(').')
+																$elm$html$Html$text('use fin_money::Money;')
+															]))
 													])),
 												A2(
 												$elm$html$Html$li,
@@ -14023,28 +14021,235 @@ var $author$project$Views$docsView = function (model) {
 														$elm$html$Html$a,
 														_List_fromArray(
 															[
-																$elm$html$Html$Attributes$href('#/seeds/fin_allocate'),
+																$elm$html$Html$Attributes$href('#/seeds/sha256'),
 																$elm$html$Html$Events$onClick(
 																$author$project$Types$NavigateTo(
-																	$author$project$Types$SeedDetail('fin_allocate')))
+																	$author$project$Types$SeedDetail('sha256')))
 															]),
 														_List_fromArray(
 															[
-																$elm$html$Html$text('fin_allocate')
+																$elm$html$Html$text('sha256')
 															])),
 														$elm$html$Html$text(', '),
 														A2(
 														$elm$html$Html$a,
 														_List_fromArray(
 															[
-																$elm$html$Html$Attributes$href('#/seeds/rattle_dinero'),
+																$elm$html$Html$Attributes$href('#/seeds/rattle_async'),
 																$elm$html$Html$Events$onClick(
 																$author$project$Types$NavigateTo(
-																	$author$project$Types$SeedDetail('rattle_dinero')))
+																	$author$project$Types$SeedDetail('rattle_async')))
 															]),
 														_List_fromArray(
 															[
-																$elm$html$Html$text('rattle_dinero')
+																$elm$html$Html$text('rattle_async')
+															]))
+													]))
+											]))
+									])),
+								A2(
+								$elm$html$Html$div,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('panel docs-concept-card')
+									]),
+								_List_fromArray(
+									[
+										A2(
+										$elm$html$Html$div,
+										_List_fromArray(
+											[
+												$elm$html$Html$Attributes$class('docs-concept-head')
+											]),
+										_List_fromArray(
+											[
+												A2(
+												$elm$html$Html$span,
+												_List_fromArray(
+													[
+														$elm$html$Html$Attributes$class('kind-pill kind-bin')
+													]),
+												_List_fromArray(
+													[
+														$elm$html$Html$text('program')
+													])),
+												A2(
+												$elm$html$Html$h3,
+												_List_fromArray(
+													[
+														$elm$html$Html$Attributes$class('docs-concept-title')
+													]),
+												_List_fromArray(
+													[
+														$elm$html$Html$text('Rattle Programs (Binaries)')
+													]))
+											])),
+										A2(
+										$elm$html$Html$p,
+										_List_fromArray(
+											[
+												$elm$html$Html$Attributes$class('docs-concept-body')
+											]),
+										_List_fromArray(
+											[
+												$elm$html$Html$text('Runnable CLI applications and tools ('),
+												A2(
+												$elm$html$Html$code,
+												_List_Nil,
+												_List_fromArray(
+													[
+														$elm$html$Html$text('kind = \"bin\"')
+													])),
+												$elm$html$Html$text(') built from verified source directly into '),
+												A2(
+												$elm$html$Html$code,
+												_List_Nil,
+												_List_fromArray(
+													[
+														$elm$html$Html$text('~/.local/bin')
+													])),
+												$elm$html$Html$text(' via '),
+												A2(
+												$elm$html$Html$code,
+												_List_Nil,
+												_List_fromArray(
+													[
+														$elm$html$Html$text('maraca install')
+													])),
+												$elm$html$Html$text(' — no precompiled third-party binaries.')
+											])),
+										A2(
+										$elm$html$Html$ul,
+										_List_fromArray(
+											[
+												$elm$html$Html$Attributes$class('docs-concept-list')
+											]),
+										_List_fromArray(
+											[
+												A2(
+												$elm$html$Html$li,
+												_List_Nil,
+												_List_fromArray(
+													[
+														A2(
+														$elm$html$Html$strong,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('Layout: ')
+															])),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('maraca.toml')
+															])),
+														$elm$html$Html$text(' ('),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('kind = \"bin\"')
+															])),
+														$elm$html$Html$text('), '),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('src/main.rt')
+															])),
+														$elm$html$Html$text(', optional '),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('bin_name')
+															]))
+													])),
+												A2(
+												$elm$html$Html$li,
+												_List_Nil,
+												_List_fromArray(
+													[
+														A2(
+														$elm$html$Html$strong,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('Usage: ')
+															])),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('maraca install rattle_frost')
+															])),
+														$elm$html$Html$text(' or '),
+														A2(
+														$elm$html$Html$code,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('maraca run')
+															]))
+													])),
+												A2(
+												$elm$html$Html$li,
+												_List_Nil,
+												_List_fromArray(
+													[
+														A2(
+														$elm$html$Html$strong,
+														_List_Nil,
+														_List_fromArray(
+															[
+																$elm$html$Html$text('Examples: ')
+															])),
+														A2(
+														$elm$html$Html$a,
+														_List_fromArray(
+															[
+																$elm$html$Html$Attributes$href('#/seeds/rattle_frost'),
+																$elm$html$Html$Events$onClick(
+																$author$project$Types$NavigateTo(
+																	$author$project$Types$SeedDetail('rattle_frost')))
+															]),
+														_List_fromArray(
+															[
+																$elm$html$Html$text('rattle_frost')
+															])),
+														$elm$html$Html$text(', '),
+														A2(
+														$elm$html$Html$a,
+														_List_fromArray(
+															[
+																$elm$html$Html$Attributes$href('#/seeds/rzip'),
+																$elm$html$Html$Events$onClick(
+																$author$project$Types$NavigateTo(
+																	$author$project$Types$SeedDetail('rzip')))
+															]),
+														_List_fromArray(
+															[
+																$elm$html$Html$text('rzip')
+															])),
+														$elm$html$Html$text(', '),
+														A2(
+														$elm$html$Html$a,
+														_List_fromArray(
+															[
+																$elm$html$Html$Attributes$href('#/seeds/andrewframes'),
+																$elm$html$Html$Events$onClick(
+																$author$project$Types$NavigateTo(
+																	$author$project$Types$SeedDetail('andrewframes')))
+															]),
+														_List_fromArray(
+															[
+																$elm$html$Html$text('andrewframes')
 															]))
 													]))
 											]))
@@ -14083,7 +14288,7 @@ var $author$project$Views$docsView = function (model) {
 													]),
 												_List_fromArray(
 													[
-														$elm$html$Html$text('AnTT Roots')
+														$elm$html$Html$text('AnTT Roots (Proof Libraries)')
 													]))
 											])),
 										A2(
@@ -14094,7 +14299,15 @@ var $author$project$Views$docsView = function (model) {
 											]),
 										_List_fromArray(
 											[
-												$elm$html$Html$text('Pure formal proof and mathlib libraries written in AnTT (Rattle\'s dependent-type / cubical prover) — analogous to Lean\'s '),
+												$elm$html$Html$text('Pure formal mathematics and proof libraries written in AnTT ('),
+												A2(
+												$elm$html$Html$code,
+												_List_Nil,
+												_List_fromArray(
+													[
+														$elm$html$Html$text('kind = \"root\"')
+													])),
+												$elm$html$Html$text(') — analogous to Lean\'s '),
 												A2(
 												$elm$html$Html$code,
 												_List_Nil,
@@ -14102,7 +14315,7 @@ var $author$project$Views$docsView = function (model) {
 													[
 														$elm$html$Html$text('mathlib')
 													])),
-												$elm$html$Html$text('. Roots contain zero runtime code: only definitions, theorems, algebraic laws, and proof tactics.')
+												$elm$html$Html$text('. Zero runtime code: only definitions, theorems, algebraic laws, and tactics.')
 											])),
 										A2(
 										$elm$html$Html$ul,
@@ -14129,7 +14342,7 @@ var $author$project$Views$docsView = function (model) {
 														_List_Nil,
 														_List_fromArray(
 															[
-																$elm$html$Html$text('Seed.toml')
+																$elm$html$Html$text('maraca.toml')
 															])),
 														$elm$html$Html$text(' ('),
 														A2(
@@ -14166,33 +14379,16 @@ var $author$project$Views$docsView = function (model) {
 														_List_Nil,
 														_List_fromArray(
 															[
-																$elm$html$Html$text('How they\'re used: ')
+																$elm$html$Html$text('Usage: ')
 															])),
-														$elm$html$Html$text('Rattle specs and proofs import theorems from roots (integers, reals, separation logic, ownership, contracts, solvers) via '),
+														$elm$html$Html$text('Import theorems in specs/proofs via '),
 														A2(
 														$elm$html$Html$code,
 														_List_Nil,
 														_List_fromArray(
 															[
 																$elm$html$Html$text('ghost { from ... use ... };')
-															])),
-														$elm$html$Html$text(' or '),
-														A2(
-														$elm$html$Html$code,
-														_List_Nil,
-														_List_fromArray(
-															[
-																$elm$html$Html$text('from ... use ...')
-															])),
-														$elm$html$Html$text(' in '),
-														A2(
-														$elm$html$Html$code,
-														_List_Nil,
-														_List_fromArray(
-															[
-																$elm$html$Html$text('.antt')
-															])),
-														$elm$html$Html$text(' files.')
+															]))
 													])),
 												A2(
 												$elm$html$Html$li,
@@ -14224,14 +14420,14 @@ var $author$project$Views$docsView = function (model) {
 														$elm$html$Html$a,
 														_List_fromArray(
 															[
-																$elm$html$Html$Attributes$href('#/seeds/antt_reals'),
+																$elm$html$Html$Attributes$href('#/seeds/antt_mathlib'),
 																$elm$html$Html$Events$onClick(
 																$author$project$Types$NavigateTo(
-																	$author$project$Types$SeedDetail('antt_reals')))
+																	$author$project$Types$SeedDetail('antt_mathlib')))
 															]),
 														_List_fromArray(
 															[
-																$elm$html$Html$text('antt_reals')
+																$elm$html$Html$text('antt_mathlib')
 															])),
 														$elm$html$Html$text(', '),
 														A2(
@@ -14249,62 +14445,6 @@ var $author$project$Views$docsView = function (model) {
 															]))
 													]))
 											]))
-									]))
-							])),
-						A2(
-						$elm$html$Html$div,
-						_List_fromArray(
-							[
-								$elm$html$Html$Attributes$class('panel docs-trust-card')
-							]),
-						_List_fromArray(
-							[
-								A2(
-								$elm$html$Html$h3,
-								_List_fromArray(
-									[
-										$elm$html$Html$Attributes$class('docs-concept-title')
-									]),
-								_List_fromArray(
-									[
-										$elm$html$Html$text('Server-Side Verification & \"Verified Together\"')
-									])),
-								A2(
-								$elm$html$Html$p,
-								_List_fromArray(
-									[
-										$elm$html$Html$Attributes$class('docs-concept-body')
-									]),
-								_List_fromArray(
-									[
-										$elm$html$Html$text('Every '),
-										A2(
-										$elm$html$Html$code,
-										_List_Nil,
-										_List_fromArray(
-											[
-												$elm$html$Html$text('lib')
-											])),
-										$elm$html$Html$text(' seed and '),
-										A2(
-										$elm$html$Html$code,
-										_List_Nil,
-										_List_fromArray(
-											[
-												$elm$html$Html$text('root')
-											])),
-										$elm$html$Html$text(' published to maraca.dev is re-checked server-side inside a network-isolated sandbox (uploaded Bazel scripts are stripped and regenerated cleanly, with strict CPU, memory, and timeout caps). '),
-										A2(
-										$elm$html$Html$span,
-										_List_fromArray(
-											[
-												$elm$html$Html$Attributes$class('proof-inline proof-ok')
-											]),
-										_List_fromArray(
-											[
-												$elm$html$Html$text('✓ Verified together (N)')
-											])),
-										$elm$html$Html$text(' means the package and all N−1 of its transitive dependencies were machine-checked with zero proof holes under the exact same compiler/prover SHA-256.')
 									]))
 							]))
 					])),
@@ -14324,7 +14464,243 @@ var $author$project$Views$docsView = function (model) {
 							]),
 						_List_fromArray(
 							[
-								$elm$html$Html$text('Quickstart')
+								$elm$html$Html$text('Verification Tiers & What Is Actually Proved')
+							])),
+						A2(
+						$elm$html$Html$p,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('docs-lead')
+							]),
+						_List_fromArray(
+							[
+								$elm$html$Html$text('Not all verified packages prove the same thing. Every package detail page on maraca.dev separates '),
+								A2(
+								$elm$html$Html$strong,
+								_List_Nil,
+								_List_fromArray(
+									[
+										$elm$html$Html$text('what is mathematically proved by AnTT')
+									])),
+								$elm$html$Html$text(' from '),
+								A2(
+								$elm$html$Html$strong,
+								_List_Nil,
+								_List_fromArray(
+									[
+										$elm$html$Html$text('what is only tested or trusted outside the kernel')
+									])),
+								$elm$html$Html$text('.')
+							])),
+						A2(
+						$elm$html$Html$div,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('panel docs-trust-card')
+							]),
+						$author$project$Views$renderMarkdown('\n| Tier Badge | What It Guarantees | What Remains Outside the Proof |\n|---|---|---|\n| **Fully Functionally Verified** | **Highest bar:** 100% of `pub fn`s carry machine-checked AnTT `requires`/`ensures` functional contracts against `specs/*.antt`, 0 axioms, 0 holes, memory/bounds/overflow safety proved for all inputs. | Specification accuracy (whether the spec matches your intent), hardware errata, and OS syscalls inside any `#[unconfined]` IO entrypoint. |\n| **Partial Functional Proofs** | Some `pub fn`s carry AnTT `requires`/`ensures` contracts; the remaining public functions are proved memory-safe (and `#[total]` where marked) and tested. | Uncontracted functions are not functionally proved against a formal spec — use `used_functional` policy (default) to ensure every function **you** call is proved. |\n| **Total & Panic-Free / Memory Safe** | Every function is Rattle-proved free of undefined behavior, buffer overflows, data races, and integer overflow; `#[total]` functions are also proved to terminate and never panic. | End-to-end input/output semantics are checked by unit tests rather than AnTT functional theorems. |\n| **✓ Verified Together (N)** | The package **and** all N−1 transitive dependencies were independently re-verified server-side with 0 proof holes under the exact same Stage-5 compiler SHA-256. | Same trusted base as Rattle\'s threat model (compiler, AnTT kernel, Linux syscall model). |\n| **Compiled · Unproved** | Compiles cleanly from Rattle source inside the sandbox (`proved = false`). Clearly badged so unproved programs are never mistaken for verified ones. | No AnTT proof verdict; safety and correctness rely on tests and manual review. |\n\n> **Bring Your Own Compiler:** Rattle\'s compiler is part of what you trust. You never have to rely on prebuilt toolchains — point `MARACA_RATTLE_DIR=/path/to/rattle/rattle` at your own locally bootstrapped checkout of `anthropics/rattle` and `maraca` will use it automatically.\n'))
+					])),
+				A2(
+				$elm$html$Html$div,
+				_List_fromArray(
+					[
+						$elm$html$Html$Attributes$class('docs-section')
+					]),
+				_List_fromArray(
+					[
+						A2(
+						$elm$html$Html$h2,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('docs-heading')
+							]),
+						_List_fromArray(
+							[
+								$elm$html$Html$text('Zero-Trust Dependency Policies ([policy] / [audit])')
+							])),
+						A2(
+						$elm$html$Html$p,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('docs-lead')
+							]),
+						_List_fromArray(
+							[
+								$elm$html$Html$text('Every project can enforce strict, fine-grained trust rules over all direct and transitive dependencies in '),
+								A2(
+								$elm$html$Html$code,
+								_List_Nil,
+								_List_fromArray(
+									[
+										$elm$html$Html$text('maraca.toml')
+									])),
+								$elm$html$Html$text('. A dependency\'s own '),
+								A2(
+								$elm$html$Html$code,
+								_List_Nil,
+								_List_fromArray(
+									[
+										$elm$html$Html$text('[policy]')
+									])),
+								$elm$html$Html$text(' is always ignored — only your root manifest governs the build. Policies are checked automatically on '),
+								A2(
+								$elm$html$Html$code,
+								_List_Nil,
+								_List_fromArray(
+									[
+										$elm$html$Html$text('maraca add')
+									])),
+								$elm$html$Html$text(', '),
+								A2(
+								$elm$html$Html$code,
+								_List_Nil,
+								_List_fromArray(
+									[
+										$elm$html$Html$text('build')
+									])),
+								$elm$html$Html$text(', '),
+								A2(
+								$elm$html$Html$code,
+								_List_Nil,
+								_List_fromArray(
+									[
+										$elm$html$Html$text('test')
+									])),
+								$elm$html$Html$text(', '),
+								A2(
+								$elm$html$Html$code,
+								_List_Nil,
+								_List_fromArray(
+									[
+										$elm$html$Html$text('run')
+									])),
+								$elm$html$Html$text(', '),
+								A2(
+								$elm$html$Html$code,
+								_List_Nil,
+								_List_fromArray(
+									[
+										$elm$html$Html$text('shake')
+									])),
+								$elm$html$Html$text(', and standalone via '),
+								A2(
+								$elm$html$Html$code,
+								_List_Nil,
+								_List_fromArray(
+									[
+										$elm$html$Html$text('maraca audit')
+									])),
+								$elm$html$Html$text('.')
+							])),
+						A2(
+						$elm$html$Html$div,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('panel docs-trust-card')
+							]),
+						$author$project$Views$renderMarkdown('\n### Trust Levels\n\n| Level | Requirements on Every Dependency (Direct & Transitive) |\n|---|---|\n| `strict` | 0 axioms, 0 holes, 0 unproved, 0 foreign (`extern`), 0 `unsafe`, 0 `#[unconfined]` IO, **and** 100% of every dependency\'s `pub fn`s carry AnTT functional contracts (`requires`/`ensures`). |\n| `full_functional` | 0 axioms, 0 holes, 0 unproved, 0 foreign, **and** 100% of every dependency\'s `pub fn`s carry AnTT functional contracts. |\n| `used_functional` **(default)** | 0 axioms, 0 holes, 0 unproved, 0 foreign, **and every dependency function actually called by your `src/**/*.rt` files must carry functional contracts**. Partially verified crates (e.g., an async runtime) are allowed as long as every function **you** call is functionally proved. |\n| `proved` | 0 axioms, 0 holes, 0 unproved, 0 foreign (Rattle-proved memory-safe & bounds-safe; functional contracts optional). |\n| `permissive` | Allows unproved/compiled-only packages while still reporting every trust assumption in `maraca audit`. |\n\n### Configuring `[policy]` in `maraca.toml`\n\nBoth `[policy]` (snake_case) and `[audit]` (kebab-case, e.g. `allow-axioms`) are accepted:\n\n```toml\n[policy]\nlevel = "used_functional"     # default: strict | full_functional | used_functional | proved | permissive\nrequire_same_compiler = true  # enforce "Verified Together" (matching compiler SHA-256)\n\n# Explicit zero-trust allowlists (empty by default = deny all):\nallow_axioms = []             # axiom names (e.g. "Prim.Axiom.lem") or package names\nallow_foreign = []            # packages permitted to use `extern` FFI\nallow_unproved = []           # packages permitted to be unproved (`proved = false`)\nallow_unsafe = []             # packages permitted to contain `unsafe` blocks\nallow_unconfined = []         # packages permitted to declare `#[unconfined]` IO functions\nallow_partial_deps = []       # packages exempt from functional contract checks\ndeny_unsafe = false           # reject `unsafe` even outside `strict` unless allowlisted\ndeny_unconfined = false       # reject `#[unconfined]` even outside `strict` unless allowlisted\n```\n\n### Example `maraca audit` Output\n\n```text\n==================================================================\n  MARACA ZERO-TRUST AUDIT  (policy: used_functional)\n==================================================================\n  [PASS ✓] rattle_async_core v0.4.0  (partial_functional, 13/37 pub fns proved)\n           call ✓ rattle_async_core::ring_new  (src/main.rt:3 — functionally verified)\n==================================================================\n  Result: PASSED ✓\n==================================================================\n```\n\nOverride the policy on any single run with `maraca audit --level strict` or `maraca audit --level full_functional --json`.\n'))
+					])),
+				A2(
+				$elm$html$Html$div,
+				_List_fromArray(
+					[
+						$elm$html$Html$Attributes$class('docs-section')
+					]),
+				_List_fromArray(
+					[
+						A2(
+						$elm$html$Html$h2,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('docs-heading')
+							]),
+						_List_fromArray(
+							[
+								$elm$html$Html$text('maraca.toml Manifest Reference')
+							])),
+						A2(
+						$elm$html$Html$div,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('panel docs-trust-card')
+							]),
+						$author$project$Views$renderMarkdown('\nNew projects created by `maraca new` or `maraca init` generate **`maraca.toml`** and **`maraca.lock`**. Both `[package]` and `[seed]` headers work interchangeably, and existing projects using `Seed.toml` / `Seed.lock` continue working without changes.\n\n```toml\n[package]\nname = "my_wallet"\nversion = "0.1.0"\nedition = "2026"\nkind = "lib"                  # "lib" (Seed), "bin" (Program), or "root" (AnTT Root)\ndescription = "Formally verified multi-currency wallet with zero-overflow arithmetic."\nlicense = "Apache-2.0"\nrepository = "https://github.com/you/my_wallet"\nkeywords = ["finance", "verified"]\n\n[toolchain]\nrattle = "0.1.0"\nrequire_proved = true\n\n[dependencies]\nfin_money = "^0.2.0"\nsha256 = "^0.2.0"\n\n[policy]\nlevel = "used_functional"\n```\n'))
+					])),
+				A2(
+				$elm$html$Html$div,
+				_List_fromArray(
+					[
+						$elm$html$Html$Attributes$class('docs-section')
+					]),
+				_List_fromArray(
+					[
+						A2(
+						$elm$html$Html$h2,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('docs-heading')
+							]),
+						_List_fromArray(
+							[
+								$elm$html$Html$text('Quickstart (Zero Runtime Dependencies)')
+							])),
+						A2(
+						$elm$html$Html$p,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('docs-lead')
+							]),
+						_List_fromArray(
+							[
+								$elm$html$Html$text('All '),
+								A2(
+								$elm$html$Html$code,
+								_List_Nil,
+								_List_fromArray(
+									[
+										$elm$html$Html$text('maraca')
+									])),
+								$elm$html$Html$text(' subcommands drive '),
+								A2(
+								$elm$html$Html$code,
+								_List_Nil,
+								_List_fromArray(
+									[
+										$elm$html$Html$text('rattle')
+									])),
+								$elm$html$Html$text(' and '),
+								A2(
+								$elm$html$Html$code,
+								_List_Nil,
+								_List_fromArray(
+									[
+										$elm$html$Html$text('antt')
+									])),
+								$elm$html$Html$text(' natively on both '),
+								A2(
+								$elm$html$Html$strong,
+								_List_Nil,
+								_List_fromArray(
+									[
+										$elm$html$Html$text('Linux x86-64')
+									])),
+								$elm$html$Html$text(' and '),
+								A2(
+								$elm$html$Html$strong,
+								_List_Nil,
+								_List_fromArray(
+									[
+										$elm$html$Html$text('macOS Apple Silicon')
+									])),
+								$elm$html$Html$text(' — no Bazel, no Homebrew, no Rust, no Python, and no external '),
+								A2(
+								$elm$html$Html$code,
+								_List_Nil,
+								_List_fromArray(
+									[
+										$elm$html$Html$text('zstd')
+									])),
+								$elm$html$Html$text(' required.')
 							])),
 						A2(
 						$elm$html$Html$div,
@@ -14334,13 +14710,40 @@ var $author$project$Views$docsView = function (model) {
 							]),
 						_List_fromArray(
 							[
-								A5($author$project$Views$docStep, model.aB, '1', 'Install maraca and the prebuilt Stage-5 Rattle + AnTT toolchain', 'Downloads static maraca + the self-contained Rattle 0.1.0 toolchain (incl. pre-checked stdlib proofs, zero Rust needed, auto-configures Bazel on Ubuntu & NixOS).', 'curl -fsSL https://maraca.dev/install.sh | sh'),
-								A5($author$project$Views$docStep, model.aB, '2', 'Create a new seed or AnTT root', 'Use `maraca new my_app` for a runnable binary, `--lib` for a publishable library seed, or `--root` for a pure AnTT proof library.', 'maraca new my_wallet --lib'),
-								A5($author$project$Views$docStep, model.aB, '3', 'Add verified dependencies from maraca.dev', 'Downloads and SHA-256 verifies dependencies into ~/.maraca/cache/seeds/, updates Seed.lock, and wires them into Bazel automatically. Import with `use fin_money::{Currency, Money};`.', 'maraca add fin_money && maraca add fin_allocate'),
-								A5($author$project$Views$docStep, model.aB, '4', 'Verify contracts, proofs, and tests (and run binaries)', 'Checks every .antt module for zero holes, proves contracts with Rattle, runs all tests, and prints a Verification Certificate. Pass --recheck-std to re-verify Rattle\'s stdlib locally.', 'maraca shake'),
-								A5($author$project$Views$docStep, model.aB, '5', 'Sign in with an API token from maraca.dev', 'Create an account at maraca.dev/#/tokens, generate a revocable mrc_... API token, and authenticate the CLI.', 'maraca login --token mrc_...'),
-								A5($author$project$Views$docStep, model.aB, '6', 'Publish (or yank) your verified library seed or root', 'Edit description in Seed.toml, export at least one `pub` item, and run `maraca publish`. The registry verifies your tarball server-side before publishing. Remove a package you own anytime with `maraca yank <name>`.', 'maraca publish')
+								A5($author$project$Views$docStep, model.aB, '1', 'Install maraca and the prebuilt Rattle 0.1.0 + AnTT toolchain', 'Downloads the static `maraca` binary (SHA-256 verified) + pre-checked Rattle 0.1.0 bundle for Linux x86-64 or Apple Silicon macOS. Or skip prebuilts entirely by setting `MARACA_RATTLE_DIR=/path/to/rattle/rattle`.', 'curl -fsSL https://maraca.dev/install.sh | sh'),
+								A5($author$project$Views$docStep, model.aB, '2', 'Create a new Seed, Program, or AnTT Root', 'Generates `maraca.toml` plus starter source, spec, and proof files. Use `--lib` for a library Seed, `--bin` (default) for a runnable Program, or `--root` for a pure AnTT proof library.', 'maraca new my_wallet --lib && cd my_wallet'),
+								A5($author$project$Views$docStep, model.aB, '3', 'Add verified dependencies from maraca.dev', 'Fetches and SHA-256 verifies dependencies into `~/.maraca/cache/seeds/`, updates `maraca.lock`, and checks your `[policy]` immediately.', 'maraca add fin_money && maraca add sha256'),
+								A5($author$project$Views$docStep, model.aB, '4', 'Prove contracts, run tests, and audit dependencies', 'Proves every AnTT obligation (0 axioms, 0 holes), runs all executable tests, enforces your `[policy]`, and prints a Verification Certificate (~2s incremental).', 'maraca shake && maraca audit'),
+								A5($author$project$Views$docStep, model.aB, '5', 'Install verified Rattle Programs from source', 'Downloads, verifies, compiles natively, and installs executable binaries into `~/.local/bin`.', 'maraca install rattle_frost'),
+								A5($author$project$Views$docStep, model.aB, '6', 'Benchmark performance & publish hardware-tagged results', 'Runs `benches/bench.rt` natively and prints nanosecond/throughput timings. Pass `--publish` after signing in to attach verified hardware timings to your package page.', 'maraca bench'),
+								A5($author$project$Views$docStep, model.aB, '7', 'Sign in and publish your verified package to maraca.dev', 'Create an account at `maraca.dev/#/tokens`, mint a scoped `mrc_...` token, log in, and publish. The registry re-verifies your source tarball and transitive deps inside an isolated x86-64 sandbox.', 'maraca login --token mrc_... && maraca publish')
 							]))
+					])),
+				A2(
+				$elm$html$Html$div,
+				_List_fromArray(
+					[
+						$elm$html$Html$Attributes$class('docs-section')
+					]),
+				_List_fromArray(
+					[
+						A2(
+						$elm$html$Html$h2,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('docs-heading')
+							]),
+						_List_fromArray(
+							[
+								$elm$html$Html$text('CLI Reference & AI Agent Integration')
+							])),
+						A2(
+						$elm$html$Html$div,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('panel docs-trust-card')
+							]),
+						$author$project$Views$renderMarkdown('\n### Full Command Reference\n\n| Command | Description |\n|---|---|\n| `maraca new <name> [--lib / --bin / --root]` | Scaffold a new project with `maraca.toml`, specs, and proofs |\n| `maraca init` | Initialize `maraca.toml` in the current directory |\n| `maraca add <name>[@ver]` / `maraca remove <name>` | Add (policy-checked) or remove dependencies and update `maraca.lock` |\n| `maraca build` / `maraca test` / `maraca run` | Native zero-Bazel build, test, and execution |\n| `maraca shake [--brief / --json]` (`verify`) | Full proof verification, test run, and Verification Certificate |\n| `maraca audit [--level <LVL>] [--json]` | Zero-trust dependency audit against `[policy]` / `[audit]` |\n| `maraca install <program>` | Compile and install a published Program from source to `~/.local/bin` |\n| `maraca bench [--publish]` | Run and optionally publish hardware-tagged benchmarks |\n| `maraca search <q>` / `maraca info <name>` | Discover packages and inspect versions/dependencies |\n| `maraca inspect <name> [--json]` | Print public `.rt` signatures, `requires`/`ensures` clauses, and `specs/*.antt` |\n| `maraca publish` / `maraca yank <name>` | Publish a verified package or yank a version you own |\n| `maraca toolchain <install/list/active/package>` | Manage local or prebuilt Rattle + AnTT toolchains |\n| `maraca login` / `maraca whoami` | Authenticate with `maraca.dev` via scoped API token |\n\n### Built for AI Coding Agents\n\n- **`/llms.txt`** (`https://maraca.dev/llms.txt`) — Concise index of the registry, CLI commands, and trust conventions.\n- **`/skill.md`** (`https://maraca.dev/skill.md`) — Ready-to-load Agent Skill covering `maraca new`, `add`, `inspect`, `shake --brief`, `audit --json`, and `publish`.\n- **Structured JSON everywhere** — Pass `--json` to `search`, `info`, `inspect`, `shake`, `audit`, `bench`, `add`, and `publish`, and use `maraca shake --brief` for compact file:line proof-goal diagnostics.\n'))
 					]))
 			]));
 };

@@ -1771,85 +1771,126 @@ docsView : Data -> Html Msg
 docsView model =
     div [ class "container dir-page" ]
         [ div [ class "dir-header" ]
-            [ h1 [ class "dir-title" ] [ text "Documentation & Getting Started" ]
+            [ h1 [ class "dir-title" ] [ text "Documentation & Reference" ]
             , p [ class "dir-sub" ]
-                [ text "How Rattle seeds and AnTT roots work together — and how to install, verify, and publish." ]
+                [ text "Seeds, Programs, and AnTT Roots — plus verification tiers, zero-trust [policy] auditing, maraca.toml, and zero-Bazel workflows." ]
             ]
         , div [ class "docs-section" ]
-            [ h2 [ class "docs-heading" ] [ text "Seeds & Roots: Two Kinds of Packages" ]
+            [ h2 [ class "docs-heading" ] [ text "Three Kinds of Packages" ]
             , p [ class "docs-lead" ]
                 [ text "In maraca, "
                 , strong [] [ text "roots grow from seeds" ]
-                , text ". Executable Rattle libraries are "
-                , strong [] [ text "seeds" ]
-                , text ", while the pure mathematical theories and proof libraries they build on are "
-                , strong [] [ text "roots" ]
-                , text "."
+                , text ". Reusable Rattle libraries are "
+                , strong [] [ text "Seeds" ]
+                , text ", installable executables are "
+                , strong [] [ text "Programs" ]
+                , text ", and pure mathematical theories and proof libraries are "
+                , strong [] [ text "AnTT Roots" ]
+                , text ". All three are configured with "
+                , code [] [ text "maraca.toml" ]
+                , text " (legacy "
+                , code [] [ text "Seed.toml" ]
+                , text " remains fully supported)."
                 ]
             , div [ class "docs-compare-grid" ]
                 [ div [ class "panel docs-concept-card" ]
                     [ div [ class "docs-concept-head" ]
                         [ span [ class "kind-pill kind-lib" ] [ text "seed" ]
-                        , h3 [ class "docs-concept-title" ] [ text "Rattle Seeds" ]
+                        , h3 [ class "docs-concept-title" ] [ text "Rattle Seeds (Libraries)" ]
                         ]
                     , p [ class "docs-concept-body" ]
-                        [ text "Executable Rattle libraries and programs — the equivalent of Rust crates, except every pure function can carry formal "
+                        [ text "Reusable proof-carrying Rattle libraries ("
+                        , code [] [ text "kind = \"lib\"" ]
+                        , text "). Pure functions carry formal "
                         , code [] [ text "requires" ]
                         , text " / "
                         , code [] [ text "ensures" ]
-                        , text " contracts and struct invariants proved down to x86-64 Linux machine code."
+                        , text " contracts checked by AnTT down to x86-64 Linux machine code."
                         ]
                     , ul [ class "docs-concept-list" ]
                         [ li []
                             [ strong [] [ text "Layout: " ]
-                            , code [] [ text "Seed.toml" ]
+                            , code [] [ text "maraca.toml" ]
                             , text ", "
                             , code [] [ text "src/lib.rt" ]
-                            , text " (or "
-                            , code [] [ text "src/main.rt" ]
-                            , text "), "
+                            , text ", "
                             , code [] [ text "specs/*.antt" ]
                             , text ", "
                             , code [] [ text "proofs/*.antt" ]
                             ]
                         , li []
-                            [ strong [] [ text "Library vs. Binary: " ]
-                            , text "Use "
-                            , code [] [ text "maraca new foo --lib" ]
-                            , text " for reusable libraries (imported via "
-                            , code [] [ text "maraca add foo" ]
-                            , text "), or "
-                            , code [] [ text "maraca new app" ]
-                            , text " for runnable binaries (published as "
-                            , code [] [ text "kind = \"bin\"" ]
-                            , text " and installed globally via "
-                            , code [] [ text "maraca install app" ]
-                            , text ")."
+                            [ strong [] [ text "Usage: " ]
+                            , code [] [ text "maraca add fin_money" ]
+                            , text " then "
+                            , code [] [ text "use fin_money::Money;" ]
                             ]
                         , li []
                             [ strong [] [ text "Examples: " ]
                             , a [ href "#/seeds/fin_money", onClick (NavigateTo (SeedDetail "fin_money")) ] [ text "fin_money" ]
                             , text ", "
-                            , a [ href "#/seeds/fin_allocate", onClick (NavigateTo (SeedDetail "fin_allocate")) ] [ text "fin_allocate" ]
+                            , a [ href "#/seeds/sha256", onClick (NavigateTo (SeedDetail "sha256")) ] [ text "sha256" ]
                             , text ", "
-                            , a [ href "#/seeds/rattle_dinero", onClick (NavigateTo (SeedDetail "rattle_dinero")) ] [ text "rattle_dinero" ]
+                            , a [ href "#/seeds/rattle_async", onClick (NavigateTo (SeedDetail "rattle_async")) ] [ text "rattle_async" ]
+                            ]
+                        ]
+                    ]
+                , div [ class "panel docs-concept-card" ]
+                    [ div [ class "docs-concept-head" ]
+                        [ span [ class "kind-pill kind-bin" ] [ text "program" ]
+                        , h3 [ class "docs-concept-title" ] [ text "Rattle Programs (Binaries)" ]
+                        ]
+                    , p [ class "docs-concept-body" ]
+                        [ text "Runnable CLI applications and tools ("
+                        , code [] [ text "kind = \"bin\"" ]
+                        , text ") built from verified source directly into "
+                        , code [] [ text "~/.local/bin" ]
+                        , text " via "
+                        , code [] [ text "maraca install" ]
+                        , text " — no precompiled third-party binaries."
+                        ]
+                    , ul [ class "docs-concept-list" ]
+                        [ li []
+                            [ strong [] [ text "Layout: " ]
+                            , code [] [ text "maraca.toml" ]
+                            , text " ("
+                            , code [] [ text "kind = \"bin\"" ]
+                            , text "), "
+                            , code [] [ text "src/main.rt" ]
+                            , text ", optional "
+                            , code [] [ text "bin_name" ]
+                            ]
+                        , li []
+                            [ strong [] [ text "Usage: " ]
+                            , code [] [ text "maraca install rattle_frost" ]
+                            , text " or "
+                            , code [] [ text "maraca run" ]
+                            ]
+                        , li []
+                            [ strong [] [ text "Examples: " ]
+                            , a [ href "#/seeds/rattle_frost", onClick (NavigateTo (SeedDetail "rattle_frost")) ] [ text "rattle_frost" ]
+                            , text ", "
+                            , a [ href "#/seeds/rzip", onClick (NavigateTo (SeedDetail "rzip")) ] [ text "rzip" ]
+                            , text ", "
+                            , a [ href "#/seeds/andrewframes", onClick (NavigateTo (SeedDetail "andrewframes")) ] [ text "andrewframes" ]
                             ]
                         ]
                     ]
                 , div [ class "panel docs-concept-card" ]
                     [ div [ class "docs-concept-head" ]
                         [ span [ class "kind-pill kind-root" ] [ text "root" ]
-                        , h3 [ class "docs-concept-title" ] [ text "AnTT Roots" ]
+                        , h3 [ class "docs-concept-title" ] [ text "AnTT Roots (Proof Libraries)" ]
                         ]
                     , p [ class "docs-concept-body" ]
-                        [ text "Pure formal proof and mathlib libraries written in AnTT (Rattle's dependent-type / cubical prover) — analogous to Lean's "
+                        [ text "Pure formal mathematics and proof libraries written in AnTT ("
+                        , code [] [ text "kind = \"root\"" ]
+                        , text ") — analogous to Lean's "
                         , code [] [ text "mathlib" ]
-                        , text ". Roots contain zero runtime code: only definitions, theorems, algebraic laws, and proof tactics."
+                        , text ". Zero runtime code: only definitions, theorems, algebraic laws, and tactics."
                         ]
                     , ul [ class "docs-concept-list" ]
                         [ li []
                             [ strong [] [ text "Layout: " ]
-                            , code [] [ text "Seed.toml" ]
+                            , code [] [ text "maraca.toml" ]
                             , text " ("
                             , code [] [ text "kind = \"root\"" ]
                             , text "), "
@@ -1858,61 +1899,212 @@ docsView model =
                             , code [] [ text "src/*.antt" ]
                             ]
                         , li []
-                            [ strong [] [ text "How they're used: " ]
-                            , text "Rattle specs and proofs import theorems from roots (integers, reals, separation logic, ownership, contracts, solvers) via "
+                            [ strong [] [ text "Usage: " ]
+                            , text "Import theorems in specs/proofs via "
                             , code [] [ text "ghost { from ... use ... };" ]
-                            , text " or "
-                            , code [] [ text "from ... use ..." ]
-                            , text " in "
-                            , code [] [ text ".antt" ]
-                            , text " files."
                             ]
                         , li []
                             [ strong [] [ text "Examples: " ]
                             , a [ href "#/seeds/antt_std", onClick (NavigateTo (SeedDetail "antt_std")) ] [ text "antt_std" ]
                             , text ", "
-                            , a [ href "#/seeds/antt_reals", onClick (NavigateTo (SeedDetail "antt_reals")) ] [ text "antt_reals" ]
+                            , a [ href "#/seeds/antt_mathlib", onClick (NavigateTo (SeedDetail "antt_mathlib")) ] [ text "antt_mathlib" ]
                             , text ", "
                             , a [ href "#/seeds/rattle_contracts", onClick (NavigateTo (SeedDetail "rattle_contracts")) ] [ text "rattle_contracts" ]
                             ]
                         ]
                     ]
                 ]
+            ]
+        , div [ class "docs-section" ]
+            [ h2 [ class "docs-heading" ] [ text "Verification Tiers & What Is Actually Proved" ]
+            , p [ class "docs-lead" ]
+                [ text "Not all verified packages prove the same thing. Every package detail page on maraca.dev separates "
+                , strong [] [ text "what is mathematically proved by AnTT" ]
+                , text " from "
+                , strong [] [ text "what is only tested or trusted outside the kernel" ]
+                , text "."
+                ]
             , div [ class "panel docs-trust-card" ]
-                [ h3 [ class "docs-concept-title" ] [ text "Server-Side Verification & \"Verified Together\"" ]
-                , p [ class "docs-concept-body" ]
-                    [ text "Every "
-                    , code [] [ text "lib" ]
-                    , text " seed and "
-                    , code [] [ text "root" ]
-                    , text " published to maraca.dev is re-checked server-side inside a network-isolated sandbox (uploaded Bazel scripts are stripped and regenerated cleanly, with strict CPU, memory, and timeout caps). "
-                    , span [ class "proof-inline proof-ok" ] [ text "✓ Verified together (N)" ]
-                    , text " means the package and all N−1 of its transitive dependencies were machine-checked with zero proof holes under the exact same compiler/prover SHA-256."
-                    ]
+                (renderMarkdown """
+| Tier Badge | What It Guarantees | What Remains Outside the Proof |
+|---|---|---|
+| **Fully Functionally Verified** | **Highest bar:** 100% of `pub fn`s carry machine-checked AnTT `requires`/`ensures` functional contracts against `specs/*.antt`, 0 axioms, 0 holes, memory/bounds/overflow safety proved for all inputs. | Specification accuracy (whether the spec matches your intent), hardware errata, and OS syscalls inside any `#[unconfined]` IO entrypoint. |
+| **Partial Functional Proofs** | Some `pub fn`s carry AnTT `requires`/`ensures` contracts; the remaining public functions are proved memory-safe (and `#[total]` where marked) and tested. | Uncontracted functions are not functionally proved against a formal spec — use `used_functional` policy (default) to ensure every function **you** call is proved. |
+| **Total & Panic-Free / Memory Safe** | Every function is Rattle-proved free of undefined behavior, buffer overflows, data races, and integer overflow; `#[total]` functions are also proved to terminate and never panic. | End-to-end input/output semantics are checked by unit tests rather than AnTT functional theorems. |
+| **✓ Verified Together (N)** | The package **and** all N−1 transitive dependencies were independently re-verified server-side with 0 proof holes under the exact same Stage-5 compiler SHA-256. | Same trusted base as Rattle's threat model (compiler, AnTT kernel, Linux syscall model). |
+| **Compiled · Unproved** | Compiles cleanly from Rattle source inside the sandbox (`proved = false`). Clearly badged so unproved programs are never mistaken for verified ones. | No AnTT proof verdict; safety and correctness rely on tests and manual review. |
+
+> **Bring Your Own Compiler:** Rattle's compiler is part of what you trust. You never have to rely on prebuilt toolchains — point `MARACA_RATTLE_DIR=/path/to/rattle/rattle` at your own locally bootstrapped checkout of `anthropics/rattle` and `maraca` will use it automatically.
+""")
+            ]
+        , div [ class "docs-section" ]
+            [ h2 [ class "docs-heading" ] [ text "Zero-Trust Dependency Policies ([policy] / [audit])" ]
+            , p [ class "docs-lead" ]
+                [ text "Every project can enforce strict, fine-grained trust rules over all direct and transitive dependencies in "
+                , code [] [ text "maraca.toml" ]
+                , text ". A dependency's own "
+                , code [] [ text "[policy]" ]
+                , text " is always ignored — only your root manifest governs the build. Policies are checked automatically on "
+                , code [] [ text "maraca add" ]
+                , text ", "
+                , code [] [ text "build" ]
+                , text ", "
+                , code [] [ text "test" ]
+                , text ", "
+                , code [] [ text "run" ]
+                , text ", "
+                , code [] [ text "shake" ]
+                , text ", and standalone via "
+                , code [] [ text "maraca audit" ]
+                , text "."
+                ]
+            , div [ class "panel docs-trust-card" ]
+                (renderMarkdown """
+### Trust Levels
+
+| Level | Requirements on Every Dependency (Direct & Transitive) |
+|---|---|
+| `strict` | 0 axioms, 0 holes, 0 unproved, 0 foreign (`extern`), 0 `unsafe`, 0 `#[unconfined]` IO, **and** 100% of every dependency's `pub fn`s carry AnTT functional contracts (`requires`/`ensures`). |
+| `full_functional` | 0 axioms, 0 holes, 0 unproved, 0 foreign, **and** 100% of every dependency's `pub fn`s carry AnTT functional contracts. |
+| `used_functional` **(default)** | 0 axioms, 0 holes, 0 unproved, 0 foreign, **and every dependency function actually called by your `src/**/*.rt` files must carry functional contracts**. Partially verified crates (e.g., an async runtime) are allowed as long as every function **you** call is functionally proved. |
+| `proved` | 0 axioms, 0 holes, 0 unproved, 0 foreign (Rattle-proved memory-safe & bounds-safe; functional contracts optional). |
+| `permissive` | Allows unproved/compiled-only packages while still reporting every trust assumption in `maraca audit`. |
+
+### Configuring `[policy]` in `maraca.toml`
+
+Both `[policy]` (snake_case) and `[audit]` (kebab-case, e.g. `allow-axioms`) are accepted:
+
+```toml
+[policy]
+level = "used_functional"     # default: strict | full_functional | used_functional | proved | permissive
+require_same_compiler = true  # enforce "Verified Together" (matching compiler SHA-256)
+
+# Explicit zero-trust allowlists (empty by default = deny all):
+allow_axioms = []             # axiom names (e.g. "Prim.Axiom.lem") or package names
+allow_foreign = []            # packages permitted to use `extern` FFI
+allow_unproved = []           # packages permitted to be unproved (`proved = false`)
+allow_unsafe = []             # packages permitted to contain `unsafe` blocks
+allow_unconfined = []         # packages permitted to declare `#[unconfined]` IO functions
+allow_partial_deps = []       # packages exempt from functional contract checks
+deny_unsafe = false           # reject `unsafe` even outside `strict` unless allowlisted
+deny_unconfined = false       # reject `#[unconfined]` even outside `strict` unless allowlisted
+```
+
+### Example `maraca audit` Output
+
+```text
+==================================================================
+  MARACA ZERO-TRUST AUDIT  (policy: used_functional)
+==================================================================
+  [PASS ✓] rattle_async_core v0.4.0  (partial_functional, 13/37 pub fns proved)
+           call ✓ rattle_async_core::ring_new  (src/main.rt:3 — functionally verified)
+==================================================================
+  Result: PASSED ✓
+==================================================================
+```
+
+Override the policy on any single run with `maraca audit --level strict` or `maraca audit --level full_functional --json`.
+""")
+            ]
+        , div [ class "docs-section" ]
+            [ h2 [ class "docs-heading" ] [ text "maraca.toml Manifest Reference" ]
+            , div [ class "panel docs-trust-card" ]
+                (renderMarkdown """
+New projects created by `maraca new` or `maraca init` generate **`maraca.toml`** and **`maraca.lock`**. Both `[package]` and `[seed]` headers work interchangeably, and existing projects using `Seed.toml` / `Seed.lock` continue working without changes.
+
+```toml
+[package]
+name = "my_wallet"
+version = "0.1.0"
+edition = "2026"
+kind = "lib"                  # "lib" (Seed), "bin" (Program), or "root" (AnTT Root)
+description = "Formally verified multi-currency wallet with zero-overflow arithmetic."
+license = "Apache-2.0"
+repository = "https://github.com/you/my_wallet"
+keywords = ["finance", "verified"]
+
+[toolchain]
+rattle = "0.1.0"
+require_proved = true
+
+[dependencies]
+fin_money = "^0.2.0"
+sha256 = "^0.2.0"
+
+[policy]
+level = "used_functional"
+```
+""")
+            ]
+        , div [ class "docs-section" ]
+            [ h2 [ class "docs-heading" ] [ text "Quickstart (Zero Runtime Dependencies)" ]
+            , p [ class "docs-lead" ]
+                [ text "All "
+                , code [] [ text "maraca" ]
+                , text " subcommands drive "
+                , code [] [ text "rattle" ]
+                , text " and "
+                , code [] [ text "antt" ]
+                , text " natively on both "
+                , strong [] [ text "Linux x86-64" ]
+                , text " and "
+                , strong [] [ text "macOS Apple Silicon" ]
+                , text " — no Bazel, no Homebrew, no Rust, no Python, and no external "
+                , code [] [ text "zstd" ]
+                , text " required."
+                ]
+            , div [ class "docs-steps" ]
+                [ docStep model.copiedCmd "1" "Install maraca and the prebuilt Rattle 0.1.0 + AnTT toolchain"
+                    "Downloads the static `maraca` binary (SHA-256 verified) + pre-checked Rattle 0.1.0 bundle for Linux x86-64 or Apple Silicon macOS. Or skip prebuilts entirely by setting `MARACA_RATTLE_DIR=/path/to/rattle/rattle`."
+                    "curl -fsSL https://maraca.dev/install.sh | sh"
+                , docStep model.copiedCmd "2" "Create a new Seed, Program, or AnTT Root"
+                    "Generates `maraca.toml` plus starter source, spec, and proof files. Use `--lib` for a library Seed, `--bin` (default) for a runnable Program, or `--root` for a pure AnTT proof library."
+                    "maraca new my_wallet --lib && cd my_wallet"
+                , docStep model.copiedCmd "3" "Add verified dependencies from maraca.dev"
+                    "Fetches and SHA-256 verifies dependencies into `~/.maraca/cache/seeds/`, updates `maraca.lock`, and checks your `[policy]` immediately."
+                    "maraca add fin_money && maraca add sha256"
+                , docStep model.copiedCmd "4" "Prove contracts, run tests, and audit dependencies"
+                    "Proves every AnTT obligation (0 axioms, 0 holes), runs all executable tests, enforces your `[policy]`, and prints a Verification Certificate (~2s incremental)."
+                    "maraca shake && maraca audit"
+                , docStep model.copiedCmd "5" "Install verified Rattle Programs from source"
+                    "Downloads, verifies, compiles natively, and installs executable binaries into `~/.local/bin`."
+                    "maraca install rattle_frost"
+                , docStep model.copiedCmd "6" "Benchmark performance & publish hardware-tagged results"
+                    "Runs `benches/bench.rt` natively and prints nanosecond/throughput timings. Pass `--publish` after signing in to attach verified hardware timings to your package page."
+                    "maraca bench"
+                , docStep model.copiedCmd "7" "Sign in and publish your verified package to maraca.dev"
+                    "Create an account at `maraca.dev/#/tokens`, mint a scoped `mrc_...` token, log in, and publish. The registry re-verifies your source tarball and transitive deps inside an isolated x86-64 sandbox."
+                    "maraca login --token mrc_... && maraca publish"
                 ]
             ]
         , div [ class "docs-section" ]
-            [ h2 [ class "docs-heading" ] [ text "Quickstart" ]
-            , div [ class "docs-steps" ]
-                [ docStep model.copiedCmd "1" "Install maraca and the prebuilt Stage-5 Rattle + AnTT toolchain"
-                    "Downloads static maraca + the self-contained Rattle 0.1.0 toolchain (incl. pre-checked stdlib proofs, zero Rust needed, auto-configures Bazel on Ubuntu & NixOS)."
-                    "curl -fsSL https://maraca.dev/install.sh | sh"
-                , docStep model.copiedCmd "2" "Create a new seed or AnTT root"
-                    "Use `maraca new my_app` for a runnable binary, `--lib` for a publishable library seed, or `--root` for a pure AnTT proof library."
-                    "maraca new my_wallet --lib"
-                , docStep model.copiedCmd "3" "Add verified dependencies from maraca.dev"
-                    "Downloads and SHA-256 verifies dependencies into ~/.maraca/cache/seeds/, updates Seed.lock, and wires them into Bazel automatically. Import with `use fin_money::{Currency, Money};`."
-                    "maraca add fin_money && maraca add fin_allocate"
-                , docStep model.copiedCmd "4" "Verify contracts, proofs, and tests (and run binaries)"
-                    "Checks every .antt module for zero holes, proves contracts with Rattle, runs all tests, and prints a Verification Certificate. Pass --recheck-std to re-verify Rattle's stdlib locally."
-                    "maraca shake"
-                , docStep model.copiedCmd "5" "Sign in with an API token from maraca.dev"
-                    "Create an account at maraca.dev/#/tokens, generate a revocable mrc_... API token, and authenticate the CLI."
-                    "maraca login --token mrc_..."
-                , docStep model.copiedCmd "6" "Publish (or yank) your verified library seed or root"
-                    "Edit description in Seed.toml, export at least one `pub` item, and run `maraca publish`. The registry verifies your tarball server-side before publishing. Remove a package you own anytime with `maraca yank <name>`."
-                    "maraca publish"
-                ]
+            [ h2 [ class "docs-heading" ] [ text "CLI Reference & AI Agent Integration" ]
+            , div [ class "panel docs-trust-card" ]
+                (renderMarkdown """
+### Full Command Reference
+
+| Command | Description |
+|---|---|
+| `maraca new <name> [--lib / --bin / --root]` | Scaffold a new project with `maraca.toml`, specs, and proofs |
+| `maraca init` | Initialize `maraca.toml` in the current directory |
+| `maraca add <name>[@ver]` / `maraca remove <name>` | Add (policy-checked) or remove dependencies and update `maraca.lock` |
+| `maraca build` / `maraca test` / `maraca run` | Native zero-Bazel build, test, and execution |
+| `maraca shake [--brief / --json]` (`verify`) | Full proof verification, test run, and Verification Certificate |
+| `maraca audit [--level <LVL>] [--json]` | Zero-trust dependency audit against `[policy]` / `[audit]` |
+| `maraca install <program>` | Compile and install a published Program from source to `~/.local/bin` |
+| `maraca bench [--publish]` | Run and optionally publish hardware-tagged benchmarks |
+| `maraca search <q>` / `maraca info <name>` | Discover packages and inspect versions/dependencies |
+| `maraca inspect <name> [--json]` | Print public `.rt` signatures, `requires`/`ensures` clauses, and `specs/*.antt` |
+| `maraca publish` / `maraca yank <name>` | Publish a verified package or yank a version you own |
+| `maraca toolchain <install/list/active/package>` | Manage local or prebuilt Rattle + AnTT toolchains |
+| `maraca login` / `maraca whoami` | Authenticate with `maraca.dev` via scoped API token |
+
+### Built for AI Coding Agents
+
+- **`/llms.txt`** (`https://maraca.dev/llms.txt`) — Concise index of the registry, CLI commands, and trust conventions.
+- **`/skill.md`** (`https://maraca.dev/skill.md`) — Ready-to-load Agent Skill covering `maraca new`, `add`, `inspect`, `shake --brief`, `audit --json`, and `publish`.
+- **Structured JSON everywhere** — Pass `--json` to `search`, `info`, `inspect`, `shake`, `audit`, `bench`, `add`, and `publish`, and use `maraca shake --brief` for compact file:line proof-goal diagnostics.
+""")
             ]
         ]
 
