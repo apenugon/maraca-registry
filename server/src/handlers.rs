@@ -968,7 +968,8 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     let roots: Vec<&Seed> = seeds.iter().filter(|s| s.kind == "root").collect();
 
     let mut out = String::new();
-    out.push_str("# maraca.dev — Package Manager & Verified Registry for Rattle + AnTT\n\n");
+    out.push_str("# maraca.dev — Only Formally Verified Build System & Registry for Rattle + AnTT\n\n");
+    out.push_str("> Bazel is not verified: maraca replaces Bazel with a zero-dependency native driver whose own build planner, cache invalidation, DAG waves, [policy] audit, and contract diffs are formally proved in Rattle + AnTT (`maraca_core` + whole-program-verified ELF `maraca_planner`, 0 axioms, 0 holes).\n");
     out.push_str("> Research preview (not security audited; do not use in production).\n");
     out.push_str("> Machine-readable agent skill: https://maraca.dev/skill.md\n");
     out.push_str("> Health & stats JSON:          https://maraca.dev/api/v1/health\n");

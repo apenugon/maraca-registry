@@ -464,14 +464,16 @@ homeView model =
                     , div [ class "panel docs-concept-card" ]
                         [ div [ class "docs-concept-head" ]
                             [ span [ class "kind-pill kind-bin" ] [ text "proved" ]
-                            , h3 [ class "docs-concept-title" ] [ text "Formally Verified Planner" ]
+                            , h3 [ class "docs-concept-title" ] [ text "Only Formally Verified Build System" ]
                             ]
                         , p [ class "docs-concept-body" ]
-                            [ text "Subcommand routing, zero-Bazel step ordering, workspace DAG waves, "
+                            [ text "Bazel is not verified — "
+                            , strong [] [ text "maraca" ]
+                            , text " is the only Rattle build system whose planner, cache invalidation, workspace DAG waves, "
                             , code [] [ text "[policy]" ]
-                            , text " checks, and contract diffs are formally proved in Rattle ("
+                            , text " audit, and contract diffs are formally proved in Rattle ("
                             , code [] [ text "maraca_core" ]
-                            , text " + installable ELF "
+                            , text " + ELF "
                             , code [] [ text "maraca_planner" ]
                             , text ")."
                             ]
@@ -1888,7 +1890,7 @@ Building with Rattle should not require a 4-hour Bazel bootstrap or blind trust 
 | Pillar | What maraca provides |
 |---|---|
 | **Zero-Bazel native driver, zero runtime deps** | Static Linux x86-64 and native macOS Apple Silicon binaries drive `rattle` and `antt` directly (~2s incremental builds). No Bazel, Homebrew, Rust, Python, or external `zstd` needed. |
-| **Formally proved build-system & policy brain** | `maraca_core` (15/15 `#[total]` public functions verified in AnTT, 0 axioms, 0 holes) and `maraca_planner` (whole-program-verified x86-64 ELF, `maraca install maraca_planner`) mathematically prove subcommand routing, zero-Bazel step ordering, stale-cache purging, workspace DAG waves, zero-trust `[policy]` verdicts, and contract-weakening diffs. |
+| **Only formally verified build system (Bazel is not verified)** | Bazel is millions of lines of unverified Java/Starlark. **maraca** replaces Bazel completely and formally proves its build-system & package-manager core in Rattle + AnTT: `maraca_core` (15/15 `#[total]` public functions, 0 axioms, 0 holes) and whole-program-verified x86-64 ELF `maraca_planner` (`maraca install maraca_planner`), proving subcommand routing, zero-Bazel step ordering, stale-cache purging, workspace DAG waves, `[policy]` verdicts, and contract-weakening diffs (leaving only OS child-process spawning outside Rattle 0.1.0's single-process syscall theorem). |
 | **Proof-pinned reproducible lockfile (`maraca.lock`)** | Pins exact versions, tarball/Git commit SHA-256 digests, proof certificates (`proved`, `axioms`, `proof_holes`), and Stage-5 compiler SHA-256. Enforce zero drift in CI via `maraca lock --check`, `--locked`, and offline `--frozen`. |
 | **Zero-trust `[policy]` (`used_functional` default)** | Call-site contract auditing lets you adopt partially verified crates (e.g. async runtimes) safely whenever every function **your crate calls** has machine-checked AnTT contracts — or tighten to `full_functional` / `strict` with per-crate allowlists and vacuous-contract rejection. |
 | **Proof-Checked SemVer & second-kernel recheck** | `maraca diff --fail-on-weakening` and `maraca update` block upgrades that weaken `ensures`, strengthen `requires`, or add `unsafe`/`extern`. `maraca shake --recheck-core` independently rechecks theorems via `antt-core`. |
@@ -2260,9 +2262,9 @@ dependencies = []
 | `maraca toolchain <install/list/active/package>` | Manage local or prebuilt Rattle + AnTT toolchains |
 | `maraca login` / `maraca whoami` | Authenticate with `maraca.dev` via scoped API token |
 
-### Formally Verified Planner (`maraca_core` + `maraca_planner`)
+### Only Formally Verified Build System (`maraca_core` + `maraca_planner`)
 
-Maraca's zero-Bazel build planner, workspace DAG wave scheduler, zero-trust `[policy]` evaluator, and contract-weakening classifier are themselves formally proved in Rattle (`maraca_core`, 15/15 `#[total]` public functions functionally verified, 0 axioms, 0 holes) and compiled to a whole-program-verified x86-64 ELF Program (`maraca_planner`). Install it to activate verified planning across `maraca plan`, `audit`, `diff`, and `doctor`:
+**Bazel is not verified** — **maraca** is the only Rattle build system whose own build-step planner, stale-cache purge invariant, workspace DAG wave scheduler, zero-trust `[policy]` evaluator, and contract-weakening classifier are formally proved in Rattle + AnTT (`maraca_core`, 15/15 `#[total]` public functions functionally verified, 0 axioms, 0 holes) and compiled to a whole-program-verified x86-64 Linux ELF Program (`maraca_planner`, leaving only OS child-process spawning outside Rattle 0.1.0's single-process syscall model). Install it to activate verified planning across `maraca plan`, `audit`, `diff`, and `doctor`:
 
 ```sh
 maraca install maraca_planner
