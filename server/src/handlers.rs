@@ -981,8 +981,9 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("On macOS Apple Silicon (arm64): installs `maraca` + `jiayaoqijia/rattle-arm` (independent macOS port; MIR proved via AnTT, arm64 lowering tested not proved).\n\n");
 
     out.push_str("## Agent & Swarm CLI Workflow\n\n");
-    out.push_str("- `maraca mcp`                            — built-in Model Context Protocol (MCP) JSON-RPC 2.0 stdio server with 8 tools (`maraca_search`, `maraca_inspect`, `maraca_shake`, `maraca_audit`, `maraca_diff`, `maraca_plan`, `maraca_doc`, `maraca_doctor`)\n");
-    out.push_str("- `maraca doctor [--json]`                — verify active toolchain, compiler SHA-256, `antt-core`, formally proved `maraca_planner` ELF, manifest & `[policy]`\n");
+    out.push_str("- `maraca mcp`                            — built-in Model Context Protocol (MCP) JSON-RPC 2.0 stdio server with 9 tools (`maraca_search`, `maraca_inspect`, `maraca_shake`, `maraca_audit`, `maraca_diff`, `maraca_plan`, `maraca_doc`, `maraca_doctor`, `maraca_lock`)\n");
+    out.push_str("- `maraca doctor [--json]`                — verify active toolchain, compiler SHA-256, `antt-core`, formally proved `maraca_planner` ELF, manifest, lockfile & `[policy]`\n");
+    out.push_str("- `maraca lock [--check] [--frozen] [--json]` — generate, refresh, or assert zero drift in proof-pinned `maraca.lock` (global `--locked` / `--frozen` supported on build/test/run/shake/audit/publish)\n");
     out.push_str("- `maraca search [query] --json`          — find existing verified seeds/programs/roots BEFORE writing from scratch\n");
     out.push_str("- `maraca inspect <seed> [--json]`        — print public types, `pub fn`, `requires`/`ensures` contracts, and `specs/*.antt`\n");
     out.push_str("- `maraca new <name> [--lib | --root]`    — scaffold a verified Rattle project with `maraca.toml`\n");
@@ -1101,20 +1102,22 @@ Connect any MCP-compatible agent (Claude Code, Cursor, Codex, Antigravity) direc
 }
 ```
 
-Tools exposed: `maraca_search`, `maraca_inspect`, `maraca_shake`, `maraca_audit`, `maraca_diff`, `maraca_plan`, `maraca_doc`, `maraca_doctor`.
+Tools exposed: `maraca_search`, `maraca_inspect`, `maraca_shake`, `maraca_audit`, `maraca_diff`, `maraca_plan`, `maraca_doc`, `maraca_doctor`, `maraca_lock`.
 
 For multi-crate `[workspace]` swarms, run `maraca plan --json` to get deterministic parallel execution waves (computed by the formally proved `maraca_planner` ELF when installed via `maraca install maraca_planner`) and verify each wave concurrently.
 
-## Zero-Trust `[policy]` & Proof-Checked SemVer
+## Proof-Pinned Lockfile (`maraca.lock`) & Zero-Trust `[policy]`
 
-`maraca.toml` enforces `[policy]` on every dependency (default `level = "used_functional"`, which allows partially verified crates as long as every function your crate actually calls carries machine-checked AnTT contracts; or tighten to `full_functional` / `strict`):
+`maraca.lock` pins exact dependency versions, SHA-256 content digests, proof status (`proved`, `axioms`, `proof_holes`), and Stage-5 compiler SHA-256. `maraca.toml` enforces `[policy]` on every dependency (default `level = "used_functional"`, which allows partially verified crates as long as every function your crate actually calls carries machine-checked AnTT contracts; or tighten to `full_functional` / `strict`):
 
 ```sh
-maraca audit --online --json               # audit transitive deps + check yanks & Verified Together
+maraca lock && maraca lock --check         # generate or verify proof-pinned maraca.lock
+maraca shake --locked --brief              # fail if maraca.lock is missing or drifted
+maraca audit --frozen --json               # cache-only offline zero-trust audit
 maraca diff <pkg> 0.1.0 0.2.0 --fail-on-weakening
 maraca update --dry-run                    # blocks upgrades that weaken ensures or strengthen requires
 maraca shake --brief --recheck-core        # compact proof goals + optional antt-core second kernel
-maraca doctor --json                       # verify toolchain, compiler SHA-256, maraca_planner ELF
+maraca doctor --json                       # verify toolchain, compiler SHA-256, maraca_planner ELF, lockfile
 ```
 
 ## Rattle 0.1.0 Idioms (Memorize These!)

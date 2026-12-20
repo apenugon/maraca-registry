@@ -439,7 +439,111 @@ homeView model =
                 ]
             ]
         , div [ class "container home-body" ]
-            [ if List.isEmpty programSeeds then
+            [ div [ class "dir-panel", style "margin-bottom" "1.25rem" ]
+                [ div [ class "dir-panel-head" ]
+                    [ h2 [ class "dir-panel-title" ] [ text "Why maraca?" ]
+                    , a [ class "dir-panel-more", href "#/docs", onClick (NavigateTo QuickStart) ]
+                        [ text "Architecture, lockfile & policy docs →" ]
+                    ]
+                , div [ class "docs-compare-grid", style "padding" "1rem" ]
+                    [ div [ class "panel docs-concept-card" ]
+                        [ div [ class "docs-concept-head" ]
+                            [ span [ class "kind-pill kind-lib" ] [ text "native" ]
+                            , h3 [ class "docs-concept-title" ] [ text "Zero Runtime Dependencies" ]
+                            ]
+                        , p [ class "docs-concept-body" ]
+                            [ text "Drives "
+                            , code [] [ text "rattle" ]
+                            , text " and "
+                            , code [] [ text "antt" ]
+                            , text " natively on Linux x86-64 and Apple Silicon macOS — no Bazel, Homebrew, Rust, Python, or external "
+                            , code [] [ text "zstd" ]
+                            , text " (~2s incremental builds)."
+                            ]
+                        ]
+                    , div [ class "panel docs-concept-card" ]
+                        [ div [ class "docs-concept-head" ]
+                            [ span [ class "kind-pill kind-bin" ] [ text "proved" ]
+                            , h3 [ class "docs-concept-title" ] [ text "Formally Verified Planner" ]
+                            ]
+                        , p [ class "docs-concept-body" ]
+                            [ text "Subcommand routing, zero-Bazel step ordering, workspace DAG waves, "
+                            , code [] [ text "[policy]" ]
+                            , text " checks, and contract diffs are formally proved in Rattle ("
+                            , code [] [ text "maraca_core" ]
+                            , text " + installable ELF "
+                            , code [] [ text "maraca_planner" ]
+                            , text ")."
+                            ]
+                        ]
+                    , div [ class "panel docs-concept-card" ]
+                        [ div [ class "docs-concept-head" ]
+                            [ span [ class "kind-pill kind-root" ] [ text "lockfile" ]
+                            , h3 [ class "docs-concept-title" ] [ text "Proof-Pinned maraca.lock" ]
+                            ]
+                        , p [ class "docs-concept-body" ]
+                            [ text "Pins exact versions, tarball/Git SHA-256 checksums, proof certificates, and Stage-5 compiler SHA-256. Enforce zero drift in CI via "
+                            , code [] [ text "maraca lock --check" ]
+                            , text ", "
+                            , code [] [ text "--locked" ]
+                            , text ", and offline "
+                            , code [] [ text "--frozen" ]
+                            , text "."
+                            ]
+                        ]
+                    , div [ class "panel docs-concept-card" ]
+                        [ div [ class "docs-concept-head" ]
+                            [ span [ class "kind-pill kind-lib" ] [ text "policy" ]
+                            , h3 [ class "docs-concept-title" ] [ text "Call-Site [policy] Auditing" ]
+                            ]
+                        , p [ class "docs-concept-body" ]
+                            [ text "Default "
+                            , code [] [ text "used_functional" ]
+                            , text " policy lets you safely adopt partially verified crates as long as every function you call has AnTT contracts — or tighten to "
+                            , code [] [ text "strict" ]
+                            , text " + "
+                            , code [] [ text "--recheck-core" ]
+                            , text "."
+                            ]
+                        ]
+                    , div [ class "panel docs-concept-card" ]
+                        [ div [ class "docs-concept-head" ]
+                            [ span [ class "kind-pill kind-bin" ] [ text "semver" ]
+                            , h3 [ class "docs-concept-title" ] [ text "Proof-Checked SemVer" ]
+                            ]
+                        , p [ class "docs-concept-body" ]
+                            [ code [] [ text "maraca diff --fail-on-weakening" ]
+                            , text " and "
+                            , code [] [ text "maraca update" ]
+                            , text " automatically block dependency upgrades that weaken "
+                            , code [] [ text "ensures" ]
+                            , text ", add "
+                            , code [] [ text "requires" ]
+                            , text ", or introduce vacuous specs."
+                            ]
+                        ]
+                    , div [ class "panel docs-concept-card" ]
+                        [ div [ class "docs-concept-head" ]
+                            [ span [ class "kind-pill kind-root" ] [ text "agents" ]
+                            , h3 [ class "docs-concept-title" ] [ text "Built for Humans & Swarms" ]
+                            ]
+                        , p [ class "docs-concept-body" ]
+                            [ text "Native 9-tool MCP server ("
+                            , code [] [ text "maraca mcp" ]
+                            , text "), "
+                            , code [] [ text "[workspace]" ]
+                            , text " parallel swarm waves ("
+                            , code [] [ text "maraca plan --json" ]
+                            , text "), "
+                            , code [] [ text "apenugon/setup-maraca@v1" ]
+                            , text ", and "
+                            , code [] [ text "MARACA_RATTLE_DIR" ]
+                            , text " BYO compiler."
+                            ]
+                        ]
+                    ]
+                ]
+            , if List.isEmpty programSeeds then
                 text ""
 
               else
@@ -1773,7 +1877,24 @@ docsView model =
         [ div [ class "dir-header" ]
             [ h1 [ class "dir-title" ] [ text "Documentation & Reference" ]
             , p [ class "dir-sub" ]
-                [ text "Seeds, Programs, and AnTT Roots — plus verification tiers, zero-trust [policy] auditing, maraca.toml, and zero-Bazel workflows." ]
+                [ text "Why maraca, Seeds/Programs/Roots, proof-pinned maraca.lock, zero-trust [policy] auditing, maraca.toml, and zero-Bazel workflows." ]
+            ]
+        , div [ class "docs-section" ]
+            [ h2 [ class "docs-heading" ] [ text "Why maraca?" ]
+            , div [ class "panel docs-trust-card" ]
+                (renderMarkdown """
+Building with Rattle should not require a 4-hour Bazel bootstrap or blind trust in unverified third-party packages. **maraca** is built specifically for formal-verification workflows — for both human engineers and AI coding swarms:
+
+| Pillar | What maraca provides |
+|---|---|
+| **Zero-Bazel native driver, zero runtime deps** | Static Linux x86-64 and native macOS Apple Silicon binaries drive `rattle` and `antt` directly (~2s incremental builds). No Bazel, Homebrew, Rust, Python, or external `zstd` needed. |
+| **Formally proved build-system & policy brain** | `maraca_core` (15/15 `#[total]` public functions verified in AnTT, 0 axioms, 0 holes) and `maraca_planner` (whole-program-verified x86-64 ELF, `maraca install maraca_planner`) mathematically prove subcommand routing, zero-Bazel step ordering, stale-cache purging, workspace DAG waves, zero-trust `[policy]` verdicts, and contract-weakening diffs. |
+| **Proof-pinned reproducible lockfile (`maraca.lock`)** | Pins exact versions, tarball/Git commit SHA-256 digests, proof certificates (`proved`, `axioms`, `proof_holes`), and Stage-5 compiler SHA-256. Enforce zero drift in CI via `maraca lock --check`, `--locked`, and offline `--frozen`. |
+| **Zero-trust `[policy]` (`used_functional` default)** | Call-site contract auditing lets you adopt partially verified crates (e.g. async runtimes) safely whenever every function **your crate calls** has machine-checked AnTT contracts — or tighten to `full_functional` / `strict` with per-crate allowlists and vacuous-contract rejection. |
+| **Proof-Checked SemVer & second-kernel recheck** | `maraca diff --fail-on-weakening` and `maraca update` block upgrades that weaken `ensures`, strengthen `requires`, or add `unsafe`/`extern`. `maraca shake --recheck-core` independently rechecks theorems via `antt-core`. |
+| **Workspaces, MCP & AI Agent Swarms** | `[workspace]` monorepos, `maraca plan --json` parallel swarm waves, built-in 9-tool MCP stdio server (`maraca mcp`), `maraca doctor`, `maraca inspect`, `maraca shake --brief`, `/llms.txt`, `/skill.md`, and `apenugon/setup-maraca@v1`. |
+| **Sandboxed `Verified Together ✓` Registry + BYO Compiler** | Every upload to `maraca.dev` is re-proved in an isolated sandbox with its transitive closure and tagged with hardware benchmarks — or point `MARACA_RATTLE_DIR` at your own locally bootstrapped `anthropics/rattle` checkout for full trust independence. |
+""")
             ]
         , div [ class "docs-section" ]
             [ h2 [ class "docs-heading" ] [ text "Three Kinds of Packages" ]
@@ -2037,6 +2158,40 @@ level = "used_functional"
 """)
             ]
         , div [ class "docs-section" ]
+            [ h2 [ class "docs-heading" ] [ text "Proof-Pinned Lockfile (maraca.lock)" ]
+            , div [ class "panel docs-trust-card" ]
+                (renderMarkdown """
+`maraca.lock` (legacy `Seed.lock` still readable) pins the entire transitive dependency graph **alongside its formal verification provenance**: exact versions, tarball or Git commit SHA-256 checksums, `proved` / `axioms` / `proof_holes` counts, and the Stage-5 Rattle compiler SHA-256. Commit `maraca.lock` for runnable Programs and applications; optional for reusable Seeds.
+
+```toml
+# This file is automatically @generated by maraca.
+# It pins exact dependency versions, SHA-256 content digests, and proof provenance.
+# Commit maraca.lock for Programs/applications; optional for libraries.
+
+version = 1
+rattle_version = "0.1.0"
+compiler_sha256 = "f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0"
+
+[[package]]
+name = "maraca_core"
+version = "0.1.0"
+source = "registry+https://maraca.dev"
+checksum = "4ccd35f8e5b9fb547c82a8f24059a486bf1ad381492d82b9e7923fa639d8eb70"
+proved = true
+axioms = 0
+proof_holes = 0
+dependencies = []
+```
+
+### Lockfile Commands & Reproducible CI Flags
+
+- `maraca lock` — resolves the transitive graph, verifies every SHA-256 digest and proof status, prunes unreachable entries, and writes canonical `maraca.lock`.
+- `maraca lock --check` — exits `0` iff `maraca.lock` exists and matches `maraca.toml` with zero version, source, checksum, or proof drift (ideal for CI).
+- `--locked` (global flag on `build`, `test`, `run`, `shake`, `audit`, `publish`) — refuses to modify `maraca.lock` and fails loudly with `error[E1002]` on any drift.
+- `--frozen` (global flag) — implies `--locked` and forbids all network access (100% cache-only air-gapped/reproducible builds).
+""")
+            ]
+        , div [ class "docs-section" ]
             [ h2 [ class "docs-heading" ] [ text "Quickstart (Zero Runtime Dependencies)" ]
             , p [ class "docs-lead" ]
                 [ text "All "
@@ -2095,8 +2250,9 @@ level = "used_functional"
 | `maraca update [--dry-run / --json]` | Proof-checked SemVer upgrades that automatically block contract weakening |
 | `maraca plan [--json]` | Deterministic topological parallel execution waves for `[workspace]` agent swarms |
 | `maraca fmt [--check]` / `maraca doc [--html]` | Format `.antt` files and generate contract-first API documentation |
-| `maraca doctor [--json]` | Verify toolchain, compiler SHA-256, `antt-core`, and formally proved `maraca_planner` ELF |
-| `maraca mcp` | Built-in Model Context Protocol stdio server (8 native tools for AI agents) |
+| `maraca lock [--check / --frozen]` | Generate, refresh, or assert zero drift in proof-pinned `maraca.lock` (`--locked` / `--frozen` work globally) |
+| `maraca doctor [--json]` | Verify toolchain, compiler SHA-256, `antt-core`, lockfile, and formally proved `maraca_planner` ELF |
+| `maraca mcp` | Built-in Model Context Protocol stdio server (9 native tools for AI agents) |
 | `maraca install <program>` | Compile and install a published Program from source (e.g. `maraca install maraca_planner`) |
 | `maraca bench [--publish]` | Run and optionally publish hardware-tagged benchmarks |
 | `maraca search <q>` / `maraca info` / `maraca inspect` | Discover packages and inspect public signatures, contracts, and `specs/*.antt` |
@@ -2115,7 +2271,7 @@ maraca doctor
 
 ### Built for AI Coding Agents, Swarms & CI
 
-- **Built-in MCP Server (`maraca mcp`)** — Zero-dependency JSON-RPC 2.0 stdio server exposing 8 structured tools (`maraca_search`, `maraca_inspect`, `maraca_shake`, `maraca_audit`, `maraca_diff`, `maraca_plan`, `maraca_doc`, `maraca_doctor`) directly to Claude Code, Cursor, Codex, and Antigravity.
+- **Built-in MCP Server (`maraca mcp`)** — Zero-dependency JSON-RPC 2.0 stdio server exposing 9 structured tools (`maraca_search`, `maraca_inspect`, `maraca_shake`, `maraca_audit`, `maraca_diff`, `maraca_plan`, `maraca_doc`, `maraca_doctor`, `maraca_lock`) directly to Claude Code, Cursor, Codex, and Antigravity.
 - **Parallel Swarm Waves (`maraca plan --json`)** — Computes level-order topological waves for `[workspace]` repositories so multi-agent swarms can prove and test independent crates concurrently.
 - **GitHub Actions CI (`apenugon/setup-maraca@v1`)** — One-step CI action installing `maraca` + the pinned Rattle 0.1.0 toolchain with caching.
 - **`/llms.txt` & `/skill.md`** — Live registry catalog and ready-to-load Agent Skill at `https://maraca.dev/llms.txt` and `https://maraca.dev/skill.md`.
