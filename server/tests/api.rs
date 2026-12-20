@@ -974,3 +974,63 @@ async fn agent_endpoints_llms_skill_and_interface() {
     assert!(sig.contains("ensures { result"));
     assert!(!sig.contains("x + 1\n}"));
 }
+
+#[tokio::test]
+async fn publish_returns_verification_tier_and_upgrade_hints() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = make_app(dir.path());
+
+    // 1. Partial library: 1 full_spec fn + 1 unannotated fn -> partial_functional + weak_functions + hints
+    let partial_src = r#"#![total]
+pub fn double(x: u32) -> u32
+    requires { (x as int) < 1000 }
+    ensures { result ≡ x + x }
+{
+    x + x
+}
+
+pub fn helper_unspec(x: u32) -> u32 {
+    x
+}
+"#;
+    let partial_tar = make_lib_tarball(partial_src);
+    let body = publish_body("partial_demo", "0.1.0", &partial_tar, &sha256(&partial_tar));
+    let (st, resp_text) = put_text(app.clone(), "/api/v1/seeds/publish", &body).await;
+    assert_eq!(st, StatusCode::CREATED);
+    let resp: serde_json::Value = serde_json::from_str(&resp_text).unwrap();
+    let rep = &resp["verification_report"];
+    assert_eq!(rep["proof_tier"], "partial_functional");
+    assert_eq!(rep["pub_fn_count"], 2);
+    assert_eq!(rep["full_spec_fn_count"], 1);
+    assert_eq!(rep["unannotated_fn_count"], 1);
+    let weak = rep["weak_functions"].as_array().unwrap();
+    assert_eq!(weak.len(), 1);
+    assert_eq!(weak[0]["name"], "helper_unspec");
+    let hints = rep["upgrade_hints"].as_array().unwrap();
+    assert!(!hints.is_empty(), "partial publish must return upgrade hints");
+    assert!(
+        hints.iter().any(|h| h.as_str().unwrap_or("").contains("maraca audit --level full_spec")),
+        "hints should point submitter to maraca audit --level full_spec"
+    );
+
+    // 2. Fully spec-verified library -> full_spec, 0 weak functions, 0 upgrade hints
+    let full_src = r#"#![total]
+pub fn double(x: u32) -> u32
+    requires { (x as int) < 1000 }
+    ensures { result ≡ x + x }
+{
+    x + x
+}
+"#;
+    let full_tar = make_lib_tarball(full_src);
+    let body2 = publish_body("full_demo", "0.1.0", &full_tar, &sha256(&full_tar));
+    let (st2, resp_text2) = put_text(app, "/api/v1/seeds/publish", &body2).await;
+    assert_eq!(st2, StatusCode::CREATED);
+    let resp2: serde_json::Value = serde_json::from_str(&resp_text2).unwrap();
+    let rep2 = &resp2["verification_report"];
+    assert_eq!(rep2["proof_tier"], "full_spec");
+    assert_eq!(rep2["pub_fn_count"], 1);
+    assert_eq!(rep2["full_spec_fn_count"], 1);
+    assert!(rep2["weak_functions"].as_array().unwrap().is_empty());
+    assert!(rep2["upgrade_hints"].as_array().unwrap().is_empty());
+}

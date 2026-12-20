@@ -637,6 +637,13 @@ pub async fn publish_seed(
         );
     }
 
+    let verification_report = grade_tarball_publish_report(
+        &req.name,
+        &kind,
+        &tarball,
+        &new_version.verification,
+    );
+
     let owner_label = auth
         .as_ref()
         .map(|a| a.username().to_string())
@@ -651,9 +658,268 @@ pub async fn publish_seed(
             "sha256": actual_sha,
             "owner": owner_label,
             "server_verified": state.verifier.is_some(),
+            "verification_report": verification_report,
         })),
     )
         .into_response()
+}
+
+/// Compute the verification tier, per-function contract breakdown, and actionable
+/// upgrade hints returned immediately to the submitter on `PUT /api/v1/seeds/publish`.
+fn grade_tarball_publish_report(
+    seed_name: &str,
+    kind: &str,
+    tarball: &[u8],
+    v: &Verification,
+) -> serde_json::Value {
+    let mut raw_src_files: Vec<(String, String)> = Vec::new();
+    let mut raw_spec_texts: Vec<String> = Vec::new();
+    let mut crate_total = false;
+    let mut total_fn_count = 0usize;
+    let mut unconfined_fn_count = 0usize;
+    let mut contract_fn_count = 0usize;
+    let mut pub_fn_count = 0usize;
+
+    let gz = flate2::read::GzDecoder::new(std::io::Cursor::new(tarball));
+    let mut archive = tar::Archive::new(gz);
+    if let Ok(entries) = archive.entries() {
+        for entry in entries.flatten() {
+            let path_str = match entry.path() {
+                Ok(p) => p.to_string_lossy().to_string(),
+                Err(_) => continue,
+            };
+            let norm = path_str.trim_start_matches("./");
+            let is_src = norm.ends_with(".rt")
+                && (norm.starts_with("src/") || norm.contains("/src/"));
+            let is_spec = norm.ends_with(".antt")
+                && (norm.starts_with("specs/")
+                    || norm.contains("/specs/")
+                    || kind == "root");
+            if !is_src && !is_spec {
+                continue;
+            }
+            use std::io::Read;
+            let mut text = String::new();
+            if entry.take(256 * 1024).read_to_string(&mut text).is_err() {
+                continue;
+            }
+            if is_src {
+                if text.contains("#![total]") || text.contains("#![total(") {
+                    crate_total = true;
+                }
+                for line in text.lines() {
+                    let t = line.trim();
+                    if t.starts_with("#[total") {
+                        total_fn_count += 1;
+                    }
+                    if t.starts_with("#[unconfined") {
+                        unconfined_fn_count += 1;
+                    }
+                    if t.starts_with("ensures ") || t.starts_with("ensures{") {
+                        contract_fn_count += 1;
+                    }
+                }
+                raw_src_files.push((norm.to_string(), text));
+            } else if is_spec {
+                raw_spec_texts.push(text);
+            }
+        }
+    }
+
+    let shape_only_specs = crate::spec_strength::collect_shape_only_specs(&raw_spec_texts);
+    let mut full_spec_fn_count = 0usize;
+    let mut bounds_only_fn_count = 0usize;
+    let mut vacuous_fn_count = 0usize;
+    let mut unannotated_fn_count = 0usize;
+    let mut weak_functions: Vec<serde_json::Value> = Vec::new();
+
+    for (file_path, src_text) in &raw_src_files {
+        for (fn_name, decl) in crate::spec_strength::extract_pub_fn_decls(src_text) {
+            let rep = crate::spec_strength::grade_pub_fn_decl(
+                file_path,
+                &fn_name,
+                &decl,
+                &shape_only_specs,
+            );
+            pub_fn_count += 1;
+            match rep.strength {
+                crate::spec_strength::ContractStrength::FullSpec => full_spec_fn_count += 1,
+                crate::spec_strength::ContractStrength::BoundsOnly => {
+                    bounds_only_fn_count += 1;
+                    if weak_functions.len() < 15 {
+                        weak_functions.push(serde_json::json!({
+                            "file": rep.file,
+                            "name": rep.name,
+                            "strength": rep.strength.as_str(),
+                            "reason": rep.reason,
+                        }));
+                    }
+                }
+                crate::spec_strength::ContractStrength::Vacuous => {
+                    vacuous_fn_count += 1;
+                    if weak_functions.len() < 15 {
+                        weak_functions.push(serde_json::json!({
+                            "file": rep.file,
+                            "name": rep.name,
+                            "strength": rep.strength.as_str(),
+                            "reason": rep.reason,
+                        }));
+                    }
+                }
+                crate::spec_strength::ContractStrength::None => {
+                    unannotated_fn_count += 1;
+                    if weak_functions.len() < 15 {
+                        weak_functions.push(serde_json::json!({
+                            "file": rep.file,
+                            "name": rep.name,
+                            "strength": rep.strength.as_str(),
+                            "reason": rep.reason,
+                        }));
+                    }
+                }
+            }
+        }
+    }
+
+    let (proof_tier, proof_tier_label, summary) = if !v.proved {
+        (
+            "unproved_bin",
+            "Compiled (Unproved)",
+            "Compiled cleanly without AnTT proofs (`proved = false`). Memory safety and functional correctness are not formally proved yet.".to_string(),
+        )
+    } else if kind == "root" {
+        (
+            "proof_root",
+            "AnTT Proof Library",
+            "Pure mathematical definitions and theorems checked by AnTT with 0 proof holes.".to_string(),
+        )
+    } else if kind == "bin" && pub_fn_count == 0 {
+        (
+            "verified_bin",
+            "Verified Binary",
+            "Executable formally proved by Rattle + AnTT down to x86-64 machine code with 0 axioms and 0 proof holes.".to_string(),
+        )
+    } else if pub_fn_count > 0 && full_spec_fn_count == pub_fn_count && vacuous_fn_count == 0 {
+        (
+            "full_spec",
+            "Fully Spec-Verified",
+            format!(
+                "Highest verification tier: all {}/{} public functions carry machine-checked, value-level AnTT specs (0 axioms, 0 proof holes).",
+                full_spec_fn_count, pub_fn_count
+            ),
+        )
+    } else if pub_fn_count > 0
+        && (full_spec_fn_count + bounds_only_fn_count) >= pub_fn_count
+        && vacuous_fn_count == 0
+    {
+        (
+            "partial_spec",
+            "Partial (Bounds & Safety)",
+            format!(
+                "{}/{} public functions prove full value-level specs; {} prove shape/length/bounds invariants only.",
+                full_spec_fn_count, pub_fn_count, bounds_only_fn_count
+            ),
+        )
+    } else if contract_fn_count > 0 || full_spec_fn_count > 0 || bounds_only_fn_count > 0 {
+        (
+            "partial_functional",
+            "Partial Functional Proofs",
+            format!(
+                "{}/{} public functions prove full value-level specs, {} bounds-only, {} unannotated{}.",
+                full_spec_fn_count,
+                pub_fn_count,
+                bounds_only_fn_count,
+                unannotated_fn_count,
+                if vacuous_fn_count > 0 {
+                    format!(", {} vacuous", vacuous_fn_count)
+                } else {
+                    String::new()
+                }
+            ),
+        )
+    } else if crate_total
+        || (pub_fn_count > 0 && total_fn_count == pub_fn_count && unconfined_fn_count == 0)
+    {
+        (
+            "total_safe",
+            "Total & Panic-Free",
+            format!(
+                "Termination, memory safety, and overflow freedom proved across all {} public functions; no functional `ensures` specs yet.",
+                pub_fn_count
+            ),
+        )
+    } else if unconfined_fn_count > 0 {
+        (
+            "memory_safe_io",
+            "Memory Safe (IO)",
+            "Memory safety, bounds safety, and IO confinement proved; no functional `ensures` specs on public functions yet.".to_string(),
+        )
+    } else {
+        (
+            "memory_safe_io",
+            "Memory & Bounds Safe",
+            "Memory safety and bounds safety proved; no functional `ensures` specs on public functions yet.".to_string(),
+        )
+    };
+
+    let mut upgrade_hints: Vec<String> = Vec::new();
+    match proof_tier {
+        "full_spec" | "proof_root" | "verified_bin" => {}
+        "unproved_bin" => {
+            upgrade_hints.push(
+                "Remove `proved = false` from maraca.toml and run `maraca shake --brief` to prove memory safety and termination.".to_string(),
+            );
+            upgrade_hints.push(
+                "Extract pure core logic into `pub fn` functions with value-level `ensures` specs in `specs/Lib.antt` to reach `full_spec`.".to_string(),
+            );
+        }
+        _ => {
+            if vacuous_fn_count > 0 {
+                upgrade_hints.push(format!(
+                    "Replace vacuous `ensures {{ ⊤ }}` / `true` clauses on {} function(s) with exact output-value equations.",
+                    vacuous_fn_count
+                ));
+            }
+            if bounds_only_fn_count > 0 {
+                upgrade_hints.push(format!(
+                    "Strengthen {} bounds/shape-only contract(s) so `ensures` pins the exact return value / error cases against a computational spec in `specs/*.antt`.",
+                    bounds_only_fn_count
+                ));
+            }
+            if unannotated_fn_count > 0 {
+                upgrade_hints.push(format!(
+                    "Add functional `ensures` contracts to the remaining {} unannotated `pub fn`(s) (see `maraca audit --level full_spec`).",
+                    unannotated_fn_count
+                ));
+            }
+            upgrade_hints.push(
+                "Run `maraca audit --level full_spec` and `maraca audit --mutate --max-mutants 48` locally before re-publishing to verify 100% spec strength.".to_string(),
+            );
+            upgrade_hints.push(format!(
+                "Guide & full_spec examples: https://maraca.dev/#/docs  ·  Live audit page: https://maraca.dev/#/seeds/{}",
+                seed_name
+            ));
+        }
+    }
+
+    serde_json::json!({
+        "proof_tier": proof_tier,
+        "proof_tier_label": proof_tier_label,
+        "summary": summary,
+        "proved": v.proved,
+        "axioms": v.axioms,
+        "proof_holes": v.proof_holes,
+        "unproved_modules": v.unproved_modules,
+        "pub_fn_count": pub_fn_count,
+        "full_spec_fn_count": full_spec_fn_count,
+        "bounds_only_fn_count": bounds_only_fn_count,
+        "vacuous_fn_count": vacuous_fn_count,
+        "unannotated_fn_count": unannotated_fn_count,
+        "weak_functions": weak_functions,
+        "upgrade_hints": upgrade_hints,
+        "docs_url": "https://maraca.dev/#/docs",
+        "seed_url": format!("https://maraca.dev/#/seeds/{}", seed_name),
+    })
 }
 
 // ---------- delete / yank ----------
