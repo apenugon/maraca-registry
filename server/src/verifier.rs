@@ -426,6 +426,26 @@ fn is_hole_line(stripped: &str) -> bool {
     false
 }
 
+fn count_word(text: &str, word: &str) -> u64 {
+    let mut count = 0u64;
+    let bytes = text.as_bytes();
+    let wlen = word.len();
+    let mut start = 0;
+    while let Some(pos) = text[start..].find(word) {
+        let abs = start + pos;
+        let before_ok = abs == 0
+            || !(bytes[abs - 1].is_ascii_alphanumeric() || bytes[abs - 1] == b'_');
+        let after = abs + wlen;
+        let after_ok = after >= bytes.len()
+            || !(bytes[after].is_ascii_alphanumeric() || bytes[after] == b'_');
+        if before_ok && after_ok {
+            count += 1;
+        }
+        start = abs + wlen;
+    }
+    count
+}
+
 fn audit_dir_recursive(root: &Path, dir: &Path, total: &mut ServerAudit) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
@@ -455,12 +475,12 @@ fn audit_dir_recursive(root: &Path, dir: &Path, total: &mut ServerAudit) {
                 for line in text.lines() {
                     let s = strip_antt_comment(line);
                     let lower = s.to_lowercase();
-                    if lower.contains("proved")
-                        && (lower.contains("false") || lower.contains("unproved"))
+                    if count_word(&lower, "proved") > 0
+                        && (count_word(&lower, "false") > 0 || count_word(&lower, "unproved") > 0)
                     {
                         unproved = true;
                     }
-                    total.axioms += lower.matches("axiom").count() as u64;
+                    total.axioms += count_word(&lower, "axiom");
                     if is_hole_line(s) {
                         total.proof_holes += 1;
                     }

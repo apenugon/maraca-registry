@@ -980,26 +980,35 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("On Linux x86_64: installs static `maraca` CLI + prebuilt Stage-5 Rattle 0.1.0 compiler + pre-checked AnTT proofs (~14s cold build).\n");
     out.push_str("On macOS Apple Silicon (arm64): installs `maraca` + `jiayaoqijia/rattle-arm` (independent macOS port; MIR proved via AnTT, arm64 lowering tested not proved).\n\n");
 
-    out.push_str("## Agent CLI Workflow\n\n");
-    out.push_str("- `maraca search [query] --json`          — find existing verified seeds BEFORE writing from scratch\n");
+    out.push_str("## Agent & Swarm CLI Workflow\n\n");
+    out.push_str("- `maraca mcp`                            — built-in Model Context Protocol (MCP) JSON-RPC 2.0 stdio server with 8 tools (`maraca_search`, `maraca_inspect`, `maraca_shake`, `maraca_audit`, `maraca_diff`, `maraca_plan`, `maraca_doc`, `maraca_doctor`)\n");
+    out.push_str("- `maraca doctor [--json]`                — verify active toolchain, compiler SHA-256, `antt-core`, formally proved `maraca_planner` ELF, manifest & `[policy]`\n");
+    out.push_str("- `maraca search [query] --json`          — find existing verified seeds/programs/roots BEFORE writing from scratch\n");
     out.push_str("- `maraca inspect <seed> [--json]`        — print public types, `pub fn`, `requires`/`ensures` contracts, and `specs/*.antt`\n");
-    out.push_str("- `maraca new <name> [--lib | --root]`    — scaffold a verified Rattle project\n");
-    out.push_str("- `maraca add <seed> [--json]`            — download, SHA-256 verify, and wire a library seed + transitive deps\n");
-    out.push_str("- `maraca install <bin_seed>`             — download, build, and install a published binary seed into `~/.local/bin`\n");
-    out.push_str("- `maraca bench --publish`                — measure & publish hardware-tagged function latency/throughput to maraca.dev (requires API token)\n");
-    out.push_str("- `maraca shake --brief`                  — compile + check AnTT proofs + run tests with compact error output (saves tokens)\n");
-    out.push_str("- `maraca shake --json`                   — machine-readable verification certificate\n");
-    out.push_str("- `maraca run`                            — execute binary quietly (pass `-v` for Bazel logs)\n");
-    out.push_str("- `MARACA_TOKEN=mrc_... maraca publish --json` — sandboxed server-side verification & publish (`lib`, `bin`, or `root`)\n\n");
+    out.push_str("- `maraca new <name> [--lib | --root]`    — scaffold a verified Rattle project with `maraca.toml`\n");
+    out.push_str("- `maraca add <seed> [--git <url> --rev <sha>] [--json]` — download/SHA-256 verify registry or SHA-pinned Git deps\n");
+    out.push_str("- `maraca audit [--online] [--workspace] [--level <LVL>] [--json]` — zero-trust `[policy]` dependency audit (default: `used_functional`; levels: `strict`, `full_functional`, `used_functional`, `proved`, `permissive`)\n");
+    out.push_str("- `maraca diff <pkg> <v1> <v2> [--fail-on-weakening] [--json]` — contract-aware SemVer & vacuous-contract diff\n");
+    out.push_str("- `maraca update [--dry-run] [--json]`    — proof-checked SemVer upgrade (blocks weakened contracts)\n");
+    out.push_str("- `maraca plan [--json]`                  — deterministic topological parallel execution waves for `[workspace]` agent swarms\n");
+    out.push_str("- `maraca install <program>`              — build & install a verified Rattle program (e.g. `maraca install maraca_planner`) into `~/.local/bin`\n");
+    out.push_str("- `maraca bench --publish`                — measure & publish hardware-tagged function latency/throughput to maraca.dev\n");
+    out.push_str("- `maraca shake [--workspace] [--brief] [--json] [--recheck-core]` — zero-Bazel compile + AnTT proof check + tests (+ optional `antt-core` second kernel)\n");
+    out.push_str("- `maraca fmt [--check]` / `maraca doc [--html]` — format `.antt` files and generate contract-first API docs\n");
+    out.push_str("- `maraca run`                            — execute binary quietly (pass `-v` for verbose logs)\n");
+    out.push_str("- `MARACA_TOKEN=mrc_... maraca publish [--workspace] --json` — sandboxed server-side verification & publish (`lib`, `bin`, or `root`)\n");
+    out.push_str("- GitHub Actions CI: `uses: apenugon/setup-maraca@v1`\n\n");
 
     out.push_str("## Rattle 0.1.0 Authoring Cheat Sheet (Avoid Common Pitfalls)\n\n");
-    out.push_str("1. Put `#![targets(\"x86_64-linux\")]` and `#![total(derives)]` at the top of `src/lib.rt`.\n");
-    out.push_str("2. Linear types: every struct/enum containing `String` or `Vec` MUST derive `Drop` (e.g. `#[derive(Clone, PartialEq, Eq, Debug, Drop)]`).\n");
-    out.push_str("3. Loops: prefer `for i in 0..n` or `for &b in slice` (auto-generates termination measure & invariant). Plain `while` loops require `proofs/Invariants.antt` unless marked `#[partial] #[never_panics]`.\n");
-    out.push_str("4. Indexing & arithmetic: use `.get(i)` / `.checked_add` / `.checked_mul` / `.saturating_add` so AnTT proves zero panics (`#[total]` or `#[never_panics]`).\n");
-    out.push_str("5. IO, files, sockets, `println!`: mark the enclosing function `#[unconfined]`.\n");
-    out.push_str("6. Minimal `proofs/Lib.antt`: `pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic`.\n");
-    out.push_str("7. Server verification enforces: 0 axioms, 0 proof holes (`?`), 0 unproved modules, >=1 `pub` export in `src/*.rt` or `specs/*.antt`, and `kind = \"lib\"` or `\"root\"`.\n\n");
+    out.push_str("1. Put `#![targets(\"x86_64-linux\")]` and `#![total(derives)]` at the top of `src/lib.rt`, and `#[total]` on individual `pub fn`s (not crate-wide `#![total]`, which breaks `assert!` in `#[test]`).\n");
+    out.push_str("2. Mark pure AnTT spec helpers `abbrev pub` in `specs/Lib.antt` so AnTT's `auto` tactic unfolds them automatically without manual `unfolding` proofs.\n");
+    out.push_str("3. Linear types: every struct/enum containing `String` or `Vec` MUST derive `Drop` (e.g. `#[derive(Clone, PartialEq, Eq, Debug, Drop)]`).\n");
+    out.push_str("4. Loops: prefer `for i in 0..n` with `Vec::with_capacity(n)` (auto-generates termination measure; invariant `length now.out ≡ now.i` proves trivially). Plain `while` loops require `proofs/Invariants.antt` unless marked `#[partial] #[never_panics]`.\n");
+    out.push_str("5. Indexing & arithmetic: use `.get(i)` / `.checked_add` / `.checked_mul` / `.saturating_add` so AnTT proves zero panics (`#[total]` or `#[never_panics]`).\n");
+    out.push_str("6. IO, files, sockets, `println!`: mark the enclosing function `#[unconfined]`.\n");
+    out.push_str("7. Minimal `proofs/Lib.antt`: `pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic`.\n");
+    out.push_str("8. Keep `#[test]` functions private (`fn test_...`, not `pub fn test_...`) so every `pub fn` carries machine-checked `requires`/`ensures` contracts (`full_functional` tier).\n");
+    out.push_str("9. Server verification enforces: 0 axioms, 0 proof holes (`?`), 0 unproved modules, >=1 `pub` export in `src/*.rt` or `specs/*.antt`, and `kind = \"lib\"`, `\"bin\"` (Program), or `\"root\"`.\n\n");
 
     out.push_str(&format!("## Verified Code Seeds ({})\n\n", code_seeds.len()));
     for s in &code_seeds {
@@ -1080,45 +1089,56 @@ Before writing a utility, parser, math function, compression codec, or domain mo
    maraca add <seed> --json
    ```
 
-## Fast Edit -> Verify Loop
+## Native MCP Server & Multi-Agent Swarm Workflow
 
-Use `--brief` while iterating so AnTT proof-state dumps don't blow up your context window:
+Connect any MCP-compatible agent (Claude Code, Cursor, Codex, Antigravity) directly to `maraca mcp`:
+
+```json
+{
+  "mcpServers": {
+    "maraca": { "command": "maraca", "args": ["mcp"] }
+  }
+}
+```
+
+Tools exposed: `maraca_search`, `maraca_inspect`, `maraca_shake`, `maraca_audit`, `maraca_diff`, `maraca_plan`, `maraca_doc`, `maraca_doctor`.
+
+For multi-crate `[workspace]` swarms, run `maraca plan --json` to get deterministic parallel execution waves (computed by the formally proved `maraca_planner` ELF when installed via `maraca install maraca_planner`) and verify each wave concurrently.
+
+## Zero-Trust `[policy]` & Proof-Checked SemVer
+
+`maraca.toml` enforces `[policy]` on every dependency (default `level = "used_functional"`, which allows partially verified crates as long as every function your crate actually calls carries machine-checked AnTT contracts; or tighten to `full_functional` / `strict`):
 
 ```sh
-maraca shake --brief   # concise file:line + failed goal + compiler hint
-maraca shake --json    # machine-readable verification certificate
-maraca run             # run binary quietly (-v for Bazel logs)
+maraca audit --online --json               # audit transitive deps + check yanks & Verified Together
+maraca diff <pkg> 0.1.0 0.2.0 --fail-on-weakening
+maraca update --dry-run                    # blocks upgrades that weaken ensures or strengthen requires
+maraca shake --brief --recheck-core        # compact proof goals + optional antt-core second kernel
+maraca doctor --json                       # verify toolchain, compiler SHA-256, maraca_planner ELF
 ```
 
 ## Rattle 0.1.0 Idioms (Memorize These!)
 
-- **Crate header:** Start library crates with:
-  ```rattle
-  #![targets("x86_64-linux")]
-  #![total(derives)]
-  ```
-- **Linear `Drop`:** Structs/enums holding `String` or `Vec` are linear unless you derive `Drop`:
-  ```rattle
-  #[derive(Clone, PartialEq, Eq, Debug, Drop)]
-  pub struct MyType { ... }
-  ```
-- **Loops:** Prefer `for i in 0..n` or `for &b in slice` — Rattle automatically generates termination measures and invariants. Plain `while` loops require `proofs/Invariants.antt` unless marked `#[partial] #[never_panics]`.
-- **Zero-panic proofs:** Use `.get(i)`, `.checked_add`, `.checked_mul`, `.saturating_add` instead of raw `slice[i]` or unchecked `+`/`*` inside loops.
-- **IO / sockets / `println!`:** Annotate functions performing IO with `#[unconfined]`.
+- **Crate header:** Start library crates with `#![targets("x86_64-linux")]` and `#![total(derives)]`, and annotate each `pub fn` with `#[total]` (avoid crate-wide `#![total]`, which breaks `assert!` in `#[test]`).
+- **Auto-unfolding specs:** Mark pure spec predicates/functions `abbrev pub` in `specs/Lib.antt` so AnTT's `auto` tactic unfolds them without manual `unfolding` boilerplate.
+- **Linear `Drop`:** Structs/enums holding `String` or `Vec` must derive `Drop`: `#[derive(Clone, PartialEq, Eq, Debug, Drop)]`.
+- **Loops:** Prefer `for i in 0..n` with `Vec::with_capacity(n)` — automatic termination measure and `length now.out ≡ now.i` proves effortlessly.
+- **Keep `#[test]` private:** Write `fn test_...`, NOT `pub fn test_...`, so every `pub fn` carries machine-checked contracts (`full_functional` tier).
 - **Minimal `proofs/Lib.antt`:**
   ```antt
   pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
   ```
 
-## Publishing a Verified Library Seed
+## Publishing a Verified Package (`lib`, `bin` Program, or `root`)
 
-Only `kind = "lib"` and `kind = "root"` packages with >=10 char description, >=1 `pub` export (`src/*.rt` or `specs/*.antt`), 0 axioms, 0 proof holes (`?`), and passing sandboxed AnTT verification are accepted:
+Packages with `maraca.toml` (`[package]` or `[seed]`), >=10 char description, >=1 `pub` export (`src/*.rt` or `specs/*.antt`), 0 axioms, 0 proof holes (`?`), and passing sandboxed AnTT verification are accepted:
 
 ```sh
 export MARACA_TOKEN="mrc_..."   # create at https://maraca.dev/#/tokens
 maraca publish --json
 ```
 
+GitHub Actions CI: `uses: apenugon/setup-maraca@v1`
 Live catalog + cheat sheet: `https://maraca.dev/llms.txt`
 "#;
 
