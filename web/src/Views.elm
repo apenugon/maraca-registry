@@ -2087,23 +2087,39 @@ level = "used_functional"
 |---|---|
 | `maraca new <name> [--lib / --bin / --root]` | Scaffold a new project with `maraca.toml`, specs, and proofs |
 | `maraca init` | Initialize `maraca.toml` in the current directory |
-| `maraca add <name>[@ver]` / `maraca remove <name>` | Add (policy-checked) or remove dependencies and update `maraca.lock` |
-| `maraca build` / `maraca test` / `maraca run` | Native zero-Bazel build, test, and execution |
-| `maraca shake [--brief / --json]` (`verify`) | Full proof verification, test run, and Verification Certificate |
-| `maraca audit [--level <LVL>] [--json]` | Zero-trust dependency audit against `[policy]` / `[audit]` |
-| `maraca install <program>` | Compile and install a published Program from source to `~/.local/bin` |
+| `maraca add <name>[@ver]` / `--git <url> --rev <sha>` | Add policy-checked registry or SHA-pinned Git dependencies |
+| `maraca build` / `maraca test` / `maraca run` | Native zero-Bazel build, test, and execution (`--workspace` supported) |
+| `maraca shake [--workspace / --brief / --recheck-core]` | Full AnTT proof check, test run, Verification Certificate, optional `antt-core` second kernel |
+| `maraca audit [--online / --workspace / --level <LVL>]` | Zero-trust dependency audit against `[policy]` (default: `used_functional`) |
+| `maraca diff <pkg> <v1> <v2> [--fail-on-weakening]` | Contract-aware SemVer diff detecting weakened `ensures`, new `requires`, or vacuous clauses |
+| `maraca update [--dry-run / --json]` | Proof-checked SemVer upgrades that automatically block contract weakening |
+| `maraca plan [--json]` | Deterministic topological parallel execution waves for `[workspace]` agent swarms |
+| `maraca fmt [--check]` / `maraca doc [--html]` | Format `.antt` files and generate contract-first API documentation |
+| `maraca doctor [--json]` | Verify toolchain, compiler SHA-256, `antt-core`, and formally proved `maraca_planner` ELF |
+| `maraca mcp` | Built-in Model Context Protocol stdio server (8 native tools for AI agents) |
+| `maraca install <program>` | Compile and install a published Program from source (e.g. `maraca install maraca_planner`) |
 | `maraca bench [--publish]` | Run and optionally publish hardware-tagged benchmarks |
-| `maraca search <q>` / `maraca info <name>` | Discover packages and inspect versions/dependencies |
-| `maraca inspect <name> [--json]` | Print public `.rt` signatures, `requires`/`ensures` clauses, and `specs/*.antt` |
-| `maraca publish` / `maraca yank <name>` | Publish a verified package or yank a version you own |
+| `maraca search <q>` / `maraca info` / `maraca inspect` | Discover packages and inspect public signatures, contracts, and `specs/*.antt` |
+| `maraca publish [--workspace]` / `maraca yank <name>` | Publish verified packages or yank a version you own |
 | `maraca toolchain <install/list/active/package>` | Manage local or prebuilt Rattle + AnTT toolchains |
 | `maraca login` / `maraca whoami` | Authenticate with `maraca.dev` via scoped API token |
 
-### Built for AI Coding Agents
+### Formally Verified Planner (`maraca_core` + `maraca_planner`)
 
-- **`/llms.txt`** (`https://maraca.dev/llms.txt`) — Concise index of the registry, CLI commands, and trust conventions.
-- **`/skill.md`** (`https://maraca.dev/skill.md`) — Ready-to-load Agent Skill covering `maraca new`, `add`, `inspect`, `shake --brief`, `audit --json`, and `publish`.
-- **Structured JSON everywhere** — Pass `--json` to `search`, `info`, `inspect`, `shake`, `audit`, `bench`, `add`, and `publish`, and use `maraca shake --brief` for compact file:line proof-goal diagnostics.
+Maraca's zero-Bazel build planner, workspace DAG wave scheduler, zero-trust `[policy]` evaluator, and contract-weakening classifier are themselves formally proved in Rattle (`maraca_core`, 15/15 `#[total]` public functions functionally verified, 0 axioms, 0 holes) and compiled to a whole-program-verified x86-64 ELF Program (`maraca_planner`). Install it to activate verified planning across `maraca plan`, `audit`, `diff`, and `doctor`:
+
+```sh
+maraca install maraca_planner
+maraca doctor
+```
+
+### Built for AI Coding Agents, Swarms & CI
+
+- **Built-in MCP Server (`maraca mcp`)** — Zero-dependency JSON-RPC 2.0 stdio server exposing 8 structured tools (`maraca_search`, `maraca_inspect`, `maraca_shake`, `maraca_audit`, `maraca_diff`, `maraca_plan`, `maraca_doc`, `maraca_doctor`) directly to Claude Code, Cursor, Codex, and Antigravity.
+- **Parallel Swarm Waves (`maraca plan --json`)** — Computes level-order topological waves for `[workspace]` repositories so multi-agent swarms can prove and test independent crates concurrently.
+- **GitHub Actions CI (`apenugon/setup-maraca@v1`)** — One-step CI action installing `maraca` + the pinned Rattle 0.1.0 toolchain with caching.
+- **`/llms.txt` & `/skill.md`** — Live registry catalog and ready-to-load Agent Skill at `https://maraca.dev/llms.txt` and `https://maraca.dev/skill.md`.
+- **Structured JSON & Compact Diagnostics** — Pass `--json` to `search`, `info`, `inspect`, `shake`, `audit`, `diff`, `update`, `plan`, `doctor`, `bench`, `add`, and `publish`, and `maraca shake --brief` for token-efficient file:line proof goals.
 """)
             ]
         ]
