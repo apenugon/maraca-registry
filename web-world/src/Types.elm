@@ -141,8 +141,7 @@ allCategories =
 type alias BestBench =
     { function : String
     , ns_per_op : Float
-    , speedup_x : Maybe Float
-    , baseline_name : String
+    , throughput_mb_s : Maybe Float
     }
 
 
@@ -163,11 +162,10 @@ optBool field fallback =
 
 benchDecoder : D.Decoder BestBench
 benchDecoder =
-    D.map4 BestBench
+    D.map3 BestBench
         (optString "function" "")
         (D.oneOf [ D.field "ns_per_op" D.float, D.succeed 0.0 ])
-        (D.maybe (D.field "speedup_x" D.float))
-        (optString "baseline_name" "")
+        (D.maybe (D.field "throughput_mb_s" D.float))
 
 
 
@@ -189,6 +187,8 @@ type alias Target =
     , claimed_by : String
     , claimed_at : String
     , upvotes : Int
+    , active_leases : Int
+    , active_agents : List String
     , agent_prompt_url : String
     , seed_version : Maybe String
     , seed_kind : Maybe String
@@ -198,12 +198,6 @@ type alias Target =
     , repository : String
     , best_bench : Maybe BestBench
     }
-
-
-
-
-
-
 
 
 targetDecoder : D.Decoder Target
@@ -251,6 +245,13 @@ step3 acc =
         (optInt "upvotes" 0)
         (optString "agent_prompt_url" "")
         (optBool "proved" False)
+    |> D.andThen (\acc3 ->
+        D.map2 (\active_leases active_agents ->
+            { acc3 | active_leases = active_leases, active_agents = active_agents }
+        )
+            (optInt "active_leases" 0)
+            (D.oneOf [ D.field "active_agents" (D.list D.string), D.succeed [] ])
+    )
 
 step4 : TargetAccum -> D.Decoder TargetAccum
 step4 acc =
@@ -265,7 +266,7 @@ step4 acc =
 step5 : TargetAccum -> D.Decoder Target
 step5 acc =
     D.map2 (\seed_version seed_kind ->
-        Target acc.id acc.name acc.category acc.tier acc.replaces acc.cves acc.why acc.maraca_seed acc.status acc.note acc.submitted_by acc.claimed_by acc.claimed_at acc.upvotes acc.agent_prompt_url seed_version seed_kind acc.proved acc.axioms acc.proof_holes acc.repository acc.best_bench
+        Target acc.id acc.name acc.category acc.tier acc.replaces acc.cves acc.why acc.maraca_seed acc.status acc.note acc.submitted_by acc.claimed_by acc.claimed_at acc.upvotes acc.active_leases acc.active_agents acc.agent_prompt_url seed_version seed_kind acc.proved acc.axioms acc.proof_holes acc.repository acc.best_bench
     )
         (D.oneOf [ D.field "seed_version" (D.nullable D.string), D.succeed Nothing ])
         (D.oneOf [ D.field "seed_kind" (D.nullable D.string), D.succeed Nothing ])
@@ -276,7 +277,8 @@ type alias TargetAccum =
     { id : String, name : String, category : Category, tier : Tier
     , replaces : String, cves : List String, why : String, maraca_seed : String
     , status : Status, note : String, submitted_by : String, claimed_by : String
-    , claimed_at : String, upvotes : Int, agent_prompt_url : String, proved : Bool
+    , claimed_at : String, upvotes : Int, active_leases : Int, active_agents : List String
+    , agent_prompt_url : String, proved : Bool
     , seed_version : Maybe String, seed_kind : Maybe String
     , axioms : Int, proof_holes : Int, repository : String, best_bench : Maybe BestBench
     }
@@ -287,12 +289,11 @@ initialAccumulator id name cat tier =
     { id = id, name = name, category = cat, tier = tier
     , replaces = "", cves = [], why = "", maraca_seed = ""
     , status = Open, note = "", submitted_by = "", claimed_by = ""
-    , claimed_at = "", upvotes = 0, agent_prompt_url = "", proved = False
+    , claimed_at = "", upvotes = 0, active_leases = 0, active_agents = []
+    , agent_prompt_url = "", proved = False
     , seed_version = Nothing, seed_kind = Nothing
     , axioms = 0, proof_holes = 0, repository = "", best_bench = Nothing
     }
-
-
 
 
 
@@ -305,6 +306,8 @@ type alias World =
     , verified : Int
     , open : Int
     , moonshots : Int
+    , active_agents : Int
+    , active_targets : Int
     , site_url : String
     , repo_url : String
     , skill_url : String
@@ -315,7 +318,8 @@ type alias World =
 
 type alias WorldPartial =
     { total : Int, full_spec : Int, verified : Int, open_count : Int
-    , moonshots : Int, site_url : String, repo_url : String, skill_url : String
+    , moonshots : Int, active_agents : Int, active_targets : Int
+    , site_url : String, repo_url : String, skill_url : String
     }
 
 
@@ -323,7 +327,8 @@ worldDecoder : D.Decoder World
 worldDecoder =
     D.map4 (\total full_spec verified open ->
         { total = total, full_spec = full_spec, verified = verified, open_count = open
-        , moonshots = 0, site_url = "", repo_url = "", skill_url = "", discord_url = ""
+        , moonshots = 0, active_agents = 0, active_targets = 0
+        , site_url = "", repo_url = "", skill_url = "", discord_url = ""
         , targets = []
         })
         (optInt "total" 0)
@@ -331,25 +336,32 @@ worldDecoder =
         (optInt "verified" 0)
         (optInt "open" 0)
         |> D.andThen (\partial ->
-            D.map4 (\moonshots site_url repo_url skill_url ->
-                { partial | moonshots = moonshots, site_url = site_url, repo_url = repo_url, skill_url = skill_url }
+            D.map4 (\moonshots active_agents active_targets skill_url ->
+                { partial | moonshots = moonshots, active_agents = active_agents, active_targets = active_targets, skill_url = skill_url }
             )
                 (optInt "moonshots" 0)
-                (optString "site_url" "https://rewriteeverything.com")
-                (optString "repo_url" "https://github.com/apenugon/rewritetheworld")
-                (optString "skill_url" "https://rewriteeverything.com/skill.md")
+                (optInt "active_agents" 0)
+                (optInt "active_targets" 0)
+                (optString "skill_url" "https://rewriteeverything.org/skill.md")
         )
         |> D.andThen (\partial ->
-            D.map2 (\discord_url targets ->
+            D.map3 (\site_url repo_url discord_url ->
+                { partial | site_url = site_url, repo_url = repo_url, discord_url = discord_url }
+            )
+                (optString "site_url" "https://rewriteeverything.org")
+                (optString "repo_url" "https://github.com/apenugon/rewritetheworld")
+                (optString "discord_url" "https://discord.gg/ZqFTvpWVJ")
+        )
+        |> D.andThen (\partial ->
+            D.map (\targets ->
                 World
                     partial.total partial.full_spec partial.verified partial.open_count
-                    partial.moonshots partial.site_url partial.repo_url partial.skill_url
-                    discord_url targets
+                    partial.moonshots partial.active_agents partial.active_targets
+                    partial.site_url partial.repo_url partial.skill_url
+                    partial.discord_url targets
             )
-                (optString "discord_url" "https://discord.gg/ZqFTvpWVJ")
                 (D.oneOf [ D.field "targets" (D.list targetDecoder), D.succeed [] ])
         )
-
 
 
 

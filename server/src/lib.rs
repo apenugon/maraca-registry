@@ -140,11 +140,6 @@ pub fn build_app_with_verifier(
         .route("/llms.txt", get(handlers::llms_txt))
         .route("/skill.md", get(handlers::skill_md))
         .route("/discord", get(handlers::discord_redirect))
-        .route("/world/skill.md", get(handlers::world_skill_md))
-        .route(
-            "/world/bounties/:id/prompt.md",
-            get(handlers::world_bounty_prompt_md),
-        )
         // Auth & self-service API tokens
         .route("/api/v1/auth/register", post(handlers::register))
         .route("/api/v1/auth/login", post(handlers::login))
@@ -172,26 +167,6 @@ pub fn build_app_with_verifier(
         .route(
             "/api/v1/seeds/:name/badge.svg",
             get(handlers::seed_badge_svg),
-        )
-        .route(
-            "/api/v1/world",
-            get(handlers::world_tracker),
-        )
-        .route(
-            "/api/v1/world/targets",
-            post(handlers::create_world_target),
-        )
-        .route(
-            "/api/v1/world/targets/:id/upvote",
-            post(handlers::upvote_world_target),
-        )
-        .route(
-            "/api/v1/world/targets/:id/claim",
-            post(handlers::claim_world_target),
-        )
-        .route(
-            "/api/v1/world/targets/:id/complete",
-            post(handlers::complete_world_target),
         )
         .route(
             "/api/v1/seeds/:name/benchmarks",
@@ -247,9 +222,12 @@ pub fn build_world_app(
     let api = Router::new()
         .route("/api/v1/health", get(handlers::health))
         .route("/llms.txt", get(handlers::world_llms_txt))
+        .route("/join.txt", get(handlers::world_join_txt))
+        .route("/moonshots.txt", get(handlers::world_moonshots_txt))
         .route("/skill.md", get(handlers::world_skill_md))
         .route("/world/skill.md", get(handlers::world_skill_md))
         .route("/discord", get(handlers::discord_redirect))
+        .route("/t/:id/agent.txt", get(handlers::world_bounty_prompt_md))
         .route(
             "/bounties/:id/prompt.md",
             get(handlers::world_bounty_prompt_md),
@@ -258,6 +236,13 @@ pub fn build_world_app(
             "/world/bounties/:id/prompt.md",
             get(handlers::world_bounty_prompt_md),
         )
+        // Live Desk coordination API (Left-to-Solve-style auto-expiring leases)
+        .route("/api/desk/live", get(handlers::desk_live))
+        .route("/api/desk/next", post(handlers::desk_next))
+        .route("/api/desk/heartbeat", post(handlers::desk_heartbeat))
+        .route("/api/desk/release", post(handlers::desk_release))
+        .route("/api/desk/complete", post(handlers::desk_complete))
+        // Target catalog & community board API
         .route("/api/v1/world", get(handlers::world_tracker))
         .route("/api/v1/world/targets", post(handlers::create_world_target))
         .route(

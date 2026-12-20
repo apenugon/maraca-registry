@@ -58,9 +58,6 @@ viewDocument model =
                     Roots ->
                         "AnTT Roots — maraca.dev"
 
-                    World ->
-                        "Rewrite the World in Rattle — maraca.dev"
-
                     SeedDetail name ->
                         name ++ " — maraca.dev"
 
@@ -116,7 +113,6 @@ init savedSession url key =
          , Api.fetchSeeds "" False Nothing Nothing ByDownloads GotAllPackages
          , fetchForRoute route "" False Nothing ByDownloads
          , Api.fetchToolchains GotToolchains
-         , Api.fetchWorld GotWorld
          , loadDetail route
          ]
             ++ authCmds
@@ -178,12 +174,6 @@ parseRoute url =
 
         [ "roots" ] ->
             Roots
-
-        [ "world" ] ->
-            World
-
-        [ "rewritetheworld" ] ->
-            World
 
         [ "toolchains" ] ->
             Toolchains
@@ -279,22 +269,6 @@ emptyData route =
     , createdToken = Nothing
     , tokenError = Nothing
     , tokenBusy = False
-    , worldData = Nothing
-    , worldCategory = "all"
-    , worldStatusFilter = "all"
-    , worldTierFilter = "all"
-    , worldQuery = ""
-    , bountyFormOpen = False
-    , bountyName = ""
-    , bountyCategory = "browser"
-    , bountyTier = "moonshot"
-    , bountyReplaces = ""
-    , bountyCves = ""
-    , bountyWhy = ""
-    , bountyAuthor = ""
-    , bountyBusy = False
-    , bountyError = Nothing
-    , bountySuccess = Nothing
     }
 
 
@@ -718,114 +692,3 @@ readyUpdate key msg data =
 
         GotDeleteSeed (Err err) ->
             ( Ready key { data | tokenBusy = False, tokenError = Just err }, Cmd.none )
-
-        GotWorld (Ok w) ->
-            ( Ready key { data | worldData = Just w }, Cmd.none )
-
-        GotWorld (Err _) ->
-            ( Ready key data, Cmd.none )
-
-        WorldCategoryChanged cat ->
-            ( Ready key { data | worldCategory = cat }, Cmd.none )
-
-        WorldStatusChanged st ->
-            ( Ready key { data | worldStatusFilter = st }, Cmd.none )
-
-        WorldTierChanged tier ->
-            ( Ready key { data | worldTierFilter = tier }, Cmd.none )
-
-        WorldQueryChanged q ->
-            ( Ready key { data | worldQuery = q }, Cmd.none )
-
-        ToggleBountyForm ->
-            ( Ready key { data | bountyFormOpen = not data.bountyFormOpen, bountyError = Nothing, bountySuccess = Nothing }
-            , Cmd.none
-            )
-
-        BountyNameChanged v ->
-            ( Ready key { data | bountyName = v }, Cmd.none )
-
-        BountyCategoryChanged v ->
-            ( Ready key { data | bountyCategory = v }, Cmd.none )
-
-        BountyTierChanged v ->
-            ( Ready key { data | bountyTier = v }, Cmd.none )
-
-        BountyReplacesChanged v ->
-            ( Ready key { data | bountyReplaces = v }, Cmd.none )
-
-        BountyCvesChanged v ->
-            ( Ready key { data | bountyCves = v }, Cmd.none )
-
-        BountyWhyChanged v ->
-            ( Ready key { data | bountyWhy = v }, Cmd.none )
-
-        BountyAuthorChanged v ->
-            ( Ready key { data | bountyAuthor = v }, Cmd.none )
-
-        SubmitBounty ->
-            let
-                cvesList =
-                    data.bountyCves
-                        |> String.split ","
-                        |> List.map String.trim
-                        |> List.filter (\s -> not (String.isEmpty s))
-            in
-            ( Ready key { data | bountyBusy = True, bountyError = Nothing, bountySuccess = Nothing }
-            , Api.createWorldTarget data.sessionToken
-                { name = data.bountyName
-                , category = data.bountyCategory
-                , tier = data.bountyTier
-                , replaces = data.bountyReplaces
-                , cves = cvesList
-                , why = data.bountyWhy
-                , submittedBy = data.bountyAuthor
-                }
-                GotBountyCreated
-            )
-
-        GotBountyCreated (Ok newId) ->
-            ( Ready key
-                { data
-                    | bountyBusy = False
-                    , bountyFormOpen = False
-                    , bountyName = ""
-                    , bountyReplaces = ""
-                    , bountyCves = ""
-                    , bountyWhy = ""
-                    , bountyError = Nothing
-                    , bountySuccess = Just ("Added bounty `" ++ newId ++ "`! Agent URL: https://maraca.dev/world/bounties/" ++ newId ++ "/prompt.md")
-                }
-            , Api.fetchWorld GotWorld
-            )
-
-        GotBountyCreated (Err err) ->
-            ( Ready key { data | bountyBusy = False, bountyError = Just err }, Cmd.none )
-
-        UpvoteBounty id ->
-            ( Ready key data, Api.upvoteWorldTarget id GotBountyUpvoted )
-
-        GotBountyUpvoted (Ok ( id, count )) ->
-            let
-                updatedWorld =
-                    Maybe.map
-                        (\w ->
-                            { w
-                                | targets =
-                                    List.map
-                                        (\t ->
-                                            if t.id == id then
-                                                { t | upvotes = count }
-
-                                            else
-                                                t
-                                        )
-                                        w.targets
-                            }
-                        )
-                        data.worldData
-            in
-            ( Ready key { data | worldData = updatedWorld }, Cmd.none )
-
-        GotBountyUpvoted (Err _) ->
-            ( Ready key data, Cmd.none )

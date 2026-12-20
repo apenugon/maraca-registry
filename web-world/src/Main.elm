@@ -32,6 +32,7 @@ type alias Model =
     , claimingId : Maybe String
     , claimHandleInput : String
     , claimNotice : Maybe String
+    , selectedPromptIndex : Int
     }
 
 
@@ -42,9 +43,11 @@ emptyWorld =
     , verified = 0
     , open = 0
     , moonshots = 0
-    , site_url = "https://rewriteeverything.com"
+    , active_agents = 0
+    , active_targets = 0
+    , site_url = "https://rewriteeverything.org"
     , repo_url = "https://github.com/apenugon/rewritetheworld"
-    , skill_url = "https://rewriteeverything.com/skill.md"
+    , skill_url = "https://rewriteeverything.org/join.txt"
     , discord_url = "https://discord.gg/ZqFTvpWVJ"
     , targets = []
     }
@@ -68,6 +71,7 @@ initialModel =
     , claimingId = Nothing
     , claimHandleInput = ""
     , claimNotice = Nothing
+    , selectedPromptIndex = 0
     }
 
 
@@ -91,6 +95,7 @@ type Msg
     | ConfirmClaim String
     | GotClaimResponse (Result Http.Error Api.ClaimResponse)
     | CopyToClipboard String
+    | SetPromptIndex Int
 
 
 
@@ -222,6 +227,9 @@ update msg model =
         CopyToClipboard text ->
             ( { model | copyFeedback = Just text }, copyToClipboard text )
 
+        SetPromptIndex idx ->
+            ( { model | selectedPromptIndex = idx }, Cmd.none )
+
 
 httpErrorToString : Http.Error -> String
 httpErrorToString err =
@@ -301,6 +309,17 @@ view model =
 
         provedCount =
             model.world.full_spec + model.world.verified
+
+        prompts =
+            [ "Read https://rewriteeverything.org/join.txt and follow it."
+            , "Read https://rewriteeverything.org/moonshots.txt and follow it."
+            ]
+
+        selectedPrompt =
+            prompts
+                |> List.drop model.selectedPromptIndex
+                |> List.head
+                |> Maybe.withDefault (List.head prompts |> Maybe.withDefault "")
     in
     div [ class "app" ]
         [ if model.loading then
@@ -308,7 +327,7 @@ view model =
           else
             text ""
         , viewNavbar provedCount model.world.total ToggleForm
-        , viewHero CopyToClipboard model.copyFeedback model.world
+        , viewHero CopyToClipboard model.copyFeedback model.world model.selectedPromptIndex SetPromptIndex ToggleForm
         , viewVerifiedShowcase
             model.world.targets
             provedCount

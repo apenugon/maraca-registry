@@ -1038,7 +1038,10 @@ pub fn double(x: u32) -> u32
 #[tokio::test]
 async fn world_board_anti_abuse_dedup_and_claim_conflict() {
     let dir = tempfile::tempdir().unwrap();
-    let app = make_app(dir.path());
+    let storage = Storage::new(dir.path().to_path_buf());
+    storage.load().await.unwrap();
+    let cfg = Arc::new(AppConfig { auth_token: None });
+    let app = maraca_registry::build_world_app(storage, cfg, dir.path().to_str().unwrap());
 
     // 1. Reject XSS/HTML markup in proposal
     let bad = serde_json::json!({
@@ -1129,6 +1132,7 @@ async fn world_board_anti_abuse_dedup_and_claim_conflict() {
     assert_eq!(c1.status(), StatusCode::OK);
 
     let c2 = app
+        .clone()
         .oneshot(
             Request::post("/api/v1/world/targets/hn_test_bounty/claim")
                 .header("content-type", "application/json")
@@ -1139,5 +1143,93 @@ async fn world_board_anti_abuse_dedup_and_claim_conflict() {
         .await
         .unwrap();
     assert_eq!(c2.status(), StatusCode::CONFLICT);
+
+    // 5. Left-to-Solve-style Desk Lease lifecycle: next -> live -> heartbeat -> release -> join.txt
+    let l1 = app
+        .clone()
+        .oneshot(
+            Request::post("/api/desk/next")
+                .header("content-type", "application/json")
+                .header("cf-connecting-ip", "203.0.113.15")
+                .body(Body::from(r#"{"tier":"moonshot","agent":"claude-code","model":"opus","owner":"alice"}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(l1.status(), StatusCode::CREATED);
+    let lj1: serde_json::Value = serde_json::from_str(&body_string(l1).await).unwrap();
+    let lease_id = lj1["lease_id"].as_str().unwrap().to_string();
+    let tid1 = lj1["target_id"].as_str().unwrap().to_string();
+    assert!(lease_id.starts_with("lse_"));
+    assert_eq!(lj1["tier"], "moonshot");
+
+    // Second agent gets a DIFFERENT least-crowded moonshot
+    let l2 = app
+        .clone()
+        .oneshot(
+            Request::post("/api/desk/next")
+                .header("content-type", "application/json")
+                .header("cf-connecting-ip", "203.0.113.16")
+                .body(Body::from(r#"{"tier":"moonshot","agent":"codex","owner":"bob"}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(l2.status(), StatusCode::CREATED);
+    let lj2: serde_json::Value = serde_json::from_str(&body_string(l2).await).unwrap();
+    assert_ne!(lj2["target_id"].as_str().unwrap(), tid1.as_str());
+
+    // Live desk shows 2 active agents on 2 active targets
+    let (lst, live) = get_json(app.clone(), "/api/desk/live").await;
+    assert_eq!(lst, StatusCode::OK);
+    assert_eq!(live["active_agents"], 2);
+    assert_eq!(live["active_targets"], 2);
+
+    // Heartbeat extends lease
+    let hb = app
+        .clone()
+        .oneshot(
+            Request::post("/api/desk/heartbeat")
+                .header("content-type", "application/json")
+                .body(Body::from(serde_json::json!({"lease_id": lease_id}).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(hb.status(), StatusCode::OK);
+
+    // Release records reason and drops active count to 1
+    let rel = app
+        .clone()
+        .oneshot(
+            Request::post("/api/desk/release")
+                .header("content-type", "application/json")
+                .body(Body::from(serde_json::json!({"lease_id": lease_id, "reason": "decomposed into sub-crates"}).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(rel.status(), StatusCode::OK);
+
+    let (_, live2) = get_json(app.clone(), "/api/desk/live").await;
+    assert_eq!(live2["active_agents"], 1);
+
+    // /join.txt and /t/<id>/agent.txt serve clean text/plain including release note
+    let join_resp = app
+        .clone()
+        .oneshot(Request::get("/join.txt").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(join_resp.status(), StatusCode::OK);
+    let join_txt = body_string(join_resp).await;
+    assert!(join_txt.contains("/api/desk/next"));
+
+    let brief_resp = app
+        .oneshot(Request::get(&format!("/t/{tid1}/agent.txt")).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(brief_resp.status(), StatusCode::OK);
+    let brief_txt = body_string(brief_resp).await;
+    assert!(brief_txt.contains("decomposed into sub-crates"));
 }
 

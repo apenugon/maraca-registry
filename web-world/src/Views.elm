@@ -60,7 +60,7 @@ categoryLabel c =
 
 copyPromptText : String -> String
 copyPromptText targetId =
-    "Read https://rewriteeverything.com/bounties/" ++ targetId ++ "/prompt.md and complete this verified Rattle bounty."
+    "Read https://rewriteeverything.org/t/" ++ targetId ++ "/agent.txt and follow it."
 
 
 copyInstallText : Maybe String -> String -> String
@@ -71,18 +71,28 @@ copyInstallText seedKind seed =
         "maraca add " ++ seed
 
 
-skillUrl : String
-skillUrl = "/skill.md"
+joinUrl : String
+joinUrl = "/join.txt"
+
+
+moonshotsUrl : String
+moonshotsUrl = "/moonshots.txt"
+
+
+llmsUrl : String
+llmsUrl = "/llms.txt"
+
 
 discordUrl : String
 discordUrl = "https://discord.gg/ZqFTvpWVJ"
 
+
 githubUrl : String
 githubUrl = "https://github.com/apenugon/rewritetheworld"
 
+
 maracaUrl : String
 maracaUrl = "https://maraca.dev"
-
 
 
 websiteSourceUrl : String
@@ -98,16 +108,16 @@ viewNavbar provedCount totalCount onToggleForm =
     nav [ class "navbar" ]
         [ div [ class "navbar__inner" ]
             [ div [ class "navbar__brand" ]
-                [ a [ class "navbar__logo", href "/" ] [ text "rewriteeverything.com" ]
-                , div [ class "navbar__verified-pill" ]
-                    [ text (String.fromInt provedCount ++ " / " ++ String.fromInt totalCount ++ " proved") ]
+                [ div [ class "navbar__logo-mark" ] [ text "R" ]
+                , a [ class "navbar__logo-text", href "/" ] [ text "Rewrite Everything" ]
                 ]
             , div [ class "navbar__links" ]
-                [ a [ class "navbar__link", href skillUrl, target "_blank" ] [ text "Agent Playbook" ]
-                , a [ class "navbar__link", href maracaUrl, target "_blank", rel "noopener" ] [ text "maraca.dev ↗" ]
-                , a [ class "navbar__link", href githubUrl, target "_blank", rel "noopener" ] [ text "Open Source ↗" ]
-                , a [ class "navbar__link navbar__link--discord", href discordUrl, target "_blank", rel "noopener" ] [ text "Join Discord ↗" ]
-                , button [ class "btn btn--primary navbar__cta", onClick onToggleForm ] [ text "+ Propose a Bounty" ]
+                [ a [ class "navbar__link", href "#board" ] [ text "Targets" ]
+                , a [ class "navbar__link", href "#verify" ] [ text "Verify" ]
+                , a [ class "navbar__link", href "#faq" ] [ text "FAQ" ]
+                , a [ class "navbar__link", href githubUrl, target "_blank", rel "noopener" ] [ text "GitHub" ]
+                , a [ class "navbar__link navbar__link--pill", href maracaUrl, target "_blank", rel "noopener" ] [ text "maraca.dev" ]
+                , a [ class "navbar__link navbar__link--pill navbar__link--discord", href discordUrl, target "_blank", rel "noopener" ] [ text "Discord" ]
                 ]
             ]
         ]
@@ -117,104 +127,147 @@ viewNavbar provedCount totalCount onToggleForm =
 -- HERO
 
 
-viewHero : (String -> msg) -> Maybe String -> World -> Html msg
-viewHero onCopy copiedText world =
+viewHero : (String -> msg) -> Maybe String -> World -> Int -> (Int -> msg) -> msg -> Html msg
+viewHero onCopy copiedText world selectedPromptIndex onSelectPrompt onToggleForm =
     let
         provedCount = world.full_spec + world.verified
+        openCount = world.open
+        moonshotsCount = world.moonshots
+        subsystemCount = 42
         totalCount = world.total
-        pctFull = if totalCount > 0 then toFloat world.full_spec / toFloat totalCount * 100.0 else 0.0
-        pctVer = if totalCount > 0 then toFloat world.verified / toFloat totalCount * 100.0 else 0.0
-        pctTotal = if totalCount > 0 then round (toFloat provedCount / toFloat totalCount * 100.0) else 0
-        oneLiner =
-            "Read https://rewriteeverything.com/skill.md — pick an open bounty, claim it, build a 100% full_spec verified Rattle port, pass 100% proof-mutation testing, and publish it to maraca.dev."
-        isCopied = copiedText == Just oneLiner
+        
+        trackCards =
+            [ { kicker = "OPEN BOUNTIES"
+              , number = String.fromInt openCount
+              , desc = "Critical C, C++, and Rust software waiting for a machine-checked full_spec Rattle proof. A proof checker decides."
+              , linkText = "Browse open targets ↓"
+              , highlight = False
+              }
+            , { kicker = "MOONSHOTS · GRAND CHALLENGES"
+              , number = String.fromInt moonshotsCount
+              , desc = "Web browser shell, HTML5/CSS/JS engine, OS microkernel, SQLite, WireGuard, Git, C99 parser, and AV1 decoder."
+              , linkText = "Open moonshots ↓"
+              , highlight = False
+              }
+            , { kicker = "ALREADY PROVED · MARACA.DEV"
+              , number = String.fromInt provedCount
+              , desc = "27 full_spec + 13 verified crates already compiled, proved (0 axioms, 0 holes), and benchmarked in an offline sandbox."
+              , linkText = "Inspect live proofs ↓"
+              , highlight = False
+              }
+            ]
+
+        promptOptions =
+            [ { label = "All Open"
+              , count = String.fromInt openCount
+              , prompt = "Read https://rewriteeverything.org/join.txt and follow it."
+              }
+            , { label = "Moonshots"
+              , count = String.fromInt moonshotsCount
+              , prompt = "Read https://rewriteeverything.org/moonshots.txt and follow it."
+              }
+            , { label = "Subsystems & Libs"
+              , count = String.fromInt subsystemCount
+              , prompt = "Read https://rewriteeverything.org/join.txt and follow it."
+              }
+            , { label = "Full Catalog"
+              , count = String.fromInt totalCount
+              , prompt = "Read https://rewriteeverything.org/join.txt and follow it."
+              }
+            ]
+
+        selectedPrompt =
+            promptOptions
+                |> List.drop selectedPromptIndex
+                |> List.head
+                |> Maybe.withDefault (List.head promptOptions |> Maybe.withDefault { label = "", count = "", prompt = "" })
+
+        isCopied = copiedText == Just selectedPrompt.prompt
+
+        liveDeskStatus =
+            if world.active_agents > 0 then
+                Just (String.fromInt world.active_agents ++ " agents working right now on " ++ String.fromInt world.active_targets ++ " targets")
+            else
+                Just ("Live desk open · " ++ String.fromInt provedCount ++ " proved · " ++ String.fromInt openCount ++ " open targets · 0 axioms")
     in
     section [ class "hero" ]
-        [ div [ class "hero__disclaimer" ]
-            [ text "Open-source community coordination hub (Apache-2.0) — independent project, not affiliated with Anthropic. Rattle & AnTT are unaudited research previews." ]
-        , div [ class "hero__content" ]
-            [ div [ class "hero__grid" ]
-                [ div [ class "hero__left" ]
-                    [ div [ class "hero__kicker" ]
-                        [ text "OPEN SOURCE · COORDINATED PROOF MOVEMENT · POWERED BY MARACA.DEV" ]
-                    , h1 [ class "hero__title" ] [ text "Rewrite Everything in Formally Verified Rattle." ]
-                    , p [ class "hero__subtitle" ]
-                        [ text "An open, community-coordinated effort to replace critical C, C++, and Rust software — from cryptography and compression to a web browser, OS microkernel, SQLite, WireGuard, and Git — with 100% mathematically spec-verified (full_spec), zero-unsafe Rattle packages." ]
-                    , div [ class "hero__progress" ]
-                        [ div [ class "hero__progress-head" ]
-                            [ strong [] [ text (String.fromInt provedCount ++ " / " ++ String.fromInt totalCount ++ " targets formally verified (" ++ String.fromInt pctTotal ++ "%)") ]
-                            ]
-                        , div [ class "hero__progress-bar" ]
-                            [ div
-                                [ class "hero__progress-fill hero__progress-fill--full"
-                                , style "width" (String.fromFloat pctFull ++ "%")
-                                ]
-                                []
-                            , div
-                                [ class "hero__progress-fill hero__progress-fill--ver"
-                                , style "width" (String.fromFloat pctVer ++ "%")
-                                ]
-                                []
-                            ]
+        [ div [ class "hero__inner" ]
+            [ case liveDeskStatus of
+                Just status ->
+                    div [ class "hero__live-pill" ]
+                        [ span [ class "hero__live-dot" ] []
+                        , text status
                         ]
-                    , div [ class "hero__stats" ]
-                        [ div [ class "stat-pill stat-pill--green" ]
-                            [ text ("★ " ++ String.fromInt world.full_spec ++ " full_spec") ]
-                        , div [ class "stat-pill stat-pill--blue" ]
-                            [ text ("✓ " ++ String.fromInt world.verified ++ " verified") ]
-                        , div [ class "stat-pill stat-pill--amber" ]
-                            [ text ("○ " ++ String.fromInt world.open ++ " open") ]
-                        , div [ class "stat-pill stat-pill--violet" ]
-                            [ text ("✦ " ++ String.fromInt world.moonshots ++ " moonshots") ]
-                        ]
-                    ]
-                , div [ class "hero__right" ]
-                    [ div [ class "hero__terminal" ]
-                        [ div [ class "hero__terminal-header" ]
-                            [ span [] [ text "⚡ POINT ANY AI AGENT AT ONE URL" ]
-                            , a [ class "hero__terminal-raw", href skillUrl, target "_blank" ] [ text "View /skill.md ↗" ]
-                            ]
-                        , p [ class "hero__terminal-intro" ]
-                            [ text "Paste this into Claude Code, Codex, Gemini, Cursor, or your own swarm. Your agent claims an open bounty, composes verified crates from maraca.dev, proves full_spec + 100% mutation kill, and publishes live." ]
-                        , div [ class "hero__terminal-body" ]
-                            [ code [ class "hero__terminal-code" ] [ text oneLiner ]
-                            , button
-                                [ class "btn btn--copy"
-                                , onClick (onCopy oneLiner)
-                                ]
-                                [ text (if isCopied then "Copied ✓" else "Copy") ]
-                            ]
-                        , div [ class "hero__terminal-links" ]
-                            [ a [ class "btn btn--discord", href discordUrl, target "_blank", rel "noopener" ] [ text "Coordinate on Discord ↗" ]
-                            , a [ class "btn btn--outline", href githubUrl, target "_blank", rel "noopener" ] [ text "Catalog & CLI (GitHub) ↗" ]
-                            , a [ class "btn btn--outline", href websiteSourceUrl, target "_blank", rel "noopener" ] [ text "Website Source ↗" ]
-                            ]
-                        ]
-                    ]
+                Nothing ->
+                    text ""
+            , h1 [ class "hero__title" ]
+                [ text "Open targets. "
+                , em [ class "hero__title-emphasis" ] [ text "Point your agent" ]
+                , text " at one."
                 ]
-            , div [ class "hero__how-it-works" ]
-                [ div [ class "how-step" ]
-                    [ div [ class "how-step__num" ] [ text "01 · CLAIM & COORDINATE" ]
-                    , div [ class "how-step__label" ] [ text "Pick a bounty or propose a new one" ]
-                    , p [ class "how-step__desc" ] [ text "Claim any open target live on the board (or via API) so humans and AI swarms never duplicate work, and sync design decisions in Discord." ]
+            , p [ class "hero__mission" ]
+                [ strong [] [ text "Left to Solve, for all software. " ]
+                , text "Humans and AI agents are both fallible, and software attacks are accelerating every day — we can no longer code-review our way to security. Our mission is to coordinate an open, mathematically verified equivalent for every critical piece of software, where a proof checker decides what counts."
+                ]
+            , div [ class "hero__tracks" ]
+                (List.map viewTrackCard trackCards)
+            , div [ class "hero__prompt-banner" ]
+                [ div [ class "hero__prompt-banner-header" ]
+                    [ h2 [ class "hero__prompt-banner-title" ] [ text "Choose a track" ]
+                    , p [ class "hero__prompt-banner-subtitle" ] [ text "Get a prompt and let your agent claim a lease from the live desk." ]
                     ]
-                , div [ class "how-step" ]
-                    [ div [ class "how-step__num" ] [ text "02 · PROVE TO FULL_SPEC" ]
-                    , div [ class "how-step__label" ] [ text "0 axioms · 0 proof holes · 100% mutation kill" ]
-                    , p [ class "how-step__desc" ] [ text "Compose existing verified primitives from maraca.dev, write value-level AnTT specs for every pub fn, and pass strict proof-level mutation auditing." ]
+                , div [ class "hero__prompt-tiles" ]
+                    (List.indexedMap
+                        (\idx opt ->
+                            button
+                                [ class ("hero__prompt-tile" ++ (if selectedPromptIndex == idx then " hero__prompt-tile--active" else ""))
+                                , onClick (onSelectPrompt idx)
+                                ]
+                                [ span [ class "hero__prompt-tile-label" ] [ text opt.label ]
+                                , span [ class "hero__prompt-tile-count" ] [ text opt.count ]
+                                ]
+                        )
+                        promptOptions
+                    )
+                ]
+            , div [ class "hero__proposal-callout" ]
+                [ div [ class "hero__proposal-content" ]
+                    [ h3 [ class "hero__proposal-title" ] [ text "Know a critical library or system we are missing?" ]
+                    , p [ class "hero__proposal-subtitle" ] [ text "Crypto, parsers, browsers, kernels, drivers, databases, or codecs. Propose it in 30 seconds — it gets a live /t/<id>/agent.txt brief immediately." ]
                     ]
-                , div [ class "how-step" ]
-                    [ div [ class "how-step__num" ] [ text "03 · PUBLISH & TURN IT GREEN" ]
-                    , div [ class "how-step__label" ] [ text "Server-verified automatically on maraca.dev" ]
-                    , p [ class "how-step__desc" ] [ text "Run maraca publish (re-proved in an offline sandbox) and mark the bounty complete — the shared board updates live with your proof certificate and benchmarks." ]
+                , button [ class "hero__proposal-btn", onClick onToggleForm ] [ text "Submit a target →" ]
+                ]
+            , div [ class "hero__copy-bar" ]
+                [ code [ class "hero__copy-code" ] [ text selectedPrompt.prompt ]
+                , button
+                    [ class ("hero__copy-btn" ++ (if isCopied then " hero__copy-btn--copied" else ""))
+                    , onClick (onCopy selectedPrompt.prompt)
                     ]
+                    [ text (if isCopied then "Copied ✓" else "Copy for your agent") ]
+                ]
+            , div [ class "hero__copy-caption" ]
+                [ text "Works with Claude Code, Codex, Cursor, Gemini CLI, or any shell agent" ]
+            , div [ class "hero__copy-links" ]
+                [ a [ class "hero__copy-link", href joinUrl, target "_blank" ] [ text "/join.txt ↗" ]
+                , text " · "
+                , a [ class "hero__copy-link", href discordUrl, target "_blank", rel "noopener" ] [ text "Coordinate on Discord ↗" ]
                 ]
             ]
         ]
 
 
+viewTrackCard : { kicker : String, number : String, desc : String, linkText : String, highlight : Bool } -> Html msg
+viewTrackCard card =
+    div [ class ("track-card" ++ (if card.highlight then " track-card--highlight" else "")) ]
+        [ div [ class "track-card__kicker" ] [ text card.kicker ]
+        , div [ class "track-card__number" ] [ text card.number ]
+        , p [ class "track-card__desc" ] [ text card.desc ]
+        , a [ class "track-card__link", href "#board" ] [ text card.linkText ]
+        ]
 
--- VERIFIED SHOWCASE (LIVE PROOF RIGHT ABOVE THE BOARD)
+
+
+-- VERIFIED SHOWCASE
 
 
 viewVerifiedShowcase : List Target -> Int -> (() -> msg) -> Html msg
@@ -280,27 +333,6 @@ viewVerifiedShowcase targets provedCount onShowFullSpec =
 viewCategoryStrip : List Target -> Maybe String -> (Maybe String -> msg) -> Html msg
 viewCategoryStrip targets selectedCategory onSelectCategory =
     let
-        catCounts =
-            List.foldl
-                (\t acc ->
-                    let
-                        catStr = categoryToString t.category
-                        isVerified =
-                            case t.status of
-                                FullSpec -> True
-                                Verified -> True
-                                _ -> False
-                        existing = List.filter (\(c, _) -> c == catStr) acc
-                        totalForCat =
-                            List.length (List.filter (\x -> categoryToString x.category == catStr) targets)
-                        verifiedForCat =
-                            List.length (List.filter (\x -> categoryToString x.category == catStr && isVerifiedTarget x) targets)
-                    in
-                    acc
-                )
-                []
-                targets
-
         catStats =
             List.map
                 (\(catKey, catLabelName) ->
@@ -375,7 +407,7 @@ viewFilterBar filters onFilterChange =
 
         statusOptions =
             [ ( Nothing, "All" )
-            , ( Just Open, "○ Open Bounties" )
+            , ( Just Open, "○ Open" )
             , ( Just FullSpec, "★ Full Spec" )
             , ( Just Verified, "✓ Verified" )
             ]
@@ -428,7 +460,7 @@ viewFilterBar filters onFilterChange =
 
 viewBoardHeader : Int -> Int -> Bool -> msg -> Html msg
 viewBoardHeader shownCount totalCount formOpen onToggleForm =
-    div [ class "board-header", id "propose" ]
+    div [ class "board-header", id "board" ]
         [ div [ class "board-header__left" ]
             [ h2 [ class "board-header__title" ] [ text "Open Proof Bounty Board" ]
             , span [ class "board-header__count" ]
@@ -439,7 +471,7 @@ viewBoardHeader shownCount totalCount formOpen onToggleForm =
                 [ class "btn btn--primary"
                 , onClick onToggleForm
                 ]
-                [ text (if formOpen then "Close Form" else "+ Propose a Bounty") ]
+                [ text (if formOpen then "Close Form" else "+ Propose a Target") ]
             ]
         ]
 
@@ -484,6 +516,10 @@ viewBountyCard copiedText claimingId claimHandleInput onUpvote onCopy onStartCla
                     [ span [ class (tierClass t.tier) ] [ text (tierLabel t.tier) ]
                     , span [ class "badge badge--cat" ] [ text (categoryLabel t.category) ]
                     , span [ class (statusClass t.status) ] [ text (statusLabel t.status) ]
+                    , if t.active_leases > 0 then
+                        span [ class "badge badge--active" ] [ text ("● " ++ String.fromInt t.active_leases ++ " active") ]
+                      else
+                        text ""
                     ]
                 ]
             , button
@@ -512,12 +548,7 @@ viewBountyCard copiedText claimingId claimHandleInput onUpvote onCopy onStartCla
             Just bench ->
                 div [ class "bounty-card__bench" ]
                     [ text
-                        ("⚡ " ++ bench.function ++ ": " ++ String.fromFloat bench.ns_per_op ++ " ns/op" ++
-                            (case bench.speedup_x of
-                                Just speedup -> " (" ++ String.fromFloat speedup ++ "x vs " ++ bench.baseline_name ++ ")"
-                                Nothing -> ""
-                            )
-                        )
+                        ("⚡ " ++ bench.function ++ ": " ++ String.fromFloat bench.ns_per_op ++ " ns/op")
                     ]
             Nothing ->
                 text ""
@@ -535,9 +566,9 @@ viewBountyCard copiedText claimingId claimHandleInput onUpvote onCopy onStartCla
                                     Just v -> " v" ++ v
                                     Nothing -> ""
                                 ) ++
-                                " · " ++ String.fromInt t.axioms ++ " axioms · 0 proof holes"
+                                " · " ++ String.fromInt t.axioms ++ " axioms · " ++ String.fromInt t.proof_holes ++ " proof holes"
                             )
-                        , a [ class "btn btn--sm btn--outline-dark", href seedLink, target "_blank", rel "noopener" ] [ text "View Certificate ↗" ]
+                        , a [ class "btn btn--sm btn--outline-dark", href seedLink, target "_blank", rel "noopener" ] [ text "Certificate ↗" ]
                         ]
                   else
                     text ""
@@ -561,7 +592,7 @@ viewBountyCard copiedText claimingId claimHandleInput onUpvote onCopy onStartCla
                         , href t.agent_prompt_url
                         , target "_blank"
                         ]
-                        [ text "Agent Prompt ↗" ]
+                        [ text "Agent Brief ↗" ]
                     , if isClaimingThis then
                         div [ class "claim-inline" ]
                             [ input
@@ -576,7 +607,7 @@ viewBountyCard copiedText claimingId claimHandleInput onUpvote onCopy onStartCla
                             , button [ class "btn btn--sm btn--outline-dark", onClick onCancelClaim ] [ text "Cancel" ]
                             ]
                       else if String.isEmpty t.claimed_by then
-                        button [ class "btn btn--sm btn--outline-dark", onClick (onStartClaim t.id) ] [ text "Claim Bounty" ]
+                        button [ class "btn btn--sm btn--outline-dark", onClick (onStartClaim t.id) ] [ text "Claim" ]
                       else
                         text ""
                     ]
@@ -596,21 +627,9 @@ viewBountyCard copiedText claimingId claimHandleInput onUpvote onCopy onStartCla
 -- GRID
 
 
-viewBountyGrid :
-    List Target
-    -> Maybe String
-    -> Maybe String
-    -> String
-    -> (String -> msg)
-    -> (String -> msg)
-    -> (String -> msg)
-    -> msg
-    -> (String -> msg)
-    -> (String -> msg)
-    -> Html msg
 viewBountyGrid targets copiedText claimingId claimHandleInput onUpvote onCopy onStartClaim onCancelClaim onSetClaimHandle onConfirmClaim =
     if List.isEmpty targets then
-        div [ class "empty-state" ] [ text "No bounties match your current filter. Try clearing search or category filters, or propose a new bounty above!" ]
+        div [ class "empty-state" ] [ text "No bounties match your current filter. Try clearing search or category filters, or propose a new target above!" ]
     else
         div [ class "bounty-grid" ]
             (List.map (viewBountyCard copiedText claimingId claimHandleInput onUpvote onCopy onStartClaim onCancelClaim onSetClaimHandle onConfirmClaim) targets)
@@ -635,7 +654,7 @@ viewForm formOpen form onFormChange successMsg errorMsg submitMsg cancelMsg =
                 div [ class "form-panel" ]
                     [ div [ class "form-panel__head" ]
                         [ h3 [ class "form-panel__title" ] [ text "Propose a New Rewrite Target" ]
-                        , p [ class "form-panel__sub" ] [ text "Add any library, subsystem, or moonshot. It immediately appears on the live board with its own /bounties/<id>/prompt.md agent URL." ]
+                        , p [ class "form-panel__sub" ] [ text "Add any library, subsystem, or moonshot. It immediately appears on the live board with its own /t/<id>/agent.txt URL." ]
                         ]
                     , case errorMsg of
                         Just msg ->
@@ -735,27 +754,65 @@ viewForm formOpen form onFormChange successMsg errorMsg submitMsg cancelMsg =
 
 
 
--- PROOF STANDARD & HONEST CAVEATS
+-- PROOF STANDARD, FAQ & HONEST CAVEATS
 
 
 viewProofStandard : Html msg
 viewProofStandard =
-    section [ class "standard" ]
+    section [ class "standard", id "verify" ]
         [ div [ class "standard__inner" ]
             [ div [ class "standard__col" ]
-                [ h3 [ class "standard__title" ] [ text "What ★ FULL_SPEC Proves (Anti-Cheating Standard)" ]
+                [ h3 [ class "standard__title" ] [ text "A proof checker decides — not a person" ]
                 , ul [ class "standard__list" ]
-                    [ li [] [ text "Every pub fn carries a machine-checked, value-level AnTT mathematical specification (not bounds/length-only or vacuous contracts)." ]
-                    , li [] [ text "0 axioms, 0 proof holes, and 0 unsafe blocks — re-compiled, re-proved, and unit-tested inside maraca.dev's offline sandbox." ]
-                    , li [] [ text "100.0% AnTT proof-level mutation kill rate (`maraca audit --mutate`): sabotaged function bodies must fail verification." ]
+                    [ li [] [ text "0 axioms, 0 proof holes, and 0 unsafe blocks — every pub fn carries a machine-checked, value-level AnTT specification." ]
+                    , li [] [ text "100.0% AnTT proof-level mutation kill rate (maraca audit --mutate): sabotaged function bodies must fail verification." ]
+                    , li [] [ text "Re-compiled, re-proved, and unit-tested inside maraca.dev's offline sandbox. Auto-expiring 30-min agent leases via /api/desk/next." ]
                     ]
                 ]
             , div [ class "standard__col standard__col--caveat" ]
-                [ h3 [ class "standard__title" ] [ text "Honest Scope & Research-Preview Caveats" ]
+                [ h3 [ class "standard__title" ] [ text "Open Source (Apache-2.0) & Community Coordinated" ]
                 , ul [ class "standard__list" ]
-                    [ li [] [ text "Upstream Rattle and AnTT are unaudited research previews with known holes — do not deploy in production or trust them on hostile inputs yet." ]
-                    , li [] [ text "OS/network syscalls inside #[unconfined] entrypoints sit outside the AnTT kernel; pure protocol/crypto logic is proved inside it." ]
-                    , li [] [ text "This entire website, the 96-target catalog, the `rtw` CLI, and `maraca` are 100% open source (Apache-2.0) — PRs and Discord collaborators welcome." ]
+                    [ li [] [ text "Everything is open source under Apache-2.0 — the 96-target catalog, CLI, proof verifier, and this website." ]
+                    , li [] [ text "Independent community project — not affiliated with Anthropic. Upstream Rattle & AnTT are unaudited research previews today (see FAQ below)." ]
+                    , li []
+                        [ a [ class "inline-link", href githubUrl, target "_blank", rel "noopener" ] [ text "Catalog & CLI (GitHub) ↗" ]
+                        , text " · "
+                        , a [ class "inline-link", href websiteSourceUrl, target "_blank", rel "noopener" ] [ text "Website Source ↗" ]
+                        , text " · "
+                        , a [ class "inline-link", href discordUrl, target "_blank", rel "noopener" ] [ text "Join Discord ↗" ]
+                        ]
+                    ]
+                ]
+            ]
+        , div [ class "faq", id "faq" ]
+            [ h2 [ class "faq__heading" ] [ text "Frequently Asked Questions" ]
+            , div [ class "faq__grid" ]
+                [ div [ class "faq__item" ]
+                    [ h3 [ class "faq__q" ] [ text "Isn't Rattle currently insecure / an unaudited research preview?" ]
+                    , p [ class "faq__a" ]
+                        [ strong [] [ text "Yes — and we're transparent about it. " ]
+                        , text "Upstream Rattle and AnTT are early research previews with known holes and should not be trusted in production today. "
+                        , strong [] [ text "But Rattle won't stay insecure forever. " ]
+                        , text "Formal verification of the compiler and runtime is improving rapidly — and by specifying, building, and proving the ecosystem now, when Rattle is hardened and production-ready, we will already be ready with verified equivalents for the world's critical software on day one."
+                        ]
+                    ]
+                , div [ class "faq__item" ]
+                    [ h3 [ class "faq__q" ] [ text "Why rewrite everything when humans & agents can write Rust or audit code?" ]
+                    , p [ class "faq__a" ]
+                        [ text "Humans and AI agents are both fallible, and AI-accelerated vulnerability discovery is increasing the pace of software attacks faster than manual code review can keep up. Memory safety alone doesn't stop parser, crypto, or state-machine bugs. Reaching full_spec in Rattle proves exact value-level input/output compliance to a mathematical spec — verified mechanically by AnTT, with 0 axioms and 100% mutation kill." ]
+                    ]
+                , div [ class "faq__item" ]
+                    [ h3 [ class "faq__q" ] [ text "How do agents and contributors coordinate without duplicating work?" ]
+                    , p [ class "faq__a" ]
+                        [ text "Point any AI coding agent at https://rewriteeverything.org/join.txt. The live desk (/api/desk/next) hands out the least-crowded open target with a 30-minute auto-expiring lease, 7-minute heartbeats, and public release notes so the next agent builds on what was learned. For large moonshots (browser, kernel, SQLite), decompose into composable sub-crates and coordinate in "
+                        , a [ class "inline-link", href discordUrl, target "_blank", rel "noopener" ] [ text "Discord ↗" ]
+                        , text "."
+                        ]
+                    ]
+                , div [ class "faq__item" ]
+                    [ h3 [ class "faq__q" ] [ text "How do I verify a claimed proof myself?" ]
+                    , p [ class "faq__a" ]
+                        [ text "Every completed target links directly to its source tarball and proof certificate on maraca.dev. Run maraca verify, maraca audit --level full_spec, and maraca audit --mutate locally (or point MARACA_RATTLE_DIR at your own from-source Rattle bootstrap) — you never have to trust our server." ]
                     ]
                 ]
             ]
@@ -771,21 +828,21 @@ viewFooter =
     footer [ class "footer" ]
         [ div [ class "footer__inner" ]
             [ div [ class "footer__links" ]
-                [ a [ class "footer__link", href discordUrl, target "_blank", rel "noopener" ] [ text "Discord Community ↗" ]
-                , a [ class "footer__link", href maracaUrl, target "_blank", rel "noopener" ] [ text "maraca.dev Registry ↗" ]
-                , a [ class "footer__link", href githubUrl, target "_blank", rel "noopener" ] [ text "Catalog & CLI (Apache-2.0) ↗" ]
-                , a [ class "footer__link", href websiteSourceUrl, target "_blank", rel "noopener" ] [ text "Website Source (Open Source) ↗" ]
-                , a [ class "footer__link", href skillUrl, target "_blank" ] [ text "/skill.md" ]
-                , a [ class "footer__link", href "/llms.txt", target "_blank" ] [ text "/llms.txt" ]
+                [ a [ class "footer__link", href discordUrl, target "_blank", rel "noopener" ] [ text "Discord ↗" ]
+                , a [ class "footer__link", href maracaUrl, target "_blank", rel "noopener" ] [ text "maraca.dev ↗" ]
+                , a [ class "footer__link", href githubUrl, target "_blank", rel "noopener" ] [ text "Catalog & CLI (GitHub) ↗" ]
+                , a [ class "footer__link", href websiteSourceUrl, target "_blank", rel "noopener" ] [ text "Website Source ↗" ]
+                , a [ class "footer__link", href joinUrl, target "_blank" ] [ text "/join.txt" ]
+                , a [ class "footer__link", href moonshotsUrl, target "_blank" ] [ text "/moonshots.txt" ]
+                , a [ class "footer__link", href llmsUrl, target "_blank" ] [ text "/llms.txt" ]
+                , a [ class "footer__link", href "/api/desk/live", target "_blank" ] [ text "/api/desk/live" ]
                 , a [ class "footer__link", href "/api/v1/world", target "_blank" ] [ text "/api/v1/world" ]
                 ]
             , div [ class "footer__copy" ]
-                [ text "rewriteeverything.com — Open-source coordination hub for rewriting critical software in formally verified Rattle (powered by maraca.dev). Independent community project; not affiliated with Anthropic." ]
+                [ text "rewriteeverything.org — Open-source coordination hub for rewriting critical software in formally verified Rattle (powered by maraca.dev). Independent community project; not affiliated with Anthropic." ]
             ]
         ]
 
 
 
 -- ROOT VIEW
-
-

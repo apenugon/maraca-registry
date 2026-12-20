@@ -446,3 +446,24 @@ fn default_world_tier() -> String {
 fn default_submitted_by() -> String {
     "official".to_string()
 }
+
+/// Active or historical agent desk lease on a Rewrite-Everything target.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorldLeaseRecord {
+    pub lease_id: String,
+    pub target_id: String,
+    #[serde(default)]
+    pub agent: String,
+    #[serde(default)]
+    pub model: String,
+    #[serde(default)]
+    pub owner: String,
+    pub claimed_at: String,
+    pub expires_at: String,
+    #[serde(default)]
+    pub released_at: String,
+    #[serde(default)]
+    pub release_reason: String,
+    #[serde(default)]
+    pub status: String,
+}

@@ -17,7 +17,7 @@ use subtle::ConstantTimeEq;
 use crate::models::{
     ApiTokenInfo, AuthIdentity, BenchmarkEntry, BenchmarkRun, CreatedApiToken, Database,
     Dependency, Seed, SeedVersion, ToolchainRelease, UserProfile, UserPublic, Verification,
-    WorldTargetRecord,
+    WorldLeaseRecord, WorldTargetRecord,
 };
 
 #[derive(Debug)]
@@ -185,6 +185,21 @@ CREATE TABLE IF NOT EXISTS world_targets (
     created_at    TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_world_targets_cat ON world_targets(category, status);
+
+CREATE TABLE IF NOT EXISTS world_leases (
+    lease_id       TEXT PRIMARY KEY,
+    target_id      TEXT NOT NULL,
+    agent          TEXT NOT NULL DEFAULT '',
+    model          TEXT NOT NULL DEFAULT '',
+    owner          TEXT NOT NULL DEFAULT '',
+    claimed_at     TEXT NOT NULL,
+    expires_at     TEXT NOT NULL,
+    released_at    TEXT NOT NULL DEFAULT '',
+    release_reason TEXT NOT NULL DEFAULT '',
+    status         TEXT NOT NULL DEFAULT 'active'
+);
+CREATE INDEX IF NOT EXISTS idx_world_leases_target ON world_leases(target_id, status);
+CREATE INDEX IF NOT EXISTS idx_world_leases_status_exp ON world_leases(status, expires_at);
 "#;
 
 impl Storage {
@@ -1336,6 +1351,189 @@ impl Storage {
                 params![id, maraca_seed, status, note],
             )?;
             Ok(changed > 0)
+        })
+    }
+
+    // ---------- Desk Leases (Left-to-Solve-style distributed agent coordination) ----------
+
+    pub fn expire_stale_leases(&self, now_iso: &str) -> Result<usize> {
+        self.with_conn(|conn| {
+            let n = conn.execute(
+                "UPDATE world_leases
+                 SET status = 'expired', released_at = ?1
+                 WHERE status = 'active' AND expires_at < ?1",
+                params![now_iso],
+            )?;
+            Ok(n)
+        })
+    }
+
+    pub fn list_active_leases(&self, now_iso: &str) -> Result<Vec<WorldLeaseRecord>> {
+        self.expire_stale_leases(now_iso)?;
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT lease_id, target_id, agent, model, owner, claimed_at, expires_at,
+                        released_at, release_reason, status
+                 FROM world_leases
+                 WHERE status = 'active' AND expires_at >= ?1
+                 ORDER BY claimed_at DESC",
+            )?;
+            let rows = stmt
+                .query_map(params![now_iso], |r| {
+                    Ok(WorldLeaseRecord {
+                        lease_id: r.get(0)?,
+                        target_id: r.get(1)?,
+                        agent: r.get(2)?,
+                        model: r.get(3)?,
+                        owner: r.get(4)?,
+                        claimed_at: r.get(5)?,
+                        expires_at: r.get(6)?,
+                        released_at: r.get(7)?,
+                        release_reason: r.get(8)?,
+                        status: r.get(9)?,
+                    })
+                })?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            Ok(rows)
+        })
+    }
+
+    pub fn list_target_lease_history(
+        &self,
+        target_id: &str,
+        limit: usize,
+    ) -> Result<Vec<WorldLeaseRecord>> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT lease_id, target_id, agent, model, owner, claimed_at, expires_at,
+                        released_at, release_reason, status
+                 FROM world_leases
+                 WHERE target_id = ?1
+                 ORDER BY claimed_at DESC
+                 LIMIT ?2",
+            )?;
+            let rows = stmt
+                .query_map(params![target_id, limit as i64], |r| {
+                    Ok(WorldLeaseRecord {
+                        lease_id: r.get(0)?,
+                        target_id: r.get(1)?,
+                        agent: r.get(2)?,
+                        model: r.get(3)?,
+                        owner: r.get(4)?,
+                        claimed_at: r.get(5)?,
+                        expires_at: r.get(6)?,
+                        released_at: r.get(7)?,
+                        release_reason: r.get(8)?,
+                        status: r.get(9)?,
+                    })
+                })?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            Ok(rows)
+        })
+    }
+
+    pub fn create_world_lease(&self, lease: &WorldLeaseRecord) -> Result<()> {
+        self.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO world_leases
+                 (lease_id, target_id, agent, model, owner, claimed_at, expires_at,
+                  released_at, release_reason, status)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                params![
+                    lease.lease_id,
+                    lease.target_id,
+                    lease.agent,
+                    lease.model,
+                    lease.owner,
+                    lease.claimed_at,
+                    lease.expires_at,
+                    lease.released_at,
+                    lease.release_reason,
+                    lease.status,
+                ],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn heartbeat_world_lease(
+        &self,
+        lease_id: &str,
+        now_iso: &str,
+        new_expires_iso: &str,
+    ) -> Result<Option<WorldLeaseRecord>> {
+        self.expire_stale_leases(now_iso)?;
+        self.with_conn(|conn| {
+            let changed = conn.execute(
+                "UPDATE world_leases
+                 SET expires_at = ?2
+                 WHERE lease_id = ?1 AND status = 'active'",
+                params![lease_id, new_expires_iso],
+            )?;
+            if changed == 0 {
+                return Ok(None);
+            }
+            conn.query_row(
+                "SELECT lease_id, target_id, agent, model, owner, claimed_at, expires_at,
+                        released_at, release_reason, status
+                 FROM world_leases WHERE lease_id = ?1",
+                params![lease_id],
+                |r| {
+                    Ok(WorldLeaseRecord {
+                        lease_id: r.get(0)?,
+                        target_id: r.get(1)?,
+                        agent: r.get(2)?,
+                        model: r.get(3)?,
+                        owner: r.get(4)?,
+                        claimed_at: r.get(5)?,
+                        expires_at: r.get(6)?,
+                        released_at: r.get(7)?,
+                        release_reason: r.get(8)?,
+                        status: r.get(9)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(Into::into)
+        })
+    }
+
+    pub fn release_world_lease(
+        &self,
+        lease_id: &str,
+        now_iso: &str,
+        reason: &str,
+    ) -> Result<Option<String>> {
+        self.with_conn(|conn| {
+            let target_id: Option<String> = conn
+                .query_row(
+                    "SELECT target_id FROM world_leases WHERE lease_id = ?1 AND status = 'active'",
+                    params![lease_id],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if target_id.is_none() {
+                return Ok(None);
+            }
+            conn.execute(
+                "UPDATE world_leases
+                 SET status = 'released', released_at = ?2, release_reason = ?3
+                 WHERE lease_id = ?1",
+                params![lease_id, now_iso, reason],
+            )?;
+            Ok(target_id)
+        })
+    }
+
+    pub fn complete_world_leases_for_target(&self, target_id: &str, now_iso: &str) -> Result<usize> {
+        self.with_conn(|conn| {
+            let n = conn.execute(
+                "UPDATE world_leases
+                 SET status = 'completed', released_at = ?2
+                 WHERE target_id = ?1 AND status = 'active'",
+                params![target_id, now_iso],
+            )?;
+            Ok(n)
         })
     }
 }
