@@ -265,6 +265,14 @@ type alias SpecFile =
     }
 
 
+type alias WeakContractFn =
+    { file : String
+    , name : String
+    , strength : String
+    , reason : String
+    }
+
+
 type alias ProofSummary =
     { proof_tier : String
     , proof_tier_label : String
@@ -272,12 +280,16 @@ type alias ProofSummary =
     , crate_total : Bool
     , has_unsafe : Bool
     , pub_fn_count : Int
+    , full_spec_fn_count : Int
+    , bounds_only_fn_count : Int
+    , vacuous_fn_count : Int
     , total_fn_count : Int
     , never_panics_fn_count : Int
     , unconfined_fn_count : Int
     , guarantees : List String
     , not_proven : List String
     , contract_fns : List ProofItem
+    , weak_contract_fns : List WeakContractFn
     , spec_theorems : List ProofItem
     }
 
@@ -573,6 +585,15 @@ specFileDecoder =
         (Json.field "content" Json.string)
 
 
+weakContractFnDecoder : Json.Decoder WeakContractFn
+weakContractFnDecoder =
+    Json.map4 WeakContractFn
+        (Json.field "file" Json.string)
+        (Json.field "name" Json.string)
+        (Json.field "strength" Json.string)
+        (Json.field "reason" Json.string)
+
+
 proofSummaryDecoder : Json.Decoder ProofSummary
 proofSummaryDecoder =
     Json.succeed ProofSummary
@@ -582,12 +603,16 @@ proofSummaryDecoder =
         |> andMap (Json.field "crate_total" Json.bool)
         |> andMap (Json.field "has_unsafe" Json.bool)
         |> andMap (Json.field "pub_fn_count" Json.int)
+        |> andMap (Json.oneOf [ Json.field "full_spec_fn_count" Json.int, Json.succeed 0 ])
+        |> andMap (Json.oneOf [ Json.field "bounds_only_fn_count" Json.int, Json.succeed 0 ])
+        |> andMap (Json.oneOf [ Json.field "vacuous_fn_count" Json.int, Json.succeed 0 ])
         |> andMap (Json.field "total_fn_count" Json.int)
         |> andMap (Json.field "never_panics_fn_count" Json.int)
         |> andMap (Json.field "unconfined_fn_count" Json.int)
         |> andMap (Json.field "guarantees" (Json.list Json.string))
         |> andMap (Json.oneOf [ Json.field "not_proven" (Json.list Json.string), Json.succeed [] ])
         |> andMap (Json.field "contract_fns" (Json.list proofItemDecoder))
+        |> andMap (Json.oneOf [ Json.field "weak_contract_fns" (Json.list weakContractFnDecoder), Json.succeed [] ])
         |> andMap (Json.field "spec_theorems" (Json.list proofItemDecoder))
 
 

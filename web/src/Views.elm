@@ -1200,8 +1200,14 @@ proofTierBadge ps =
     let
         ( cls, icon ) =
             case ps.proof_tier of
+                "full_spec" ->
+                    ( "proof-tier-pill proof-tier-functional", "★ " )
+
                 "full_functional" ->
                     ( "proof-tier-pill proof-tier-functional", "★ " )
+
+                "partial_spec" ->
+                    ( "proof-tier-pill proof-tier-partial", "◐ " )
 
                 "partial_functional" ->
                     ( "proof-tier-pill proof-tier-partial", "◐ " )
@@ -1273,12 +1279,12 @@ provenSummaryCard iface =
                 )
                 ps.guarantees
             )
-        , if List.isEmpty ps.not_proven then
+        , if List.isEmpty ps.not_proven && List.isEmpty ps.weak_contract_fns then
             text ""
 
           else
             div [ class "proven-scope-note" ]
-                [ div [ class "proven-scope-label" ] [ text "Scope / Not Proved by AnTT" ]
+                [ div [ class "proven-scope-label" ] [ text "Scope / Below Full Spec Compliance" ]
                 , ul [ class "proven-not-list" ]
                     (List.map
                         (\n ->
@@ -1288,6 +1294,17 @@ provenSummaryCard iface =
                                 ]
                         )
                         ps.not_proven
+                        ++ List.map
+                            (\wf ->
+                                li [ class "proven-not-item" ]
+                                    [ span [ class "proven-info-mark" ] [ text "◐" ]
+                                    , span []
+                                        [ code [] [ text wf.name ]
+                                        , text (" (" ++ wf.strength ++ "): " ++ wf.reason)
+                                        ]
+                                    ]
+                            )
+                            (List.take 8 ps.weak_contract_fns)
                     )
                 ]
         ]
@@ -1391,12 +1408,12 @@ provenDetailsSection iface =
                     )
                     ps.guarantees
                 )
-            , if List.isEmpty ps.not_proven then
+            , if List.isEmpty ps.not_proven && List.isEmpty ps.weak_contract_fns then
                 text ""
 
               else
                 div [ class "proven-scope-note" ]
-                    [ div [ class "proven-scope-label" ] [ text "Scope / Not Proved by AnTT" ]
+                    [ div [ class "proven-scope-label" ] [ text "Scope / Below Full Spec Compliance" ]
                     , ul [ class "proven-not-list" ]
                         (List.map
                             (\n ->
@@ -1406,6 +1423,17 @@ provenDetailsSection iface =
                                     ]
                             )
                             ps.not_proven
+                            ++ List.map
+                                (\wf ->
+                                    li [ class "proven-not-item" ]
+                                        [ span [ class "proven-info-mark" ] [ text "◐" ]
+                                        , span []
+                                            [ code [] [ text wf.name ]
+                                            , text (" [" ++ wf.file ++ ", " ++ wf.strength ++ "]: " ++ wf.reason)
+                                            ]
+                                        ]
+                                )
+                                ps.weak_contract_fns
                         )
                     ]
             ]
@@ -2051,11 +2079,25 @@ Building with Rattle should not require a 4-hour Bazel bootstrap or blind trust 
                 (renderMarkdown """
 | Tier Badge | What It Guarantees | What Remains Outside the Proof |
 |---|---|---|
-| **Fully Functionally Verified** | **Highest bar:** 100% of `pub fn`s carry machine-checked AnTT `requires`/`ensures` functional contracts against `specs/*.antt`, 0 axioms, 0 holes, memory/bounds/overflow safety proved for all inputs. | Specification accuracy (whether the spec matches your intent), hardware errata, and OS syscalls inside any `#[unconfined]` IO entrypoint. |
-| **Partial Functional Proofs** | Some `pub fn`s carry AnTT `requires`/`ensures` contracts; the remaining public functions are proved memory-safe (and `#[total]` where marked) and tested. | Uncontracted functions are not functionally proved against a formal spec — use `used_functional` policy (default) to ensure every function **you** call is proved. |
+| **★ Fully Spec-Verified** (`full_spec`) | **Highest bar:** 100% of `pub fn`s carry machine-checked, **value-level** AnTT specification contracts (exact spec equations, biconditionals, or full state transitions — not just lengths/bounds), 0 axioms, 0 holes, 0 vacuous clauses. | Whether the mathematical spec in `specs/*.antt` matches your product intent, hardware errata, and OS syscalls inside any `#[unconfined]` IO entrypoint. |
+| **◐ Partial (Bounds & Safety)** (`partial_spec`) | 100% of `pub fn`s carry non-vacuous AnTT contracts (`0` axioms, `0` holes) and prove memory/bounds/termination safety, **but** one or more functions only constrain lengths, ranges, empty-input guards, or one-sided `elim ... Err _ ↦ ⊤`. | Full input-output spec compliance on the flagged `bounds_only` functions (listed explicitly on every package page). Run `maraca shake --mutate` to test which contracts survive sabotage! |
+| **◐ Partial Functional Proofs** (`partial_functional`) | Some `pub fn`s carry AnTT `requires`/`ensures` contracts; the remaining public functions are proved memory-safe (and `#[total]` where marked) and tested. | Uncontracted functions are not functionally proved against a formal spec — use `used_functional` policy (default) to ensure every function **you** call is proved. |
 | **Total & Panic-Free / Memory Safe** | Every function is Rattle-proved free of undefined behavior, buffer overflows, data races, and integer overflow; `#[total]` functions are also proved to terminate and never panic. | End-to-end input/output semantics are checked by unit tests rather than AnTT functional theorems. |
 | **✓ Verified Together (N)** | The package **and** all N−1 transitive dependencies were independently re-verified server-side with 0 proof holes under the exact same Stage-5 compiler SHA-256. | Same trusted base as Rattle's threat model (compiler, AnTT kernel, Linux syscall model). |
 | **Compiled · Unproved** | Compiles cleanly from Rattle source inside the sandbox (`proved = false`). Clearly badged so unproved programs are never mistaken for verified ones. | No AnTT proof verdict; safety and correctness rely on tests and manual review. |
+
+### Catching Weak Specs: `maraca shake` & Proof-Level Mutation Testing (`--mutate`)
+
+`maraca shake` now runs **static spec-compliance grading and `[policy]` auditing automatically** alongside Rattle compilation, AnTT proof checking, and unit tests. (`maraca audit` remains available as a fast offline/CI supply-chain gate that does not require recompiling your crate.)
+
+To test whether your contracts truly specify behavior — not just shapes or bounds — run **AnTT proof-level mutation testing**:
+
+```sh
+maraca shake --mutate        # verify, grade spec strength, and sabotage-test every pub fn under AnTT
+maraca audit --mutate --json # machine-readable mutation kill score for CI and AI agents
+```
+
+`--mutate` replaces each `pub fn`'s body in an isolated temp sandbox (e.g., returning `false`, `None`, `0`, `[0; N]`, `Vec::new()`, no-op `{}`, or flipping `>=` to `>`) and re-runs the AnTT prover. If a sabotaged mutant **still passes AnTT**, that contract is provably under-specified and `maraca` exits non-zero.
 
 > **Bring Your Own Compiler:** Rattle's compiler is part of what you trust. You never have to rely on prebuilt toolchains — point `MARACA_RATTLE_DIR=/path/to/rattle/rattle` at your own locally bootstrapped checkout of `anthropics/rattle` and `maraca` will use it automatically.
 """)

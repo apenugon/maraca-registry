@@ -182,9 +182,11 @@ pub fn inspect_seed_tarball(
             let path_str = clean.to_string_lossy();
             if kind == "lib"
                 && (path_str == "src/lib.rt"
-                    || (path_str.starts_with("src/") && path_str.ends_with(".rt")))
+                    || path_str == "src/lib.rs"
+                    || (path_str.starts_with("src/")
+                        && (path_str.ends_with(".rt") || path_str.ends_with(".rs"))))
             {
-                if path_str == "src/lib.rt" {
+                if path_str == "src/lib.rt" || path_str == "src/lib.rs" {
                     has_lib_rt = true;
                 }
                 if !has_pub_export {
@@ -205,7 +207,7 @@ pub fn inspect_seed_tarball(
                         has_pub_export = true;
                     }
                 }
-            } else if kind == "bin" && path_str == "src/main.rt" {
+            } else if kind == "bin" && (path_str == "src/main.rt" || path_str == "src/main.rs") {
                 has_main_rt = true;
                 let mut text = String::new();
                 let _ = entry.take(512 * 1024).read_to_string(&mut text);
@@ -851,7 +853,7 @@ fn has_rattle_tests(root: &Path) -> bool {
                 if walk(&p) {
                     return true;
                 }
-            } else if p.extension().and_then(|e| e.to_str()) == Some("rt") {
+            } else if matches!(p.extension().and_then(|e| e.to_str()), Some("rt" | "rs")) {
                 if let Ok(text) = fs::read_to_string(&p) {
                     for line in text.lines() {
                         let t = line.trim_start();

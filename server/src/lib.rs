@@ -11,6 +11,7 @@ use tower_http::services::{ServeDir, ServeFile};
 
 pub mod handlers;
 pub mod models;
+pub mod spec_strength;
 pub mod storage;
 pub mod verifier;
 

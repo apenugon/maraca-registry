@@ -1373,6 +1373,8 @@ pub async fn seed_interface(
     let mut specs_by_file: Vec<serde_json::Value> = Vec::new();
     let mut contract_fns: Vec<serde_json::Value> = Vec::new();
     let mut spec_theorems: Vec<serde_json::Value> = Vec::new();
+    let mut raw_src_files: Vec<(String, String)> = Vec::new();
+    let mut raw_spec_texts: Vec<String> = Vec::new();
     let mut total_spec_bytes: usize = 0;
     const MAX_SPEC_BYTES: usize = 64 * 1024;
 
@@ -1393,7 +1395,7 @@ pub async fn seed_interface(
             }
             let Ok(path) = entry.path() else { continue };
             let path_str = path.to_string_lossy().trim_start_matches("./").to_string();
-            if path_str.starts_with("src/") && path_str.ends_with(".rt") {
+            if path_str.starts_with("src/") && (path_str.ends_with(".rt") || path_str.ends_with(".rs")) {
                 let mut text = String::new();
                 use std::io::Read;
                 if entry.take(512 * 1024).read_to_string(&mut text).is_ok() {
@@ -1433,6 +1435,7 @@ pub async fn seed_interface(
                             "declarations": decls,
                         }));
                     }
+                    raw_src_files.push((path_str.clone(), text));
                 }
             } else if ((path_str.starts_with("specs/") || (seed.kind == "root" && path_str.starts_with("src/")))
                 && path_str.ends_with(".antt"))
@@ -1451,6 +1454,7 @@ pub async fn seed_interface(
                             }));
                         }
                     }
+                    raw_spec_texts.push(text.clone());
                     specs_by_file.push(serde_json::json!({
                         "file": path_str,
                         "content": text,
@@ -1461,6 +1465,52 @@ pub async fn seed_interface(
                 }
             }
         }
+    }
+
+    // Grade every `pub fn` for true mathematical spec compliance vs bounds/shape-only contracts.
+    let shape_only_specs = crate::spec_strength::collect_shape_only_specs(&raw_spec_texts);
+    let mut graded_pub_fns = 0usize;
+    let mut full_spec_fn_count = 0usize;
+    let mut bounds_only_fn_count = 0usize;
+    let mut vacuous_fn_count = 0usize;
+    let mut weak_contract_fns: Vec<serde_json::Value> = Vec::new();
+    for (file_path, src_text) in &raw_src_files {
+        for (fn_name, decl) in crate::spec_strength::extract_pub_fn_decls(src_text) {
+            let rep = crate::spec_strength::grade_pub_fn_decl(file_path, &fn_name, &decl, &shape_only_specs);
+            graded_pub_fns += 1;
+            match rep.strength {
+                crate::spec_strength::ContractStrength::FullSpec => full_spec_fn_count += 1,
+                crate::spec_strength::ContractStrength::BoundsOnly => {
+                    bounds_only_fn_count += 1;
+                    weak_contract_fns.push(serde_json::json!({
+                        "file": rep.file,
+                        "name": rep.name,
+                        "strength": rep.strength.as_str(),
+                        "reason": rep.reason,
+                    }));
+                }
+                crate::spec_strength::ContractStrength::Vacuous => {
+                    vacuous_fn_count += 1;
+                    weak_contract_fns.push(serde_json::json!({
+                        "file": rep.file,
+                        "name": rep.name,
+                        "strength": rep.strength.as_str(),
+                        "reason": rep.reason,
+                    }));
+                }
+                crate::spec_strength::ContractStrength::None => {
+                    weak_contract_fns.push(serde_json::json!({
+                        "file": rep.file,
+                        "name": rep.name,
+                        "strength": rep.strength.as_str(),
+                        "reason": rep.reason,
+                    }));
+                }
+            }
+        }
+    }
+    if graded_pub_fns > 0 {
+        pub_fn_count = graded_pub_fns;
     }
 
     let closure = ClosureVerification::compute(seed, &all_seeds);
@@ -1495,27 +1545,61 @@ pub async fn seed_interface(
             "Verified Binary",
             "Executable binary seed formally proved by Rattle + AnTT down to x86-64 Linux machine code with zero proof holes, built on verified seed dependencies.".to_string(),
         )
-    } else if pub_fn_count > 0 && contract_fns.len() >= pub_fn_count {
+    } else if pub_fn_count > 0 && full_spec_fn_count == pub_fn_count && vacuous_fn_count == 0 {
         if unconfined_fn_count > 0 {
             not_proven.push(
                 "OS/network syscalls inside #[unconfined] functions are trusted outside the AnTT kernel.".to_string(),
             );
         }
         (
-            "full_functional",
-            "Fully Functionally Verified",
+            "full_spec",
+            "Fully Spec-Verified",
             format!(
-                "Highest verification bar: all {} of {} public functions carry machine-checked AnTT requires/ensures functional contracts against specs/*.antt for all inputs.",
-                contract_fns.len(),
+                "Highest verification bar: all {} of {} public functions carry machine-checked, value-level AnTT specification contracts (not just lengths/bounds) with 0 axioms and 0 proof holes.",
+                full_spec_fn_count,
                 pub_fn_count
             ),
         )
-    } else if !contract_fns.is_empty() {
-        let rem = pub_fn_count.saturating_sub(contract_fns.len());
+    } else if pub_fn_count > 0 && (full_spec_fn_count + bounds_only_fn_count) >= pub_fn_count && vacuous_fn_count == 0 {
         not_proven.push(format!(
-            "{} of {} public function(s) do NOT yet have functional ensures contracts — their end-to-end input/output correctness is checked by unit tests rather than AnTT specs.",
-            rem, pub_fn_count
+            "{} of {} public function(s) currently prove shape, length, range, or boundary-guard invariants rather than full value-level mathematical spec compliance. Run `maraca shake --mutate` locally to test contract strength against sabotaged bodies.",
+            bounds_only_fn_count, pub_fn_count
         ));
+        if unconfined_fn_count > 0 {
+            not_proven.push(
+                "OS/network syscalls inside #[unconfined] functions are trusted outside the AnTT kernel.".to_string(),
+            );
+        }
+        (
+            "partial_spec",
+            "Partial (Bounds & Safety)",
+            format!(
+                "Partial spec verification: {} of {} public functions prove full value-level mathematical specs; the remaining {} public function(s) prove memory safety, termination, and shape/bounds contracts (not full input-output spec equivalence yet).",
+                full_spec_fn_count,
+                pub_fn_count,
+                bounds_only_fn_count
+            ),
+        )
+    } else if !contract_fns.is_empty() || full_spec_fn_count > 0 || bounds_only_fn_count > 0 {
+        let unverified = pub_fn_count.saturating_sub(full_spec_fn_count + bounds_only_fn_count);
+        if bounds_only_fn_count > 0 {
+            not_proven.push(format!(
+                "{} public function(s) carry shape/bounds-only contracts rather than full value-level spec compliance.",
+                bounds_only_fn_count
+            ));
+        }
+        if vacuous_fn_count > 0 {
+            not_proven.push(format!(
+                "{} public function(s) contain vacuous ensures clauses (`⊤` / `true`).",
+                vacuous_fn_count
+            ));
+        }
+        if unverified > 0 {
+            not_proven.push(format!(
+                "{} of {} public function(s) do NOT yet have functional ensures contracts — their input/output behavior is checked by unit tests rather than AnTT specs.",
+                unverified, pub_fn_count
+            ));
+        }
         if unconfined_fn_count > 0 {
             not_proven.push(
                 "OS/network syscalls inside #[unconfined] functions are trusted outside the AnTT kernel.".to_string(),
@@ -1525,12 +1609,13 @@ pub async fn seed_interface(
             "partial_functional",
             "Partial Functional Proofs",
             format!(
-                "Partial functional verification: {} of {} public functions carry machine-checked AnTT ensures contracts; the remaining {} public function(s) are proved memory-safe{} and tested, not yet functionally proved.",
-                contract_fns.len(),
+                "Partial functional verification: {} of {} public functions prove value-level specs, {} prove bounds/shape contracts, and {} prove memory safety{} only.",
+                full_spec_fn_count,
                 pub_fn_count,
-                rem,
+                bounds_only_fn_count,
+                unverified,
                 if crate_total || (pub_fn_count > 0 && total_fn_count == pub_fn_count) {
-                    " & total"
+                    " & totality"
                 } else {
                     ""
                 }
@@ -1642,12 +1727,16 @@ pub async fn seed_interface(
                 "crate_total": crate_total,
                 "has_unsafe": has_unsafe,
                 "pub_fn_count": pub_fn_count,
+                "full_spec_fn_count": full_spec_fn_count,
+                "bounds_only_fn_count": bounds_only_fn_count,
+                "vacuous_fn_count": vacuous_fn_count,
                 "total_fn_count": total_fn_count,
                 "never_panics_fn_count": never_panics_fn_count,
                 "unconfined_fn_count": unconfined_fn_count,
                 "guarantees": guarantees,
                 "not_proven": not_proven,
                 "contract_fns": contract_fns,
+                "weak_contract_fns": weak_contract_fns,
                 "spec_theorems": spec_theorems,
             },
             "exports": exports_by_file,
