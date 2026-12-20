@@ -12,6 +12,7 @@ type Route
     | SeedsList
     | Programs
     | Roots
+    | World
     | SeedDetail String
     | Toolchains
     | QuickStart
@@ -81,6 +82,47 @@ type alias Data =
     , createdToken : Maybe CreatedApiToken
     , tokenError : Maybe String
     , tokenBusy : Bool
+    , worldData : Maybe WorldResponse
+    , worldCategory : String
+    , worldStatusFilter : String
+    , worldQuery : String
+    }
+
+
+type alias WorldBenchSummary =
+    { function : String
+    , ns_per_op : Float
+    , throughput_mb_s : Maybe Float
+    }
+
+
+type alias WorldTarget =
+    { id : String
+    , name : String
+    , category : String
+    , replaces : String
+    , cves : List String
+    , why : String
+    , maraca_seed : String
+    , status : String
+    , note : String
+    , seed_version : Maybe String
+    , seed_kind : Maybe String
+    , proved : Bool
+    , axioms : Int
+    , proof_holes : Int
+    , repository : Maybe String
+    , best_bench : Maybe WorldBenchSummary
+    }
+
+
+type alias WorldResponse =
+    { total : Int
+    , full_spec : Int
+    , verified : Int
+    , open : Int
+    , repo_url : String
+    , targets : List WorldTarget
     }
 
 
@@ -375,6 +417,10 @@ type Msg
     | GotRevokeToken (Result String Int)
     | ClickDeleteSeed String
     | GotDeleteSeed (Result String String)
+    | GotWorld (Result Http.Error WorldResponse)
+    | WorldCategoryChanged String
+    | WorldStatusChanged String
+    | WorldQueryChanged String
 
 
 
@@ -660,3 +706,43 @@ seedInterfaceDecoder =
         |> andMap (Json.field "proof_summary" proofSummaryDecoder)
         |> andMap (Json.field "specs" (Json.list specFileDecoder))
         |> andMap (Json.field "specs_truncated" Json.bool)
+
+
+worldBenchSummaryDecoder : Json.Decoder WorldBenchSummary
+worldBenchSummaryDecoder =
+    Json.map3 WorldBenchSummary
+        (Json.field "function" Json.string)
+        (Json.field "ns_per_op" Json.float)
+        (Json.oneOf [ Json.field "throughput_mb_s" (Json.nullable Json.float), Json.succeed Nothing ])
+
+
+worldTargetDecoder : Json.Decoder WorldTarget
+worldTargetDecoder =
+    Json.succeed WorldTarget
+        |> andMap (Json.field "id" Json.string)
+        |> andMap (Json.field "name" Json.string)
+        |> andMap (Json.field "category" Json.string)
+        |> andMap (Json.field "replaces" Json.string)
+        |> andMap (Json.oneOf [ Json.field "cves" (Json.list Json.string), Json.succeed [] ])
+        |> andMap (Json.field "why" Json.string)
+        |> andMap (Json.oneOf [ Json.field "maraca_seed" Json.string, Json.succeed "" ])
+        |> andMap (Json.field "status" Json.string)
+        |> andMap (Json.oneOf [ Json.field "note" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "seed_version" (Json.nullable Json.string), Json.succeed Nothing ])
+        |> andMap (Json.oneOf [ Json.field "seed_kind" (Json.nullable Json.string), Json.succeed Nothing ])
+        |> andMap (Json.oneOf [ Json.field "proved" Json.bool, Json.succeed False ])
+        |> andMap (Json.oneOf [ Json.field "axioms" Json.int, Json.succeed 0 ])
+        |> andMap (Json.oneOf [ Json.field "proof_holes" Json.int, Json.succeed 0 ])
+        |> andMap (Json.oneOf [ Json.field "repository" (Json.nullable Json.string), Json.succeed Nothing ])
+        |> andMap (Json.oneOf [ Json.field "best_bench" (Json.nullable worldBenchSummaryDecoder), Json.succeed Nothing ])
+
+
+worldResponseDecoder : Json.Decoder WorldResponse
+worldResponseDecoder =
+    Json.succeed WorldResponse
+        |> andMap (Json.field "total" Json.int)
+        |> andMap (Json.field "full_spec" Json.int)
+        |> andMap (Json.field "verified" Json.int)
+        |> andMap (Json.field "open" Json.int)
+        |> andMap (Json.oneOf [ Json.field "repo_url" Json.string, Json.succeed "https://github.com/apenugon/rewritetheworld" ])
+        |> andMap (Json.field "targets" (Json.list worldTargetDecoder))

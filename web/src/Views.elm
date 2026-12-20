@@ -90,6 +90,9 @@ routeToHash r =
         Roots ->
             "#/roots"
 
+        World ->
+            "#/world"
+
         SeedDetail n ->
             "#/seeds/" ++ n
 
@@ -250,6 +253,7 @@ topHeader model =
                 [ topLink model.route SeedsList "Seeds"
                 , topLink model.route Programs "Programs"
                 , topLink model.route Roots "Roots"
+                , topLink model.route World "World"
                 , topLink model.route Toolchains "Toolchains"
                 , topLink model.route QuickStart "Docs"
                 , a [ class "topbar-link topbar-gh", href "https://github.com/apenugon/maraca", target "_blank" ] [ text "GitHub ↗" ]
@@ -298,6 +302,9 @@ pageView model =
 
         Roots ->
             directoryView DirRoots model
+
+        World ->
+            worldView model
 
         SeedDetail _ ->
             case model.seedDetail of
@@ -1169,6 +1176,24 @@ detailView model d =
                             , pre [ class "toml-box" ]
                                 [ text (d.name ++ " = \"" ++ d.latest_version ++ "\"") ]
                             ]
+                    ]
+                , div [ class "side-card" ]
+                    [ h3 [ class "side-title" ] [ text "Verification Badge" ]
+                    , p [ class "side-note" ] [ text "Embed this live verification badge in your GitHub README:" ]
+                    , div [ class "badge-preview" ]
+                        [ img
+                            [ src ("/api/v1/seeds/" ++ d.name ++ "/badge.svg")
+                            , alt ("maraca.dev verification badge for " ++ d.name)
+                            ]
+                            []
+                        ]
+                    , copySnippet model.copiedCmd
+                        ("[![maraca.dev](https://maraca.dev/api/v1/seeds/"
+                            ++ d.name
+                            ++ "/badge.svg)](https://maraca.dev/#/seeds/"
+                            ++ d.name
+                            ++ ")"
+                        )
                     ]
                 , div [ class "side-card" ]
                     [ h3 [ class "side-title" ] [ text "Metadata" ]
@@ -3081,4 +3106,234 @@ tokenRowView tok =
                 , onClick (ClickRevokeToken tok.id)
                 ]
                 [ text "Revoke" ]
+        ]
+
+
+
+-- REWRITE THE WORLD TRACKER (/world)
+
+
+worldView : Data -> Html Msg
+worldView model =
+    div [ class "container" ]
+        [ case model.worldData of
+            Nothing ->
+                div [ class "state-box" ] [ text "Loading Rewrite-the-World tracker…" ]
+
+            Just w ->
+                let
+                    completed =
+                        w.full_spec + w.verified
+
+                    pct =
+                        if w.total == 0 then
+                            0
+
+                        else
+                            round (toFloat completed * 100.0 / toFloat w.total)
+
+                    qLower =
+                        String.toLower (String.trim model.worldQuery)
+
+                    filtered =
+                        w.targets
+                            |> List.filter
+                                (\t ->
+                                    (model.worldCategory == "all" || t.category == model.worldCategory)
+                                        && (model.worldStatusFilter == "all" || t.status == model.worldStatusFilter)
+                                        && (String.isEmpty qLower
+                                                || String.contains qLower (String.toLower t.id)
+                                                || String.contains qLower (String.toLower t.name)
+                                                || String.contains qLower (String.toLower t.replaces)
+                                                || String.contains qLower (String.toLower t.why)
+                                                || String.contains qLower (String.toLower t.maraca_seed)
+                                           )
+                                )
+
+                    categories =
+                        [ ( "all", "All" )
+                        , ( "crypto", "Crypto & TLS" )
+                        , ( "compression", "Compression" )
+                        , ( "parsers", "Parsers" )
+                        , ( "networking", "Networking" )
+                        , ( "systems", "Systems & Kernel" )
+                        , ( "collections", "Data Structures" )
+                        , ( "databases", "Databases" )
+                        , ( "cli", "CLIs & DevEx" )
+                        ]
+
+                    statuses =
+                        [ ( "all", "All (" ++ String.fromInt w.total ++ ")" )
+                        , ( "full_spec", "★ Full Spec (" ++ String.fromInt w.full_spec ++ ")" )
+                        , ( "verified", "✔ Verified (" ++ String.fromInt w.verified ++ ")" )
+                        , ( "open", "○ Open Bounties (" ++ String.fromInt w.open ++ ")" )
+                        ]
+                in
+                div [ class "world-page" ]
+                    [ div [ class "world-hero" ]
+                        [ div [ class "world-hero-top" ]
+                            [ div []
+                                [ span [ class "world-kicker" ] [ text "REWRITE THE WORLD IN RATTLE" ]
+                                , h1 [ class "world-title" ] [ text "Replacing Critical C & Rust Software with Formally Proved Rattle" ]
+                                , p [ class "world-sub" ]
+                                    [ text "Every completed target is machine-checked on maraca.dev with "
+                                    , strong [] [ text "0 axioms, 0 proof holes, and 0 unsafe" ]
+                                    , text " — gated by 100% AnTT proof-level mutation testing via "
+                                    , code [] [ text "rtw verify" ]
+                                    , text "."
+                                    ]
+                                ]
+                            , div [ class "world-hero-actions" ]
+                                [ a
+                                    [ class "btn-primary-full"
+                                    , href w.repo_url
+                                    , target "_blank"
+                                    ]
+                                    [ text "rewritetheworld CLI (rtw) ↗" ]
+                                , copySnippet model.copiedCmd "rtw next && rtw scaffold <target>"
+                                ]
+                            ]
+                        , div [ class "world-progress-wrap" ]
+                            [ div [ class "world-progress-head" ]
+                                [ strong [] [ text (String.fromInt completed ++ " / " ++ String.fromInt w.total ++ " core targets formally verified (" ++ String.fromInt pct ++ "%)") ]
+                                , span [ class "world-progress-breakdown" ]
+                                    [ span [ class "world-stat-pill world-pill-full" ] [ text ("★ " ++ String.fromInt w.full_spec ++ " full_spec") ]
+                                    , span [ class "world-stat-pill world-pill-ver" ] [ text ("✔ " ++ String.fromInt w.verified ++ " verified") ]
+                                    , span [ class "world-stat-pill world-pill-open" ] [ text ("○ " ++ String.fromInt w.open ++ " open") ]
+                                    ]
+                                ]
+                            , div [ class "world-progress-bar" ]
+                                [ div
+                                    [ class "world-progress-fill-full"
+                                    , style "width" (String.fromFloat (toFloat w.full_spec * 100.0 / toFloat (Basics.max 1 w.total)) ++ "%")
+                                    ]
+                                    []
+                                , div
+                                    [ class "world-progress-fill-ver"
+                                    , style "width" (String.fromFloat (toFloat w.verified * 100.0 / toFloat (Basics.max 1 w.total)) ++ "%")
+                                    ]
+                                    []
+                                ]
+                            ]
+                        ]
+                    , div [ class "world-controls" ]
+                        [ div [ class "world-filter-row" ]
+                            (List.map
+                                (\( key, label ) ->
+                                    button
+                                        [ type_ "button"
+                                        , class ("world-chip" ++ (if model.worldCategory == key then " world-chip-active" else ""))
+                                        , onClick (WorldCategoryChanged key)
+                                        ]
+                                        [ text label ]
+                                )
+                                categories
+                            )
+                        , div [ class "world-filter-row world-filter-row-sub" ]
+                            [ div [ class "world-status-group" ]
+                                (List.map
+                                    (\( key, label ) ->
+                                        button
+                                            [ type_ "button"
+                                            , class ("world-chip" ++ (if model.worldStatusFilter == key then " world-chip-active" else ""))
+                                            , onClick (WorldStatusChanged key)
+                                            ]
+                                            [ text label ]
+                                    )
+                                    statuses
+                                )
+                            , input
+                                [ class "world-search"
+                                , type_ "search"
+                                , placeholder "Filter targets, CVEs, or C/Rust libraries…"
+                                , value model.worldQuery
+                                , onInput WorldQueryChanged
+                                ]
+                                []
+                            ]
+                        ]
+                    , if List.isEmpty filtered then
+                        div [ class "state-box" ] [ text "No targets match that filter." ]
+
+                      else
+                        div [ class "world-grid" ] (List.map (worldCardView model.copiedCmd) filtered)
+                    ]
+        ]
+
+
+worldCardView : Maybe String -> WorldTarget -> Html Msg
+worldCardView copiedCmd t =
+    let
+        ( badgeClass, badgeText ) =
+            if t.status == "full_spec" then
+                ( "world-status world-status-full", "★ FULL_SPEC" )
+
+            else if t.status == "verified" then
+                ( "world-status world-status-ver", "✔ VERIFIED" )
+
+            else
+                ( "world-status world-status-open", "○ OPEN BOUNTY" )
+
+        cmd =
+            if String.isEmpty t.maraca_seed then
+                "rtw scaffold " ++ t.id
+
+            else if t.seed_kind == Just "bin" then
+                "maraca install " ++ t.maraca_seed
+
+            else
+                "maraca add " ++ t.maraca_seed
+    in
+    div [ class ("world-card world-card-" ++ t.status) ]
+        [ div [ class "world-card-top" ]
+            [ div [ class "world-card-head" ]
+                [ if String.isEmpty t.maraca_seed then
+                    span [ class "world-card-title" ] [ text t.name ]
+
+                  else
+                    a
+                        [ class "world-card-title world-card-link"
+                        , href (routeToHash (SeedDetail t.maraca_seed))
+                        , onClick (NavigateTo (SeedDetail t.maraca_seed))
+                        ]
+                        [ text t.name ]
+                , span [ class "world-cat-tag" ] [ text t.category ]
+                ]
+            , span [ class badgeClass ] [ text badgeText ]
+            ]
+        , div [ class "world-replaces" ]
+            [ span [ class "world-replaces-label" ] [ text "Replaces: " ]
+            , code [] [ text t.replaces ]
+            ]
+        , p [ class "world-why" ] [ text t.why ]
+        , if List.isEmpty t.cves then
+            text ""
+
+          else
+            div [ class "world-cve-row" ]
+                (List.map (\c -> span [ class "world-cve-pill" ] [ text c ]) t.cves)
+        , div [ class "world-meta-row" ]
+            [ case t.seed_version of
+                Just ver ->
+                    span [ class "world-meta-item" ]
+                        [ text (t.maraca_seed ++ " v" ++ ver ++ " · " ++ String.fromInt t.axioms ++ " axioms") ]
+
+                Nothing ->
+                    span [ class "world-meta-item world-meta-open" ]
+                        [ text "Unclaimed — ready for human or AI agent port" ]
+            , case t.best_bench of
+                Just b ->
+                    span [ class "world-bench-pill" ]
+                        [ text (b.function ++ ": " ++ trimFloat b.ns_per_op ++ " ns/op") ]
+
+                Nothing ->
+                    text ""
+            ]
+        , if String.isEmpty t.note then
+            text ""
+
+          else
+            p [ class "world-note" ] [ text t.note ]
+        , div [ class "world-card-cmd" ]
+            [ copySnippet copiedCmd cmd ]
         ]

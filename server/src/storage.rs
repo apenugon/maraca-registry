@@ -809,6 +809,18 @@ impl Storage {
         })
     }
 
+    pub fn get_seed_tarball_sha(&self, name: &str, version: &str) -> Result<Option<String>> {
+        self.with_conn(|conn| {
+            conn.query_row(
+                "SELECT tarball_sha256 FROM seed_versions WHERE seed_name = ?1 AND version = ?2",
+                params![name, version],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(Into::into)
+        })
+    }
+
     pub fn bump_seed_download(&self, name: &str, version: &str) -> Result<Option<String>> {
         self.with_conn(|conn| {
             let tx = conn.transaction()?;
@@ -976,6 +988,22 @@ impl Storage {
                 ],
             )?;
             Ok(())
+        })
+    }
+
+    pub fn get_toolchain_download_info(
+        &self,
+        version: &str,
+        target: &str,
+    ) -> Result<Option<(String, String, String)>> {
+        self.with_conn(|conn| {
+            conn.query_row(
+                "SELECT archive_sha256, rattle_sha256, external_url FROM toolchains WHERE version = ?1 AND target = ?2",
+                params![version, target],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()
+            .map_err(Into::into)
         })
     }
 

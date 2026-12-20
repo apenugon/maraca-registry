@@ -9,6 +9,7 @@ module Api exposing
     , fetchSeeds
     , fetchTokens
     , fetchToolchains
+    , fetchWorld
     , loginUser
     , logoutUser
     , registerUser
@@ -251,6 +252,14 @@ revokeApiToken sessionToken id toMsg =
         , expect = expectJsonWithError toMsg (Decode.succeed id)
         , timeout = Nothing
         , tracker = Nothing
+        }
+
+
+fetchWorld : (Result Http.Error WorldResponse -> msg) -> Cmd msg
+fetchWorld toMsg =
+    Http.get
+        { url = apiUrl [ "world" ] []
+        , expect = Http.expectJson toMsg worldResponseDecoder
         }
 
 

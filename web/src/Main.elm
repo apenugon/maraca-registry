@@ -58,6 +58,9 @@ viewDocument model =
                     Roots ->
                         "AnTT Roots — maraca.dev"
 
+                    World ->
+                        "Rewrite the World in Rattle — maraca.dev"
+
                     SeedDetail name ->
                         name ++ " — maraca.dev"
 
@@ -113,6 +116,7 @@ init savedSession url key =
          , Api.fetchSeeds "" False Nothing Nothing ByDownloads GotAllPackages
          , fetchForRoute route "" False Nothing ByDownloads
          , Api.fetchToolchains GotToolchains
+         , Api.fetchWorld GotWorld
          , loadDetail route
          ]
             ++ authCmds
@@ -174,6 +178,12 @@ parseRoute url =
 
         [ "roots" ] ->
             Roots
+
+        [ "world" ] ->
+            World
+
+        [ "rewritetheworld" ] ->
+            World
 
         [ "toolchains" ] ->
             Toolchains
@@ -269,6 +279,10 @@ emptyData route =
     , createdToken = Nothing
     , tokenError = Nothing
     , tokenBusy = False
+    , worldData = Nothing
+    , worldCategory = "all"
+    , worldStatusFilter = "all"
+    , worldQuery = ""
     }
 
 
@@ -692,3 +706,18 @@ readyUpdate key msg data =
 
         GotDeleteSeed (Err err) ->
             ( Ready key { data | tokenBusy = False, tokenError = Just err }, Cmd.none )
+
+        GotWorld (Ok w) ->
+            ( Ready key { data | worldData = Just w }, Cmd.none )
+
+        GotWorld (Err _) ->
+            ( Ready key data, Cmd.none )
+
+        WorldCategoryChanged cat ->
+            ( Ready key { data | worldCategory = cat }, Cmd.none )
+
+        WorldStatusChanged st ->
+            ( Ready key { data | worldStatusFilter = st }, Cmd.none )
+
+        WorldQueryChanged q ->
+            ( Ready key { data | worldQuery = q }, Cmd.none )

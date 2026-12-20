@@ -162,6 +162,11 @@ pub fn build_app_with_verifier(
             get(handlers::seed_interface),
         )
         .route(
+            "/api/v1/seeds/:name/badge.svg",
+            get(handlers::seed_badge_svg),
+        )
+        .route("/api/v1/world", get(handlers::world_tracker))
+        .route(
             "/api/v1/seeds/:name/benchmarks",
             get(handlers::list_benchmarks).post(handlers::submit_benchmark),
         )

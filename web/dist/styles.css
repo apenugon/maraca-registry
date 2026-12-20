@@ -2578,3 +2578,362 @@ a:hover {
     gap: 10px 14px;
   }
 }
+
+
+/* ---------- Live Verification Badge & Rewrite-the-World (/world) ---------- */
+
+.badge-preview {
+  margin: 8px 0 10px;
+  display: flex;
+  align-items: center;
+}
+
+.badge-preview img {
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+
+.world-page {
+  padding-top: 24px;
+  padding-bottom: 52px;
+}
+
+.world-hero {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 24px;
+  margin-bottom: 18px;
+}
+
+.world-hero-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 340px);
+  gap: 20px;
+  align-items: start;
+}
+
+.world-kicker {
+  display: inline-block;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #059669;
+  margin-bottom: 6px;
+}
+
+.world-title {
+  margin: 0 0 8px;
+  font-size: 26px;
+  line-height: 1.2;
+}
+
+.world-sub {
+  margin: 0;
+  color: var(--ink-secondary);
+  font-size: 14.5px;
+  line-height: 1.5;
+}
+
+.world-hero-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.world-progress-wrap {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.world-progress-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 8px;
+  font-size: 14px;
+}
+
+.world-progress-breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.world-stat-pill {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.world-pill-full {
+  background: #dcfce7;
+  color: #065f46;
+}
+
+.world-pill-ver {
+  background: #e0f2fe;
+  color: #075985;
+}
+
+.world-pill-open {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.world-progress-bar {
+  height: 12px;
+  background: #e5e2d8;
+  border-radius: 999px;
+  overflow: hidden;
+  display: flex;
+}
+
+.world-progress-fill-full {
+  background: #059669;
+  height: 100%;
+}
+
+.world-progress-fill-ver {
+  background: #0284c7;
+  height: 100%;
+}
+
+.world-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.world-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.world-filter-row-sub {
+  justify-content: space-between;
+}
+
+.world-status-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.world-chip {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+
+.world-chip:hover {
+  border-color: #059669;
+  color: var(--ink);
+}
+
+.world-chip-active {
+  background: #16281c;
+  color: #ffe08a;
+  border-color: #16281c;
+}
+
+.world-search {
+  min-width: 240px;
+  flex: 1;
+  max-width: 340px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 13.5px;
+}
+
+.world-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.world-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.world-card-full_spec {
+  border-left: 4px solid #059669;
+}
+
+.world-card-verified {
+  border-left: 4px solid #0284c7;
+}
+
+.world-card-open {
+  border-left: 4px solid #d97706;
+}
+
+.world-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.world-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.world-card-title {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.world-card-link {
+  text-decoration: none;
+  color: #0f5132;
+}
+
+.world-card-link:hover {
+  text-decoration: underline;
+}
+
+.world-cat-tag {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: #ece9e0;
+  color: var(--ink-secondary);
+  padding: 2px 7px;
+  border-radius: 4px;
+}
+
+.world-status {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.world-status-full {
+  background: #dcfce7;
+  color: #065f46;
+}
+
+.world-status-ver {
+  background: #e0f2fe;
+  color: #075985;
+}
+
+.world-status-open {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.world-replaces {
+  font-size: 12.8px;
+  color: var(--ink-secondary);
+}
+
+.world-replaces-label {
+  font-weight: 600;
+}
+
+.world-why {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--ink-secondary);
+  line-height: 1.45;
+}
+
+.world-cve-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.world-cve-pill {
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: #fee2e2;
+  color: #991b1b;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-weight: 600;
+}
+
+.world-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.3px;
+  color: var(--ink-muted);
+}
+
+.world-meta-open {
+  color: #92400e;
+  font-weight: 500;
+}
+
+.world-bench-pill {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  background: #eef2ff;
+  color: #3730a3;
+  padding: 2px 7px;
+  border-radius: 4px;
+}
+
+.world-note {
+  margin: 0;
+  font-size: 12.3px;
+  color: var(--ink-muted);
+  font-style: italic;
+}
+
+.world-card-cmd {
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+@media (max-width: 780px) {
+  .world-hero-top {
+    grid-template-columns: 1fr;
+  }
+  .world-grid {
+    grid-template-columns: 1fr;
+  }
+  .world-title {
+    font-size: 21px;
+  }
+  .world-search {
+    max-width: 100%;
+    width: 100%;
+  }
+}

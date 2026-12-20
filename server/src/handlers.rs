@@ -6,7 +6,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::models::*;
 use crate::storage::{sha256_hex, PublishOwnerError};
@@ -404,11 +404,33 @@ pub async fn seed_detail(
 
 // ---------- seed download ----------
 
+fn is_internal_download(headers: &HeaderMap) -> bool {
+    if headers.contains_key("x-maraca-internal") {
+        return true;
+    }
+    if headers.contains_key("cf-connecting-ip") || headers.contains_key("x-forwarded-for") {
+        return false;
+    }
+    if let Some(host) = headers.get(header::HOST).and_then(|v| v.to_str().ok()) {
+        let h = host.to_ascii_lowercase();
+        if h.starts_with("127.0.0.1") || h.starts_with("localhost") || h.starts_with("[::1]") {
+            return true;
+        }
+    }
+    false
+}
+
 pub async fn download_seed(
     State(state): State<S>,
+    headers: HeaderMap,
     Path((name, version)): Path<(String, String)>,
 ) -> Response {
-    let sha = match state.storage.bump_seed_download(&name, &version) {
+    let sha_res = if is_internal_download(&headers) {
+        state.storage.get_seed_tarball_sha(&name, &version)
+    } else {
+        state.storage.bump_seed_download(&name, &version)
+    };
+    let sha = match sha_res {
         Ok(Some(s)) => s,
         Ok(None) => {
             return (
@@ -897,10 +919,15 @@ pub async fn publish_toolchain(
 
 pub async fn download_toolchain(
     State(state): State<S>,
+    headers: HeaderMap,
     Path((version, target)): Path<(String, String)>,
 ) -> Response {
-    let (archive_sha, rattle_sha, external_url) =
-        match state.storage.bump_toolchain_download(&version, &target) {
+    let tc_res = if is_internal_download(&headers) {
+        state.storage.get_toolchain_download_info(&version, &target)
+    } else {
+        state.storage.bump_toolchain_download(&version, &target)
+    };
+    let (archive_sha, rattle_sha, external_url) = match tc_res {
             Ok(Some(triple)) => triple,
             Ok(None) => {
                 return (
@@ -1900,4 +1927,328 @@ pub async fn submit_benchmark(
             .into_response(),
         Err(e) => err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
     }
+}
+
+// ---------- live SVG verification badges ----------
+
+#[derive(Debug, Deserialize)]
+pub struct BadgeQuery {
+    #[serde(default)]
+    pub metric: String,
+    #[serde(default)]
+    pub label: String,
+}
+
+fn xml_escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
+}
+
+fn render_flat_badge_svg(left: &str, right: &str, right_color: &str) -> String {
+    let left_esc = xml_escape(left);
+    let right_esc = xml_escape(right);
+    let lw = (left.chars().count() as u32) * 7 + 16;
+    let rw = (right.chars().count() as u32) * 7 + 16;
+    let total = lw + rw;
+    let lx = lw / 2;
+    let rx = lw + rw / 2;
+    format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{total}" height="20" role="img" aria-label="{left_esc}: {right_esc}">
+  <title>{left_esc}: {right_esc}</title>
+  <linearGradient id="s" x2="0" y2="100%">
+    <stop offset="0" stop-color="#bbb" stop-opacity=".1"/>
+    <stop offset="1" stop-opacity=".1"/>
+  </linearGradient>
+  <clipPath id="r">
+    <rect width="{total}" height="20" rx="3" fill="#fff"/>
+  </clipPath>
+  <g clip-path="url(#r)">
+    <rect width="{lw}" height="20" fill="#1e293b"/>
+    <rect x="{lw}" width="{rw}" height="20" fill="{right_color}"/>
+    <rect width="{total}" height="20" fill="url(#s)"/>
+  </g>
+  <g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="11">
+    <text aria-hidden="true" x="{lx}" y="15" fill="#010101" fill-opacity=".3">{left_esc}</text>
+    <text x="{lx}" y="14" fill="#fff">{left_esc}</text>
+    <text aria-hidden="true" x="{rx}" y="15" fill="#010101" fill-opacity=".3">{right_esc}</text>
+    <text x="{rx}" y="14" fill="#fff">{right_esc}</text>
+  </g>
+</svg>"##
+    )
+}
+
+pub async fn seed_badge_svg(
+    State(state): State<S>,
+    Path(name): Path<String>,
+    Query(q): Query<BadgeQuery>,
+) -> Response {
+    let left = if q.label.trim().is_empty() {
+        "maraca.dev".to_string()
+    } else {
+        q.label.trim().chars().take(32).collect()
+    };
+
+    let all_seeds = match state.storage.list_all_seeds() {
+        Ok(s) => s,
+        Err(_) => {
+            let svg = render_flat_badge_svg(&left, "error", "#ef4444");
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                [(header::CONTENT_TYPE, "image/svg+xml; charset=utf-8".to_string())],
+                Body::from(svg),
+            )
+                .into_response();
+        }
+    };
+    let Some(seed) = all_seeds.into_iter().find(|s| s.name == name) else {
+        let svg = render_flat_badge_svg(&left, "not found", "#64748b");
+        return (
+            StatusCode::NOT_FOUND,
+            [
+                (header::CONTENT_TYPE, "image/svg+xml; charset=utf-8".to_string()),
+                (header::CACHE_CONTROL, "public, max-age=60".to_string()),
+            ],
+            Body::from(svg),
+        )
+            .into_response();
+    };
+
+    let latest = seed.versions.last();
+    let (right, color) = match q.metric.as_str() {
+        "version" => (
+            format!(
+                "v{}",
+                latest.map(|v| v.version.as_str()).unwrap_or("0.0.0")
+            ),
+            "#0ea5e9",
+        ),
+        "downloads" => (
+            format!("{} downloads", seed.downloads),
+            "#6366f1",
+        ),
+        _ => {
+            if let Some(v) = latest {
+                let ver = &v.verification;
+                if ver.proved && ver.axioms == 0 && ver.proof_holes == 0 {
+                    // Check if tarball declares `[policy] level = "full_spec"`
+                    let blob_path = state.storage.seed_blob_path(&seed.name, &v.version);
+                    let mut is_full_spec = false;
+                    if let Ok(tarball) = state.storage.read_blob(&blob_path).await {
+                        let gz = flate2::read::GzDecoder::new(std::io::Cursor::new(&tarball));
+                        let mut archive = tar::Archive::new(gz);
+                        if let Ok(entries) = archive.entries() {
+                            for entry in entries.flatten() {
+                                let p = entry
+                                    .path()
+                                    .map(|x| x.to_string_lossy().trim_start_matches("./").to_string())
+                                    .unwrap_or_default();
+                                if p == "maraca.toml" || p == "Seed.toml" {
+                                    let mut txt = String::new();
+                                    use std::io::Read;
+                                    if entry.take(64 * 1024).read_to_string(&mut txt).is_ok()
+                                        && txt.contains("level = \"full_spec\"")
+                                    {
+                                        is_full_spec = true;
+                                    }
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    if is_full_spec {
+                        (format!("v{} · full_spec ★ · 0 axioms", v.version), "#059669")
+                    } else {
+                        (format!("v{} · proved ✔ · 0 axioms", v.version), "#10b981")
+                    }
+                } else if ver.proved {
+                    (
+                        format!("v{} · proved · {} axioms", v.version, ver.axioms),
+                        "#d97706",
+                    )
+                } else {
+                    (format!("v{} · unproved", v.version), "#64748b")
+                }
+            } else {
+                ("no versions".to_string(), "#64748b")
+            }
+        }
+    };
+
+    let svg = render_flat_badge_svg(&left, &right, color);
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "image/svg+xml; charset=utf-8".to_string()),
+            (header::CACHE_CONTROL, "public, max-age=300".to_string()),
+        ],
+        Body::from(svg),
+    )
+        .into_response()
+}
+
+// ---------- Rewrite-the-World live tracker (/api/v1/world) ----------
+
+#[derive(Debug, Clone, Deserialize)]
+struct WorldCatalogItem {
+    id: String,
+    name: String,
+    category: String,
+    replaces: String,
+    #[serde(default)]
+    cves: Vec<String>,
+    why: String,
+    #[serde(default)]
+    maraca_seed: String,
+    status: String,
+    #[serde(default)]
+    note: String,
+}
+
+#[derive(Debug, Serialize)]
+struct WorldBenchSummary {
+    function: String,
+    ns_per_op: f64,
+    throughput_mb_s: Option<f64>,
+}
+
+#[derive(Debug, Serialize)]
+struct WorldTargetResponse {
+    id: String,
+    name: String,
+    category: String,
+    replaces: String,
+    cves: Vec<String>,
+    why: String,
+    maraca_seed: String,
+    status: String,
+    note: String,
+    seed_version: Option<String>,
+    seed_kind: Option<String>,
+    proved: bool,
+    axioms: u64,
+    proof_holes: u64,
+    repository: Option<String>,
+    best_bench: Option<WorldBenchSummary>,
+}
+
+const DEFAULT_WORLD_CATALOG_JSON: &str = include_str!("world_catalog.json");
+
+pub async fn world_tracker(State(state): State<S>) -> Response {
+    let items: Vec<WorldCatalogItem> = match serde_json::from_str(DEFAULT_WORLD_CATALOG_JSON) {
+        Ok(v) => v,
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("world catalog error: {e}")),
+    };
+
+    let all_seeds = match state.storage.list_all_seeds() {
+        Ok(s) => s,
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
+    };
+    let seed_map: std::collections::HashMap<String, &Seed> =
+        all_seeds.iter().map(|s| (s.name.clone(), s)).collect();
+
+    let mut targets: Vec<WorldTargetResponse> = Vec::with_capacity(items.len());
+    let mut full_spec_count: usize = 0;
+    let mut verified_count: usize = 0;
+    let mut open_count: usize = 0;
+
+    for item in items {
+        let mut seed_version = None;
+        let mut seed_kind = None;
+        let mut proved = false;
+        let mut axioms = 0u64;
+        let mut proof_holes = 0u64;
+        let mut repository = None;
+        let mut best_bench = None;
+        let mut effective_status = item.status.clone();
+
+        if !item.maraca_seed.is_empty() {
+            if let Some(s) = seed_map.get(&item.maraca_seed) {
+                seed_kind = Some(s.kind.clone());
+                repository = Some(s.repository.clone());
+                if let Some(v) = s.versions.last() {
+                    seed_version = Some(v.version.clone());
+                    proved = v.verification.proved;
+                    axioms = v.verification.axioms;
+                    proof_holes = v.verification.proof_holes;
+                    if proved && axioms == 0 && proof_holes == 0 && effective_status != "full_spec" {
+                        let blob_path = state.storage.seed_blob_path(&s.name, &v.version);
+                        if let Ok(tarball) = state.storage.read_blob(&blob_path).await {
+                            let gz = flate2::read::GzDecoder::new(std::io::Cursor::new(&tarball));
+                            let mut archive = tar::Archive::new(gz);
+                            if let Ok(entries) = archive.entries() {
+                                for entry in entries.flatten() {
+                                    let p = entry
+                                        .path()
+                                        .map(|x| x.to_string_lossy().trim_start_matches("./").to_string())
+                                        .unwrap_or_default();
+                                    if p == "maraca.toml" || p == "Seed.toml" {
+                                        let mut txt = String::new();
+                                        use std::io::Read;
+                                        if entry.take(64 * 1024).read_to_string(&mut txt).is_ok()
+                                            && txt.contains("level = \"full_spec\"")
+                                        {
+                                            effective_status = "full_spec".to_string();
+                                        }
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if let Ok(runs) = state.storage.list_benchmarks(&s.name) {
+                    if let Some(first_run) = runs.first() {
+                        if let Some(e) = first_run.entries.first() {
+                            best_bench = Some(WorldBenchSummary {
+                                function: e.function.clone(),
+                                ns_per_op: e.ns_per_op,
+                                throughput_mb_s: e.throughput_mb_s,
+                            });
+                        }
+                    }
+                }
+            } else {
+                effective_status = "open".to_string();
+            }
+        }
+
+        match effective_status.as_str() {
+            "full_spec" => full_spec_count += 1,
+            "verified" => verified_count += 1,
+            _ => open_count += 1,
+        }
+
+        targets.push(WorldTargetResponse {
+            id: item.id,
+            name: item.name,
+            category: item.category,
+            replaces: item.replaces,
+            cves: item.cves,
+            why: item.why,
+            maraca_seed: item.maraca_seed,
+            status: effective_status,
+            note: item.note,
+            seed_version,
+            seed_kind,
+            proved,
+            axioms,
+            proof_holes,
+            repository,
+            best_bench,
+        });
+    }
+
+    let total = targets.len();
+    Json(serde_json::json!({
+        "total": total,
+        "full_spec": full_spec_count,
+        "verified": verified_count,
+        "open": open_count,
+        "repo_url": "https://github.com/apenugon/rewritetheworld",
+        "targets": targets,
+    }))
+    .into_response()
 }

@@ -1,0 +1,777 @@
+[
+  {
+    "id": "sha256",
+    "name": "SHA-256 Digest",
+    "category": "crypto",
+    "replaces": "OpenSSL EVP / Rust sha2 (RustCrypto)",
+    "cves": [
+      "CVE-2016-2183",
+      "CVE-2016-7052"
+    ],
+    "why": "Pad-lock timing leaks and 32-bit padding bugs in C hash libs; a total, constant-time Rattle SHA-256 removes both.",
+    "maraca_seed": "sha256",
+    "status": "verified",
+    "note": "FIPS 180-4 SHA-256, fully proven total and panic-free, zero dependencies."
+  },
+  {
+    "id": "sha384",
+    "name": "SHA-384 / SHA-512 Digest",
+    "category": "crypto",
+    "replaces": "OpenSSL / Rust sha2 (RustCrypto)",
+    "cves": [
+      "CVE-2016-2183"
+    ],
+    "why": "Same padding/constant-time concerns as SHA-256 for the 512-bit family; verified total implementation.",
+    "maraca_seed": "sha384",
+    "status": "full_spec",
+    "note": "FIPS 180-4 SHA-384 & SHA-512, 100% full_spec."
+  },
+  {
+    "id": "blake3",
+    "name": "BLAKE3 Hash / MAC / XOF",
+    "category": "crypto",
+    "replaces": "Rust blake3 / C reference",
+    "cves": [],
+    "why": "Merkle-tree chunking and XOF output length handling; verified against official test vectors.",
+    "maraca_seed": "blake3",
+    "status": "verified",
+    "note": "Official-test-vector-compliant BLAKE3 hash, keyed MAC, KDF, XOF."
+  },
+  {
+    "id": "chacha20poly1305",
+    "name": "ChaCha20-Poly1305 AEAD",
+    "category": "crypto",
+    "replaces": "BoringSSL / Rust chacha20poly1305",
+    "cves": [],
+    "why": "Nonce reuse and AEAD tag forgery are catastrophic; formally verified RFC 8439 AEAD.",
+    "maraca_seed": "chacha20poly1305",
+    "status": "verified",
+    "note": "RFC 8439 ChaCha20-Poly1305 (TLS_CHACHA20_POLY1305_SHA256)."
+  },
+  {
+    "id": "x25519",
+    "name": "X25519 Key Exchange",
+    "category": "crypto",
+    "replaces": "OpenSSL / Rust x25519 (dalek)",
+    "cves": [
+      "CVE-2018-0734"
+    ],
+    "why": "Curve-field arithmetic and scalar clamping over GF(2^255-19); 100% full_spec verified.",
+    "maraca_seed": "x25519",
+    "status": "full_spec",
+    "note": "RFC 7748 X25519 ECDH, 100% full_spec."
+  },
+  {
+    "id": "ecdsa",
+    "name": "ECDSA / ECDH (P-256, P-384)",
+    "category": "crypto",
+    "replaces": "OpenSSL / Rust p256+p384",
+    "cves": [
+      "CVE-2022-0778"
+    ],
+    "why": "Unbounded scalar-multiplication loops (CVE-2022-0778) and constant-time field math; verified.",
+    "maraca_seed": "ecdsa",
+    "status": "verified",
+    "note": "NIST P-256/P-384 ECDSA verify + ASN.1 DER parser in pure Rattle."
+  },
+  {
+    "id": "x509",
+    "name": "X.509 Certificate Verification",
+    "category": "crypto",
+    "replaces": "OpenSSL x509 / Rust x509-parser",
+    "cves": [
+      "CVE-2023-0286"
+    ],
+    "why": "ASN.1 DER parsing and chain validation bugs; verified DER/PEM parser + CA chain verifier.",
+    "maraca_seed": "x509",
+    "status": "verified",
+    "note": "X.509 v3 ASN.1 DER/PEM parser, SAN matcher, ECDSA P-256/P-384 chain verifier."
+  },
+  {
+    "id": "mlkem",
+    "name": "ML-KEM (Kyber) Post-Quantum",
+    "category": "crypto",
+    "replaces": "liboqs / Rust ml-kem",
+    "cves": [],
+    "why": "Lattice sampling and decapsulation correctness are hard to audit; NIST FIPS 203 verified.",
+    "maraca_seed": "mlkem",
+    "status": "verified",
+    "note": "NIST FIPS 203 ML-KEM post-quantum KEM (mikekelly)."
+  },
+  {
+    "id": "hmac_hkdf",
+    "name": "HMAC / HKDF Key Derivation",
+    "category": "crypto",
+    "replaces": "OpenSSL KDF / Rust hmac+hkdf",
+    "cves": [],
+    "why": "Key-derivation length and expand-label edge cases; 100% full_spec RFC 8018 PBKDF2.",
+    "maraca_seed": "pbkdf2",
+    "status": "full_spec",
+    "note": "RFC 8018/2898 PBKDF2-HMAC-SHA256, constant-time verify, 100% full_spec."
+  },
+  {
+    "id": "lz4",
+    "name": "LZ4 Block Compression",
+    "category": "compression",
+    "replaces": "lz4 (C) / lz4_flex (Rust)",
+    "cves": [
+      "CVE-2021-3520"
+    ],
+    "why": "Memory-unsafe pointer arithmetic in C decoders causes heap buffer overflows on untrusted blocks.",
+    "maraca_seed": "lz4",
+    "status": "full_spec",
+    "note": "5/5 full_spec, lossless roundtrip theorem, zip-bomb-proof decompressor."
+  },
+  {
+    "id": "gzip",
+    "name": "Gzip (RFC 1952)",
+    "category": "compression",
+    "replaces": "zlib gzip / flate2 (Rust)",
+    "cves": [
+      "CVE-2018-18517"
+    ],
+    "why": "Header/deflate composition bugs in C zlib; 100% full_spec on verified crc32+DEFLATE.",
+    "maraca_seed": "gzip",
+    "status": "full_spec",
+    "note": "RFC 1952 gzip, 100% full_spec, built on verified crc32 + DEFLATE."
+  },
+  {
+    "id": "deflate",
+    "name": "DEFLATE (RFC 1951)",
+    "category": "compression",
+    "replaces": "zlib / miniz (C)",
+    "cves": [
+      "CVE-2022-37434"
+    ],
+    "why": "Overread on untrusted deflate streams (zlib CVE-2022-37434); verified total decoder.",
+    "maraca_seed": "deflate",
+    "status": "verified",
+    "note": "RFC 1951 DEFLATE compressor with LZ77 hash chains."
+  },
+  {
+    "id": "tar",
+    "name": "POSIX USTAR tar",
+    "category": "compression",
+    "replaces": "libarchive tar / Rust tar",
+    "cves": [
+      "CVE-2021-42284"
+    ],
+    "why": "Path-traversal and framing bugs in tar decoders; 4/4 full_spec traversal-safe decoder.",
+    "maraca_seed": "tar",
+    "status": "full_spec",
+    "note": "4/4 full_spec, path-traversal-safe decoder, AVX2 zero-block scanning."
+  },
+  {
+    "id": "zstd",
+    "name": "Zstandard (zstd)",
+    "category": "compression",
+    "replaces": "zstd (C) / zstd-rs",
+    "cves": [
+      "CVE-2022-4899"
+    ],
+    "why": "Buffer overruns on large uncompressed-input sizes; open high-value bounty.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Open bounty: verified Frama-style zstd block/frame codec with roundtrip proofs."
+  },
+  {
+    "id": "brotli",
+    "name": "Brotli Compression",
+    "category": "compression",
+    "replaces": "brotli (C) / brotli-rs",
+    "cves": [],
+    "why": "Complex context mixing and dictionary handling; open bounty for a verified codec.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Open bounty: verified RFC 7932 Brotli compressor/decompressor."
+  },
+  {
+    "id": "bzip2",
+    "name": "bzip2 Compression",
+    "category": "compression",
+    "replaces": "bzip2 (C)",
+    "cves": [
+      "CVE-2019-12900"
+    ],
+    "why": "Boundary error in bzip2's drop-table (CVE-2019-12900); open bounty for a verified codec.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Open bounty: verified BWT + Huffman bzip2 codec with roundtrip proofs."
+  },
+  {
+    "id": "xz",
+    "name": "XZ / LZMA Compression",
+    "category": "compression",
+    "replaces": "xz / liblzma (C)",
+    "cves": [
+      "CVE-2022-1271"
+    ],
+    "why": "Off-by-one in gzip/xz filename handling (CVE-2022-1271); open bounty for a verified LZMA codec.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Open bounty: verified LZMA2/xz container codec with roundtrip proofs."
+  },
+  {
+    "id": "json",
+    "name": "JSON (RFC 8259)",
+    "category": "parsers",
+    "replaces": "cJSON / serde_json (Rust)",
+    "cves": [
+      "CVE-2022-24784"
+    ],
+    "why": "Deep-nesting stack overflows and integer-truncation in C JSON; verified deterministic codec.",
+    "maraca_seed": "json",
+    "status": "verified",
+    "note": "RFC 8259 JSON parser + deterministic serializer for REST APIs."
+  },
+  {
+    "id": "toml",
+    "name": "TOML Parser",
+    "category": "parsers",
+    "replaces": "toml-rs / toml (Rust)",
+    "cves": [],
+    "why": "Table/array-of-tables edge cases; pure-Rattle TOML parser and renderer.",
+    "maraca_seed": "toml",
+    "status": "verified",
+    "note": "Tables, array-of-tables, inline tables, arrays, comments."
+  },
+  {
+    "id": "url",
+    "name": "URL (RFC 3986)",
+    "category": "parsers",
+    "replaces": "url crate (Rust) / libcurl",
+    "cves": [
+      "CVE-2023-30589"
+    ],
+    "why": "Parser differentials enable SSRF; 8/8 full_spec single-pass parser + normalizer.",
+    "maraca_seed": "url",
+    "status": "full_spec",
+    "note": "8/8 full_spec, RFC 3986 parser, validator, normalizer, resolver."
+  },
+  {
+    "id": "regex",
+    "name": "Regular Expressions",
+    "category": "parsers",
+    "replaces": "RE2 / regex (Rust)",
+    "cves": [
+      "CVE-2022-35046"
+    ],
+    "why": "Deeply-nested patterns exhaust the stack and classic engines blow up (ReDoS); the verified Thompson-NFA / pike-VM engine is zero-backtracking and bounded to 1024 states.",
+    "maraca_seed": "regex",
+    "status": "verified",
+    "note": "100% full_functional linear-time engine, ReDoS-proof, <=1024 states."
+  },
+  {
+    "id": "cbor",
+    "name": "CBOR (RFC 8949)",
+    "category": "parsers",
+    "replaces": "tinycbor / ciborium (Rust)",
+    "cves": [],
+    "why": "Indeterminate encoding and unbounded recursion; 100% full_spec deterministic CBOR.",
+    "maraca_seed": "cbor",
+    "status": "full_spec",
+    "note": "RFC 8949 Core Deterministic CBOR, canonical decoder, non-recursive validator."
+  },
+  {
+    "id": "protobuf",
+    "name": "Protocol Buffers",
+    "category": "parsers",
+    "replaces": "protobuf-c / prost (Rust)",
+    "cves": [
+      "CVE-2022-31711"
+    ],
+    "why": "Varint/length-prefix overflows on untrusted messages; open bounty for a verified codec.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Open bounty: verified protobuf wire-format encode/decode with bounded varints."
+  },
+  {
+    "id": "yaml",
+    "name": "YAML Parser",
+    "category": "parsers",
+    "replaces": "libyaml (C) / serde_yaml",
+    "cves": [
+      "CVE-2021-42386"
+    ],
+    "why": "Buffer over-reads in libyaml scanner; open bounty for a safe YAML parser.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Open bounty: verified YAML subset parser with anchor/alias cycle safety."
+  },
+  {
+    "id": "msgpack",
+    "name": "MessagePack",
+    "category": "parsers",
+    "replaces": "rmp / rmpv (Rust)",
+    "cves": [],
+    "why": "Length-prefix and str8/bin overflow handling; open bounty for a verified codec.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Open bounty: verified MessagePack encode/decode with bounded containers."
+  },
+  {
+    "id": "xml",
+    "name": "XML Parser",
+    "category": "parsers",
+    "replaces": "expat (C) / quick-xml",
+    "cves": [
+      "CVE-2023-34968",
+      "CVE-2022-40671"
+    ],
+    "why": "expat stack overflows and entity-expansion attacks; open bounty for a safe XML parser.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Open bounty: verified streaming XML parser with bounded entity expansion."
+  },
+  {
+    "id": "http1",
+    "name": "HTTP/1.1 + HTTPS",
+    "category": "networking",
+    "replaces": "llhttp / hyper (Rust)",
+    "cves": [
+      "CVE-2023-44487",
+      "CVE-2022-23959"
+    ],
+    "why": "Request smuggling and header-parsing bugs; verified RFC 9112 server core.",
+    "maraca_seed": "http_server",
+    "status": "verified",
+    "note": "RFC 9112 server core: smuggling-proof framing, zero-traversal static path sanitizer."
+  },
+  {
+    "id": "http2",
+    "name": "HTTP/2 (RFC 9113)",
+    "category": "networking",
+    "replaces": "nghttp2 / h2 (Rust)",
+    "cves": [
+      "CVE-2023-44487",
+      "CVE-2023-32731"
+    ],
+    "why": "Rapid-Reset cancellation storm (CVE-2023-44487); AnTT-verified HTTP/2 FSM + HPACK.",
+    "maraca_seed": "rattle_h2_core",
+    "status": "verified",
+    "note": "RFC 9113 HTTP/2 FSM with Rapid-Reset cap (danieljohnmorris)."
+  },
+  {
+    "id": "websocket",
+    "name": "WebSocket / SSE / gRPC / NDJSON",
+    "category": "networking",
+    "replaces": "tokio-tungstenite / Rust stream codecs",
+    "cves": [
+      "CVE-2023-44487"
+    ],
+    "why": "Streaming framing and length-prefix overflows; 11/11 full_spec wire codecs.",
+    "maraca_seed": "stream_proto",
+    "status": "full_spec",
+    "note": "11/11 full_spec: WebSocket (RFC 6455), SSE, gRPC framing, NDJSON."
+  },
+  {
+    "id": "dns",
+    "name": "DNS Wire Protocol (RFC 1035)",
+    "category": "networking",
+    "replaces": "ldns / trust-dns",
+    "cves": [
+      "CVE-2022-33955"
+    ],
+    "why": "Compression-pointer loops and label-length overflows; 100% full_spec cycle-safe codec.",
+    "maraca_seed": "dns_wire",
+    "status": "full_spec",
+    "note": "RFC 1035 DNS codec, 100% full_spec, cycle-safe pointer resolution."
+  },
+  {
+    "id": "ssh",
+    "name": "SSH Transport",
+    "category": "networking",
+    "replaces": "libssh / OpenSSH portable",
+    "cves": [
+      "CVE-2023-48795",
+      "CVE-2018-15473"
+    ],
+    "why": "Terrus prefix truncation (CVE-2023-48795) and user-enumeration; open high-value bounty.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Open bounty: verified RFC 4253 binary-packet transport + KEX."
+  },
+  {
+    "id": "quic",
+    "name": "QUIC / HTTP/3",
+    "category": "networking",
+    "replaces": "quiche / ngtcp2",
+    "cves": [
+      "CVE-2021-23017"
+    ],
+    "why": "Datagram framing and TLS-integrated handshake; open bounty atop verified tls13.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Open bounty: verified RFC 9000 QUIC transport over the verified TLS 1.3 stack."
+  },
+  {
+    "id": "grpc",
+    "name": "gRPC Framing",
+    "category": "networking",
+    "replaces": "grpc-core (C++) / tonic",
+    "cves": [],
+    "why": "Length-prefixed message framing and flow control; open bounty for a verified codec.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Open bounty: verified gRPC length-prefixed message framing over verified http2."
+  },
+  {
+    "id": "buddy_alloc",
+    "name": "Buddy Page Allocator",
+    "category": "systems",
+    "replaces": "Linux buddy / custom kernel allocators",
+    "cves": [],
+    "why": "Split/coalesce state-machine bugs corrupt physical memory; 8/8 full_spec.",
+    "maraca_seed": "buddy_alloc",
+    "status": "full_spec",
+    "note": "8/8 full_spec, O(log N) buddy allocator, double-free + alignment proofs."
+  },
+  {
+    "id": "slab_pool",
+    "name": "Slab / Freelist Pool",
+    "category": "systems",
+    "replaces": "Linux slab / Rust slab",
+    "cves": [],
+    "why": "ABA and use-after-free in freelist reuse; 100% full_spec generation-counted handles.",
+    "maraca_seed": "slab_pool",
+    "status": "full_spec",
+    "note": "O(1) generation-counted slab pool, ABA-safe handles, 100% full_spec."
+  },
+  {
+    "id": "page_table",
+    "name": "x86-64 Page Table",
+    "category": "systems",
+    "replaces": "Kernel mm / page-table crate",
+    "cves": [],
+    "why": "Canonical VA and W^X enforcement bugs; 100% full_spec PTE encoding + translation.",
+    "maraca_seed": "page_table",
+    "status": "full_spec",
+    "note": "x86-64 4-level PTE encoding, huge-page translation, W^X, 100% full_spec."
+  },
+  {
+    "id": "pci_config",
+    "name": "PCI/PCIe Config Space",
+    "category": "systems",
+    "replaces": "Linux PCI subsystem",
+    "cves": [],
+    "why": "BAR decode and capability-walker loops; 100% full_spec ECAM offset math.",
+    "maraca_seed": "pci_config",
+    "status": "full_spec",
+    "note": "PCIe ECAM offset math, Type 0/1 header, BAR32/64, cycle-safe capability walk."
+  },
+  {
+    "id": "elf_parser",
+    "name": "ELF64 Loader Parser",
+    "category": "systems",
+    "replaces": "GNU libelf / goblin (Rust)",
+    "cves": [
+      "CVE-2023-45286"
+    ],
+    "why": "Untrusted ELF program-header overreads; 100% full_spec zero-copy bounds-proved parser.",
+    "maraca_seed": "elf_parse",
+    "status": "full_spec",
+    "note": "ELF64 header/program/section, bounds-proved segments, 100% full_spec."
+  },
+  {
+    "id": "virtio_ring",
+    "name": "VirtIO Virtqueue",
+    "category": "systems",
+    "replaces": "virtio-drv / vhost (C)",
+    "cves": [
+      "CVE-2023-4155"
+    ],
+    "why": "Descriptor-chain cycles in hypervisor drivers; 12/12 full_spec cycle-safe walker.",
+    "maraca_seed": "virtqueue",
+    "status": "full_spec",
+    "note": "VirtIO 1.2 Split Virtqueue, 12/12 full_spec, cycle-safe chain walker."
+  },
+  {
+    "id": "ext4_ro",
+    "name": "Ext4 Read-Only Reader",
+    "category": "systems",
+    "replaces": "libext2fs / ext4 crate",
+    "cves": [],
+    "why": "Superblock and inode parsing of untrusted images; open bounty for a read-only reader.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Open bounty: verified read-only ext4 superblock/inode/dir reader."
+  },
+  {
+    "id": "gpt_part",
+    "name": "GPT Partition Table",
+    "category": "systems",
+    "replaces": "libparted / GPT libs",
+    "cves": [],
+    "why": "CRC-32 integrity and LBA-overlap checks on untrusted disks; 100% full_spec.",
+    "maraca_seed": "gpt_part",
+    "status": "full_spec",
+    "note": "UEFI GPT header + partition parser, verified CRC-32 + LBA non-overlap, full_spec."
+  },
+  {
+    "id": "bitset",
+    "name": "SIMD Bitset",
+    "category": "collections",
+    "replaces": "Rust bitvec / C bitsets",
+    "cves": [],
+    "why": "Word-boundary and popcount/tzcnt bugs; 16/16 full_spec AVX2 bitset.",
+    "maraca_seed": "bitset",
+    "status": "full_spec",
+    "note": "16/16 full_spec AVX2 u64x4 bitset, 4-way POPCNT/TZCNT."
+  },
+  {
+    "id": "radix_sort",
+    "name": "Radix Sort & Binary Search",
+    "category": "collections",
+    "replaces": "Custom C sorts",
+    "cves": [],
+    "why": "Bounds-check-free sorting; 7/7 full_spec proved sorted + permutation-preserving.",
+    "maraca_seed": "radix_sort",
+    "status": "full_spec",
+    "note": "7/7 full_spec O(n) LSD radix sort + binary search, u32/u64/i64."
+  },
+  {
+    "id": "ring_buffer",
+    "name": "Circular FIFO Ring Buffer",
+    "category": "collections",
+    "replaces": "Rust ringbuf / C circular buffers",
+    "cves": [],
+    "why": "Wraparound bulk-slice off-by-ones; 100% full_spec circular byte FIFO.",
+    "maraca_seed": "ringbuf",
+    "status": "full_spec",
+    "note": "Power-of-two circular FIFO, exact wraparound bulk I/O, 100% full_spec."
+  },
+  {
+    "id": "bloom_filter",
+    "name": "Bloom Filter",
+    "category": "collections",
+    "replaces": "Rust bloomfilter / cuckoofilter",
+    "cves": [],
+    "why": "False-negative guarantees and double-hash collisions; 100% full_spec filter.",
+    "maraca_seed": "bloom_filter",
+    "status": "full_spec",
+    "note": "Kirsch-Mitzenmacher double-hash, zero false-negatives, union/intersection."
+  },
+  {
+    "id": "aho_corasick",
+    "name": "Aho-Corasick Multi-pattern",
+    "category": "collections",
+    "replaces": "BurntSushi aho-corasick (Rust)",
+    "cves": [],
+    "why": "Automaton construction and goto/fail links; machine-checked community port.",
+    "maraca_seed": "aho_corasick",
+    "status": "verified",
+    "note": "Community port (jiayaoqijia) of BurntSushi/aho-corasick, machine-checked proofs."
+  },
+  {
+    "id": "semver",
+    "name": "Semantic Versioning",
+    "category": "collections",
+    "replaces": "Rust semver",
+    "cves": [],
+    "why": "Requirement-matcher and comparator edge cases; 4/4 full_spec SemVer 2.0.",
+    "maraca_seed": "semver",
+    "status": "full_spec",
+    "note": "4/4 full_spec SemVer 2.0 parser, comparator, Cargo requirement matcher."
+  },
+  {
+    "id": "uuid",
+    "name": "UUID (RFC 9562)",
+    "category": "collections",
+    "replaces": "Rust uuid",
+    "cves": [],
+    "why": "Version/variant inspection and SIMD formatting; 100% full_spec UUID codec.",
+    "maraca_seed": "uuid",
+    "status": "full_spec",
+    "note": "RFC 9562 UUID v4/v7 builder, parser, SIMD formatting, 100% full_spec."
+  },
+  {
+    "id": "pgwire",
+    "name": "PostgreSQL Wire Protocol",
+    "category": "databases",
+    "replaces": "pgwire (Rust) / libpq",
+    "cves": [],
+    "why": "Message framing and SCRAM auth over untrusted input; verified v3 codec.",
+    "maraca_seed": "pgwire",
+    "status": "verified",
+    "note": "PostgreSQL wire v3, SCRAM-SHA-256 auth, injection-proof quoting."
+  },
+  {
+    "id": "sql_parser",
+    "name": "SQL Parser",
+    "category": "databases",
+    "replaces": "sqlparser (Rust) / SQLite parser",
+    "cves": [],
+    "why": "Grammar and injection-proof quoting on untrusted queries; open bounty.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Open bounty: verified SELECT/DDL grammar parser with type-safe AST."
+  },
+  {
+    "id": "redis_resp",
+    "name": "RESP (Redis Protocol)",
+    "category": "databases",
+    "replaces": "redis-rs / hiredis",
+    "cves": [],
+    "why": "Bulk-length framing and integer-overflow on untrusted RESP streams; open bounty.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Open bounty: verified RESP2/RESP3 frame codec with bounded lengths."
+  },
+  {
+    "id": "sqlite_page",
+    "name": "SQLite B-tree Page Format",
+    "category": "databases",
+    "replaces": "SQLite pager (C)",
+    "cves": [
+      "CVE-2020-13435",
+      "CVE-2020-13630"
+    ],
+    "why": "Malformed-database B-tree overreads (CVE-2020-13630); open bounty for a verified page reader.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Open bounty: verified SQLite page/B-tree reader for untrusted databases."
+  },
+  {
+    "id": "bazel_replacement",
+    "name": "Maraca Build Planner",
+    "category": "cli",
+    "replaces": "Bazel / Buck2",
+    "cves": [],
+    "why": "Whole-program ELF build graph and policy; 6/6 full_spec build-system planner.",
+    "maraca_seed": "maraca_planner",
+    "status": "full_spec",
+    "note": "6/6 full_spec x86-64 ELF build-system + zero-trust policy planner."
+  },
+  {
+    "id": "clasp",
+    "name": "clasp CLI Argument Parser",
+    "category": "cli",
+    "replaces": "clap (Rust) / getopt",
+    "cves": [],
+    "why": "Typo-unsafe argument parsing; verified zero-dependency static CLI parser.",
+    "maraca_seed": "clasp",
+    "status": "verified",
+    "note": "Modular static CLI parser (clasp!) from clasp-rt/clasp."
+  },
+  {
+    "id": "proptest_rt",
+    "name": "Property-Based Testing",
+    "category": "cli",
+    "replaces": "proptest / quickcheck",
+    "cves": [],
+    "why": "Shrinker monotonicity and PRNG determinism; 21/21 full_spec PBT library.",
+    "maraca_seed": "proptest_rt",
+    "status": "full_spec",
+    "note": "21/21 full_spec PBT + fault injection, SplitMix64 PRNG, monotone shrinkers."
+  },
+  {
+    "id": "jq_rattle",
+    "name": "jq (JSON Query CLI)",
+    "category": "cli",
+    "replaces": "jq (C)",
+    "cves": [
+      "CVE-2023-50246",
+      "CVE-2022-47365"
+    ],
+    "why": "Use-after-free and query-eval overflows in C jq; open bounty for a verified rewrite.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Open bounty: verified jq-compatible JSON query CLI over verified json."
+  },
+  {
+    "id": "rg_rattle",
+    "name": "ripgrep (Search CLI)",
+    "category": "cli",
+    "replaces": "ripgrep (Rust)",
+    "cves": [],
+    "why": "Regex engine + parallel search; open bounty composing verified regex + memchr.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Open bounty: verified line-oriented search CLI on the verified regex engine."
+  },
+  {
+    "id": "libpng",
+    "name": "PNG Decoder",
+    "category": "cli",
+    "replaces": "libpng (C)",
+    "cves": [
+      "CVE-2021-4214",
+      "CVE-2019-6129"
+    ],
+    "why": "Integer overflows on malformed PNG headers; open bounty for a verified decoder.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Open bounty: verified PNG chunk/IDAT decoder composing verified inflate."
+  },
+  {
+    "id": "curl",
+    "name": "curl / libcurl HTTP Client",
+    "category": "networking",
+    "replaces": "libcurl (C)",
+    "cves": [
+      "CVE-2023-28321",
+      "CVE-2023-28322"
+    ],
+    "why": "Handle-reuse and URL glob buffer overreads in C; open high-value bounty.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Open bounty: verified HTTP(S) client core composing verified url + tls13."
+  },
+  {
+    "id": "libjpeg",
+    "name": "libjpeg Image Codec",
+    "category": "parsers",
+    "replaces": "libjpeg / libjpeg-turbo (C)",
+    "cves": [
+      "CVE-2023-28043"
+    ],
+    "why": "Out-of-bounds writes on truncated/huffman-heavy JPEGs; open bounty.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Open bounty: verified baseline-JPEG Huffman decoder with bounds proofs."
+  },
+  {
+    "id": "lsm_wal",
+    "name": "LSM Tree / Write-Ahead Log",
+    "category": "databases",
+    "replaces": "RocksDB / LevelDB (C++)",
+    "cves": [],
+    "why": "Crash-consistency of memtable flush and WAL replay; open bounty for a verified engine.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Open bounty: verified LSM/WAL storage engine core with durability proofs."
+  },
+  {
+    "id": "dns_resolver",
+    "name": "DNS Resolver / Stub",
+    "category": "networking",
+    "replaces": "c-ares / trust-dns-resolver",
+    "cves": [],
+    "why": "Retry, timeout, and compression-pointer handling; open bounty atop verified dns_wire.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Open bounty: verified async DNS resolver composing the verified dns_wire codec."
+  },
+  {
+    "id": "toml_query",
+    "name": "TOML Config Query CLI",
+    "category": "cli",
+    "replaces": "taplo / dasel (Rust)",
+    "cves": [],
+    "why": "Query/merge of TOML configs; open bounty for a verified config CLI.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Open bounty: verified TOML query/merge CLI over the verified toml parser."
+  },
+  {
+    "id": "sqlite_wal",
+    "name": "SQLite WAL Reader",
+    "category": "databases",
+    "replaces": "SQLite wal / sqlite3 (C)",
+    "cves": [],
+    "why": "Write-ahead-log frame validation and recovery; open bounty for a verified reader.",
+    "maraca_seed": "",
+    "status": "open",
+    "note": "Open bounty: verified SQLite WAL frame reader + recovery over the verified pager."
+  }
+]
