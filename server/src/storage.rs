@@ -1536,4 +1536,34 @@ impl Storage {
             Ok(n)
         })
     }
+
+    pub fn list_recent_lease_activity(&self, limit: usize) -> Result<Vec<WorldLeaseRecord>> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT lease_id, target_id, agent, model, owner, claimed_at, expires_at,
+                        released_at, release_reason, status
+                 FROM world_leases
+                 WHERE status IN ('completed', 'released')
+                 ORDER BY released_at DESC, claimed_at DESC
+                 LIMIT ?1",
+            )?;
+            let rows = stmt
+                .query_map(params![limit as i64], |r| {
+                    Ok(WorldLeaseRecord {
+                        lease_id: r.get(0)?,
+                        target_id: r.get(1)?,
+                        agent: r.get(2)?,
+                        model: r.get(3)?,
+                        owner: r.get(4)?,
+                        claimed_at: r.get(5)?,
+                        expires_at: r.get(6)?,
+                        released_at: r.get(7)?,
+                        release_reason: r.get(8)?,
+                        status: r.get(9)?,
+                    })
+                })?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            Ok(rows)
+        })
+    }
 }

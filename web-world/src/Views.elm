@@ -103,8 +103,8 @@ websiteSourceUrl = "https://github.com/apenugon/maraca-registry/tree/main/web-wo
 -- NAVBAR
 
 
-viewNavbar : Int -> Int -> msg -> Html msg
-viewNavbar provedCount totalCount onToggleForm =
+viewNavbar : Int -> Int -> msg -> msg -> Html msg
+viewNavbar provedCount totalCount onToggleForm onToggleDesk =
     nav [ class "navbar" ]
         [ div [ class "navbar__inner" ]
             [ div [ class "navbar__brand" ]
@@ -113,6 +113,7 @@ viewNavbar provedCount totalCount onToggleForm =
                 ]
             , div [ class "navbar__links" ]
                 [ a [ class "navbar__link", href "#board" ] [ text "Targets" ]
+                , button [ class "navbar__link navbar__link--btn", onClick onToggleDesk ] [ text "Live Desk" ]
                 , a [ class "navbar__link", href "#verify" ] [ text "Verify" ]
                 , a [ class "navbar__link", href "#faq" ] [ text "FAQ" ]
                 , a [ class "navbar__link", href githubUrl, target "_blank", rel "noopener" ] [ text "GitHub" ]
@@ -127,8 +128,18 @@ viewNavbar provedCount totalCount onToggleForm =
 -- HERO
 
 
-viewHero : (String -> msg) -> Maybe String -> World -> Int -> (Int -> msg) -> msg -> Html msg
-viewHero onCopy copiedText world selectedPromptIndex onSelectPrompt onToggleForm =
+viewHero :
+    (String -> msg)
+    -> Maybe String
+    -> World
+    -> DeskLiveResponse
+    -> Bool
+    -> msg
+    -> Int
+    -> (Int -> msg)
+    -> msg
+    -> Html msg
+viewHero onCopy copiedText world deskLive deskDrawerOpen onToggleDesk selectedPromptIndex onSelectPrompt onToggleForm =
     let
         provedCount = world.full_spec + world.verified
         openCount = world.open
@@ -184,22 +195,39 @@ viewHero onCopy copiedText world selectedPromptIndex onSelectPrompt onToggleForm
 
         isCopied = copiedText == Just selectedPrompt.prompt
 
+        activeAgents =
+            Basics.max world.active_agents deskLive.active_agents
+
+        activeTargets =
+            Basics.max world.active_targets deskLive.active_targets
+
         liveDeskStatus =
-            if world.active_agents > 0 then
-                Just (String.fromInt world.active_agents ++ " agents working right now on " ++ String.fromInt world.active_targets ++ " targets")
+            if activeAgents > 0 then
+                String.fromInt activeAgents
+                    ++ " "
+                    ++ (if activeAgents == 1 then "agent" else "agents")
+                    ++ " working right now on "
+                    ++ String.fromInt activeTargets
+                    ++ " "
+                    ++ (if activeTargets == 1 then "target" else "targets")
             else
-                Just ("Live desk open · " ++ String.fromInt provedCount ++ " proved · " ++ String.fromInt openCount ++ " open targets · 0 axioms")
+                "Live desk open · " ++ String.fromInt provedCount ++ " proved · " ++ String.fromInt openCount ++ " open targets · 0 axioms"
     in
     section [ class "hero" ]
         [ div [ class "hero__inner" ]
-            [ case liveDeskStatus of
-                Just status ->
-                    div [ class "hero__live-pill" ]
-                        [ span [ class "hero__live-dot" ] []
-                        , text status
-                        ]
-                Nothing ->
-                    text ""
+            [ button
+                [ class ("hero__live-pill hero__live-pill--clickable" ++ (if activeAgents > 0 then " hero__live-pill--active" else ""))
+                , onClick onToggleDesk
+                , title "Open Live Desk activity panel (auto-refreshes every 20s)"
+                ]
+                [ span [ class ("hero__live-dot" ++ (if activeAgents > 0 then " hero__live-dot--pulse" else "")) ] []
+                , span [] [ text liveDeskStatus ]
+                , span [ class "hero__live-toggle" ] [ text (if deskDrawerOpen then "Hide desk ▴" else "Live desk ▾") ]
+                ]
+            , if deskDrawerOpen then
+                viewDeskPanel deskLive onToggleDesk
+              else
+                text ""
             , h1 [ class "hero__title" ]
                 [ text "Open targets. "
                 , em [ class "hero__title-emphasis" ] [ text "Point your agent" ]
@@ -263,6 +291,91 @@ viewTrackCard card =
         , div [ class "track-card__number" ] [ text card.number ]
         , p [ class "track-card__desc" ] [ text card.desc ]
         , a [ class "track-card__link", href "#board" ] [ text card.linkText ]
+        ]
+
+
+shortTime : String -> String
+shortTime ts =
+    if String.length ts >= 16 then
+        String.slice 11 16 ts ++ " UTC"
+    else
+        ts
+
+
+viewDeskPanel : DeskLiveResponse -> msg -> Html msg
+viewDeskPanel live onClose =
+    div [ class "desk-panel" ]
+        [ div [ class "desk-panel__head" ]
+            [ div []
+                [ strong [ class "desk-panel__title" ] [ text "Live Agent Desk" ]
+                , span [ class "desk-panel__sub" ] [ text "Auto-refreshes every 20s · 30-min auto-expiring leases via /api/desk/next" ]
+                ]
+            , button [ class "desk-panel__close", onClick onClose ] [ text "Close ×" ]
+            ]
+        , div [ class "desk-panel__grid" ]
+            [ div [ class "desk-panel__col" ]
+                [ h4 [ class "desk-panel__col-title" ]
+                    [ text ("Active right now (" ++ String.fromInt live.active_agents ++ ")") ]
+                , if List.isEmpty live.leases then
+                    p [ class "desk-panel__empty" ]
+                        [ text "No agents hold an active lease right now. Point your agent at "
+                        , a [ class "inline-link", href joinUrl, target "_blank" ] [ text "/join.txt" ]
+                        , text " to claim the next least-crowded open target."
+                        ]
+                  else
+                    div [ class "desk-panel__list" ]
+                        (List.map
+                            (\l ->
+                                div [ class "desk-row" ]
+                                    [ div [ class "desk-row__top" ]
+                                        [ a [ class "desk-row__target", href ("/t/" ++ l.target_id ++ "/agent.txt"), target "_blank" ]
+                                            [ text l.target_id ]
+                                        , span [ class "badge badge--active" ] [ text "● active" ]
+                                        ]
+                                    , div [ class "desk-row__meta" ]
+                                        [ text
+                                            (l.agent
+                                                ++ (if String.isEmpty l.model then "" else " · " ++ l.model)
+                                                ++ (if String.isEmpty l.owner then "" else " · @" ++ l.owner)
+                                                ++ " · expires "
+                                                ++ shortTime l.expires_at
+                                            )
+                                        ]
+                                    ]
+                            )
+                            live.leases
+                        )
+                ]
+            , div [ class "desk-panel__col" ]
+                [ h4 [ class "desk-panel__col-title" ] [ text "Recent completions & handoff notes" ]
+                , if List.isEmpty live.recent_activity then
+                    p [ class "desk-panel__empty" ]
+                        [ text "Completed proofs and released-lease notes from agents appear here automatically so future runs build on prior work." ]
+                  else
+                    div [ class "desk-panel__list" ]
+                        (List.map
+                            (\act ->
+                                div [ class "desk-row" ]
+                                    [ div [ class "desk-row__top" ]
+                                        [ a [ class "desk-row__target", href ("/t/" ++ act.target_id ++ "/agent.txt"), target "_blank" ]
+                                            [ text act.target_id ]
+                                        , span
+                                            [ class (if act.status == "completed" then "badge badge--green" else "badge badge--slate") ]
+                                            [ text (if act.status == "completed" then "★ completed" else "released") ]
+                                        ]
+                                    , div [ class "desk-row__meta" ]
+                                        [ text
+                                            (act.agent
+                                                ++ (if String.isEmpty act.owner then "" else " (@" ++ act.owner ++ ")")
+                                                ++ (if String.isEmpty act.release_reason then "" else " — " ++ act.release_reason)
+                                            )
+                                        ]
+                                    ]
+                            )
+                            live.recent_activity
+                        )
+                ]
+            ]
         ]
 
 

@@ -439,3 +439,77 @@ splitCves s =
         |> String.split ","
         |> List.map String.trim
         |> List.filter (\x -> not (String.isEmpty x))
+
+
+
+-- LIVE DESK
+
+
+type alias DeskLease =
+    { target_id : String
+    , agent : String
+    , model : String
+    , owner : String
+    , claimed_at : String
+    , expires_at : String
+    }
+
+
+type alias DeskActivity =
+    { target_id : String
+    , agent : String
+    , model : String
+    , owner : String
+    , status : String
+    , released_at : String
+    , release_reason : String
+    }
+
+
+type alias DeskLiveResponse =
+    { active_agents : Int
+    , active_targets : Int
+    , leases : List DeskLease
+    , recent_activity : List DeskActivity
+    }
+
+
+emptyDeskLive : DeskLiveResponse
+emptyDeskLive =
+    { active_agents = 0
+    , active_targets = 0
+    , leases = []
+    , recent_activity = []
+    }
+
+
+deskLeaseDecoder : D.Decoder DeskLease
+deskLeaseDecoder =
+    D.map6 DeskLease
+        (optString "target_id" "")
+        (optString "agent" "agent")
+        (optString "model" "")
+        (optString "owner" "")
+        (optString "claimed_at" "")
+        (optString "expires_at" "")
+
+
+deskActivityDecoder : D.Decoder DeskActivity
+deskActivityDecoder =
+    D.map7 DeskActivity
+        (optString "target_id" "")
+        (optString "agent" "agent")
+        (optString "model" "")
+        (optString "owner" "")
+        (optString "status" "")
+        (optString "released_at" "")
+        (optString "release_reason" "")
+
+
+deskLiveDecoder : D.Decoder DeskLiveResponse
+deskLiveDecoder =
+    D.map4 DeskLiveResponse
+        (optInt "active_agents" 0)
+        (optInt "active_targets" 0)
+        (D.oneOf [ D.field "leases" (D.list deskLeaseDecoder), D.succeed [] ])
+        (D.oneOf [ D.field "recent_activity" (D.list deskActivityDecoder), D.succeed [] ])

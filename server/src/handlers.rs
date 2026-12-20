@@ -3406,6 +3406,10 @@ fn new_lease_id() -> String {
 pub async fn desk_live(State(state): State<S>) -> Response {
     let now = now_rfc3339();
     let leases = state.storage.list_active_leases(&now).unwrap_or_default();
+    let recent = state
+        .storage
+        .list_recent_lease_activity(10)
+        .unwrap_or_default();
     let unique_targets: std::collections::HashSet<&str> =
         leases.iter().map(|l| l.target_id.as_str()).collect();
     let items: Vec<serde_json::Value> = leases
@@ -3421,12 +3425,35 @@ pub async fn desk_live(State(state): State<S>) -> Response {
             })
         })
         .collect();
-    Json(serde_json::json!({
+    let activity: Vec<serde_json::Value> = recent
+        .iter()
+        .map(|l| {
+            serde_json::json!({
+                "target_id": l.target_id,
+                "agent": l.agent,
+                "model": l.model,
+                "owner": l.owner,
+                "status": l.status,
+                "released_at": l.released_at,
+                "release_reason": l.release_reason,
+            })
+        })
+        .collect();
+    let body = serde_json::json!({
         "active_agents": leases.len(),
         "active_targets": unique_targets.len(),
         "leases": items,
-    }))
-    .into_response()
+        "recent_activity": activity,
+    });
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "application/json; charset=utf-8".to_string()),
+            (header::CACHE_CONTROL, "no-store".to_string()),
+        ],
+        Body::from(body.to_string()),
+    )
+        .into_response()
 }
 
 #[derive(Debug, Deserialize)]

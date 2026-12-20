@@ -5,6 +5,7 @@ import Browser
 import Html exposing (..)
 import Html.Attributes exposing (..)
 import Http
+import Time
 import Types exposing (..)
 import Views exposing (..)
 
@@ -33,6 +34,8 @@ type alias Model =
     , claimHandleInput : String
     , claimNotice : Maybe String
     , selectedPromptIndex : Int
+    , deskLive : DeskLiveResponse
+    , deskDrawerOpen : Bool
     }
 
 
@@ -72,6 +75,8 @@ initialModel =
     , claimHandleInput = ""
     , claimNotice = Nothing
     , selectedPromptIndex = 0
+    , deskLive = emptyDeskLive
+    , deskDrawerOpen = False
     }
 
 
@@ -96,6 +101,9 @@ type Msg
     | GotClaimResponse (Result Http.Error Api.ClaimResponse)
     | CopyToClipboard String
     | SetPromptIndex Int
+    | GotDeskLive (Result Http.Error DeskLiveResponse)
+    | ToggleDeskDrawer
+    | TickLiveDesk Time.Posix
 
 
 
@@ -230,6 +238,33 @@ update msg model =
         SetPromptIndex idx ->
             ( { model | selectedPromptIndex = idx }, Cmd.none )
 
+        GotDeskLive (Ok live) ->
+            let
+                w = model.world
+                w2 =
+                    { w
+                        | active_agents = live.active_agents
+                        , active_targets = live.active_targets
+                    }
+            in
+            ( { model | deskLive = live, world = w2 }, Cmd.none )
+
+        GotDeskLive (Err _) ->
+            ( model, Cmd.none )
+
+        ToggleDeskDrawer ->
+            ( { model | deskDrawerOpen = not model.deskDrawerOpen }
+            , Api.fetchDeskLive GotDeskLive
+            )
+
+        TickLiveDesk _ ->
+            ( model
+            , Cmd.batch
+                [ Api.fetchDeskLive GotDeskLive
+                , Api.fetchWorld GotWorld
+                ]
+            )
+
 
 httpErrorToString : Http.Error -> String
 httpErrorToString err =
@@ -326,8 +361,17 @@ view model =
             div [ class "loading-bar" ] [ text "Loading bounty board..." ]
           else
             text ""
-        , viewNavbar provedCount model.world.total ToggleForm
-        , viewHero CopyToClipboard model.copyFeedback model.world model.selectedPromptIndex SetPromptIndex ToggleForm
+        , viewNavbar provedCount model.world.total ToggleForm ToggleDeskDrawer
+        , viewHero
+            CopyToClipboard
+            model.copyFeedback
+            model.world
+            model.deskLive
+            model.deskDrawerOpen
+            ToggleDeskDrawer
+            model.selectedPromptIndex
+            SetPromptIndex
+            ToggleForm
         , viewVerifiedShowcase
             model.world.targets
             provedCount
@@ -372,8 +416,8 @@ view model =
 
 
 subscriptions : Model -> Sub Msg
-subscriptions model =
-    Sub.none
+subscriptions _ =
+    Time.every 20000 TickLiveDesk
 
 
 
@@ -382,7 +426,12 @@ subscriptions model =
 
 init : () -> ( Model, Cmd Msg )
 init _ =
-    ( initialModel, Api.fetchWorld GotWorld )
+    ( initialModel
+    , Cmd.batch
+        [ Api.fetchWorld GotWorld
+        , Api.fetchDeskLive GotDeskLive
+        ]
+    )
 
 
 

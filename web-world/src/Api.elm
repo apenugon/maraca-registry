@@ -1,10 +1,10 @@
-module Api exposing (fetchWorld, submitBounty, upvoteTarget, claimTarget, SubmissionResponse, UpvoteResponse, ClaimResponse)
+module Api exposing (fetchWorld, fetchDeskLive, submitBounty, upvoteTarget, claimTarget, SubmissionResponse, UpvoteResponse, ClaimResponse)
 
 import Http
 import Json.Decode as D
 import Json.Encode as E
 import Task
-import Types exposing (World, submissionEncoder, claimEncoder)
+import Types exposing (World, DeskLiveResponse, submissionEncoder, claimEncoder)
 
 
 fetchWorld : (Result Http.Error World -> msg) -> Cmd msg
@@ -12,6 +12,14 @@ fetchWorld toMsg =
     Http.get
         { url = "/api/v1/world"
         , expect = Http.expectJson toMsg Types.worldDecoder
+        }
+
+
+fetchDeskLive : (Result Http.Error DeskLiveResponse -> msg) -> Cmd msg
+fetchDeskLive toMsg =
+    Http.get
+        { url = "/api/desk/live"
+        , expect = Http.expectJson toMsg Types.deskLiveDecoder
         }
 
 
