@@ -79,7 +79,7 @@ pub fn validate_publish_metadata(
     let desc = description.trim();
     if desc.len() < 10 {
         return Err(ValidationError::new(
-            "description must be at least 10 characters — describe what your library provides in Seed.toml",
+            "description must be at least 10 characters — describe what your package provides in maraca.toml",
         ));
     }
     if desc.len() > 500 {
@@ -92,7 +92,7 @@ pub fn validate_publish_metadata(
         || desc.to_lowercase().starts_with("a verified rattle ") && desc.to_lowercase().ends_with(&format!(" seed: {}", name.to_lowercase()))
     {
         return Err(ValidationError::new(
-            "please replace the default placeholder description in Seed.toml before publishing",
+            "please replace the default placeholder description in maraca.toml before publishing",
         ));
     }
 
@@ -866,11 +866,14 @@ impl Default for SeedBuildOpts {
     }
 }
 
-/// Read safe boolean build flags (`const_eval`, `o3`, `proved`, `no_std`) from `Seed.toml`.
+/// Read safe boolean build flags (`const_eval`, `o3`, `proved`, `no_std`) from `maraca.toml` (or legacy `Seed.toml`).
 fn read_seed_build_opts(dir: &Path) -> SeedBuildOpts {
     let mut opts = SeedBuildOpts::default();
-    let Ok(text) = fs::read_to_string(dir.join("Seed.toml")) else {
-        return opts;
+    let text = match fs::read_to_string(dir.join("maraca.toml"))
+        .or_else(|_| fs::read_to_string(dir.join("Seed.toml")))
+    {
+        Ok(t) => t,
+        Err(_) => return opts,
     };
     let mut in_seed_or_build = false;
     for raw in text.lines() {
@@ -880,7 +883,7 @@ fn read_seed_build_opts(dir: &Path) -> SeedBuildOpts {
         }
         if line.starts_with('[') && line.ends_with(']') {
             let sec = line.trim_matches(&['[', ']'][..]).trim();
-            in_seed_or_build = matches!(sec, "seed" | "build" | "toolchain");
+            in_seed_or_build = matches!(sec, "package" | "seed" | "build" | "toolchain");
             continue;
         }
         if !in_seed_or_build {
