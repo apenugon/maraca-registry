@@ -982,7 +982,10 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("On macOS Apple Silicon (arm64): installs `maraca` + `jiayaoqijia/rattle-arm` (independent macOS port; MIR proved via AnTT, arm64 lowering tested not proved).\n\n");
 
     out.push_str("## Agent & Swarm CLI Workflow\n\n");
-    out.push_str("- `maraca mcp`                            — built-in Model Context Protocol (MCP) JSON-RPC 2.0 stdio server with 9 tools (`maraca_search`, `maraca_inspect`, `maraca_shake`, `maraca_audit`, `maraca_diff`, `maraca_plan`, `maraca_doc`, `maraca_doctor`, `maraca_lock`)\n");
+    out.push_str("- `maraca mcp`                            — built-in Model Context Protocol (MCP) JSON-RPC 2.0 stdio server with 12 tools (`maraca_search`, `maraca_inspect`, `maraca_shake`, `maraca_audit`, `maraca_diff`, `maraca_plan`, `maraca_impact`, `maraca_tree`, `maraca_lemmas`, `maraca_doc`, `maraca_doctor`, `maraca_lock`)\n");
+    out.push_str("- `maraca lemmas [query] [--scope all|toolchain|local|deps] [--json]` — search 21,969+ exported AnTT lemmas/theorems with copy-pasteable `from ... use ...` imports\n");
+    out.push_str("- `maraca tree [--io] [--json]`           — dependency tree with optional `--io` audit of `#[unconfined]`/`unsafe`/`extern` capability surfaces\n");
+    out.push_str("- `maraca impact <member...> [--json]`    — reverse-DAG workspace impact analysis for downstream re-verification\n");
     out.push_str("- `maraca doctor [--json]`                — verify active toolchain, compiler SHA-256, `antt-core`, formally proved `maraca_planner` ELF, manifest, lockfile & `[policy]`\n");
     out.push_str("- `maraca lock [--check] [--frozen] [--json]` — generate, refresh, or assert zero drift in proof-pinned `maraca.lock` (global `--locked` / `--frozen` supported on build/test/run/shake/audit/publish)\n");
     out.push_str("- `maraca search [query] --json`          — find existing verified seeds/programs/roots BEFORE writing from scratch\n");
@@ -999,7 +1002,7 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("- `maraca fmt [--check]` / `maraca doc [--html]` — format `.antt` files and generate contract-first API docs\n");
     out.push_str("- `maraca run`                            — execute binary quietly (pass `-v` for verbose logs)\n");
     out.push_str("- `MARACA_TOKEN=mrc_... maraca publish [--workspace] --json` — sandboxed server-side verification & publish (`lib`, `bin`, or `root`)\n");
-    out.push_str("- GitHub Actions CI: `uses: apenugon/setup-maraca@v1`\n\n");
+    out.push_str("- GitHub Actions CI: `uses: apenugon/maraca@main`\n\n");
 
     out.push_str("## Rattle 0.1.0 Authoring Cheat Sheet (Avoid Common Pitfalls)\n\n");
     out.push_str("1. Put `#![targets(\"x86_64-linux\")]` and `#![total(derives)]` at the top of `src/lib.rt`, and `#[total]` on individual `pub fn`s (not crate-wide `#![total]`, which breaks `assert!` in `#[test]`).\n");
@@ -1103,7 +1106,7 @@ Connect any MCP-compatible agent (Claude Code, Cursor, Codex, Antigravity) direc
 }
 ```
 
-Tools exposed: `maraca_search`, `maraca_inspect`, `maraca_shake`, `maraca_audit`, `maraca_diff`, `maraca_plan`, `maraca_doc`, `maraca_doctor`, `maraca_lock`.
+Tools exposed: `maraca_search`, `maraca_inspect`, `maraca_shake`, `maraca_audit`, `maraca_diff`, `maraca_plan`, `maraca_impact`, `maraca_tree`, `maraca_lemmas`, `maraca_doc`, `maraca_doctor`, `maraca_lock`.
 
 For multi-crate `[workspace]` swarms, run `maraca plan --json` to get deterministic parallel execution waves (computed by the formally proved `maraca_planner` ELF when installed via `maraca install maraca_planner`) and verify each wave concurrently.
 

@@ -2017,7 +2017,7 @@ Building with Rattle should not require a 4-hour Bazel bootstrap or blind trust 
 | **Proof-pinned reproducible lockfile (`maraca.lock`)** | Pins exact versions, tarball/Git commit SHA-256 digests, proof certificates (`proved`, `axioms`, `proof_holes`), and Stage-5 compiler SHA-256. Enforce zero drift in CI via `maraca lock --check`, `--locked`, and offline `--frozen`. |
 | **Zero-trust `[policy]` (`used_functional` default)** | Call-site contract auditing lets you adopt partially verified crates (e.g. async runtimes) safely whenever every function **your crate calls** has machine-checked AnTT contracts — or tighten to `full_functional` / `strict` with per-crate allowlists and vacuous-contract rejection. |
 | **Proof-Checked SemVer & second-kernel recheck** | `maraca diff --fail-on-weakening` and `maraca update` block upgrades that weaken `ensures`, strengthen `requires`, or add `unsafe`/`extern`. `maraca shake --recheck-core` independently rechecks theorems via `antt-core`. |
-| **Workspaces, MCP & AI Agent Swarms** | `[workspace]` monorepos, `maraca plan --json` parallel swarm waves, built-in 9-tool MCP stdio server (`maraca mcp`), `maraca doctor`, `maraca inspect`, `maraca shake --brief`, `/llms.txt`, `/skill.md`, and `apenugon/setup-maraca@v1`. |
+| **Workspaces, MCP & AI Agent Swarms** | `[workspace]` monorepos, `maraca plan --json` parallel swarm waves, `maraca impact` reverse-DAG change analysis, `maraca tree --io` capability auditing, `maraca lemmas` (21,969-decl AnTT theorem search), built-in 12-tool MCP stdio server (`maraca mcp`), `maraca doctor`, `maraca inspect`, `maraca shake --brief`, `/llms.txt`, `/skill.md`, and `apenugon/maraca@main` GitHub Action. |
 | **Sandboxed `Verified Together ✓` Registry + BYO Compiler** | Every upload to `maraca.dev` is re-proved in an isolated sandbox with its transitive closure and tagged with hardware benchmarks — or point `MARACA_RATTLE_DIR` at your own locally bootstrapped `anthropics/rattle` checkout for full trust independence. |
 """)
             ]
@@ -2389,10 +2389,13 @@ dependencies = []
 | `maraca diff <pkg> <v1> <v2> [--fail-on-weakening]` | Contract-aware SemVer diff detecting weakened `ensures`, new `requires`, or vacuous clauses |
 | `maraca update [--dry-run / --json]` | Proof-checked SemVer upgrades that automatically block contract weakening |
 | `maraca plan [--json]` | Deterministic topological parallel execution waves for `[workspace]` agent swarms |
+| `maraca impact <member...> [--json]` | Workspace reverse-DAG impact analysis computing transitive downstream dependents in re-verification order |
+| `maraca tree [--io / --json]` | Visual dependency tree with optional `--io` audit scanning `#[unconfined]`, `unsafe`, and `extern` surfaces |
+| `maraca lemmas [query] [--scope all / toolchain / local / deps]` | Search 21,969+ exported AnTT lemmas, theorems, abbrevs, and data types with copy-pasteable `from … use …` imports |
 | `maraca fmt [--check]` / `maraca doc [--html]` | Format `.antt` files and generate contract-first API documentation |
 | `maraca lock [--check / --frozen]` | Generate, refresh, or assert zero drift in proof-pinned `maraca.lock` (`--locked` / `--frozen` work globally) |
 | `maraca doctor [--json]` | Verify toolchain, compiler SHA-256, `antt-core`, lockfile, and formally proved `maraca_planner` ELF |
-| `maraca mcp` | Built-in Model Context Protocol stdio server (9 native tools for AI agents) |
+| `maraca mcp` | Built-in Model Context Protocol stdio server (12 native tools for AI agents) |
 | `maraca install <program>` | Compile and install a published Program from source (e.g. `maraca install maraca_planner`) |
 | `maraca bench [--publish]` | Run and optionally publish hardware-tagged benchmarks |
 | `maraca search <q>` / `maraca info` / `maraca inspect` | Discover packages and inspect public signatures, contracts, and `specs/*.antt` |
@@ -2411,11 +2414,13 @@ maraca doctor
 
 ### Built for AI Coding Agents, Swarms & CI
 
-- **Built-in MCP Server (`maraca mcp`)** — Zero-dependency JSON-RPC 2.0 stdio server exposing 9 structured tools (`maraca_search`, `maraca_inspect`, `maraca_shake`, `maraca_audit`, `maraca_diff`, `maraca_plan`, `maraca_doc`, `maraca_doctor`, `maraca_lock`) directly to Claude Code, Cursor, Codex, and Antigravity.
+- **Built-in MCP Server (`maraca mcp`)** — Zero-dependency JSON-RPC 2.0 stdio server exposing 12 structured tools (`maraca_search`, `maraca_inspect`, `maraca_shake`, `maraca_audit`, `maraca_diff`, `maraca_plan`, `maraca_impact`, `maraca_tree`, `maraca_lemmas`, `maraca_doc`, `maraca_doctor`, `maraca_lock`) directly to Claude Code, Cursor, Codex, and Antigravity.
+- **Instant AnTT Theorem Search (`maraca lemmas`)** — Indexes 21,969+ exported AnTT lemmas across `std.*`, `native.*`, `Rattle.core.*`, `Rattle.std.*`, and workspace deps in `<0.1s` with copy-pasteable `from … use …` imports.
+- **Dependency I/O Auditing & Impact Analysis (`maraca tree --io`, `maraca impact`)** — Inspect transitive `#[unconfined]`/`unsafe`/`extern` capability surfaces and compute exact downstream re-verification plans for monorepo edits.
 - **Parallel Swarm Waves (`maraca plan --json`)** — Computes level-order topological waves for `[workspace]` repositories so multi-agent swarms can prove and test independent crates concurrently.
-- **GitHub Actions CI (`apenugon/setup-maraca@v1`)** — One-step CI action installing `maraca` + the pinned Rattle 0.1.0 toolchain with caching.
+- **GitHub Actions CI (`apenugon/maraca@main`)** — Built-in composite CI action (`action.yml`) installing `maraca` + the pinned Rattle 0.1.0 toolchain with caching and deterministic reproducible publish tarballs (`mtime=0`, sorted entries, `uid/gid=0`).
 - **`/llms.txt` & `/skill.md`** — Live registry catalog and ready-to-load Agent Skill at `https://maraca.dev/llms.txt` and `https://maraca.dev/skill.md`.
-- **Structured JSON & Compact Diagnostics** — Pass `--json` to `search`, `info`, `inspect`, `shake`, `audit`, `diff`, `update`, `plan`, `doctor`, `bench`, `add`, and `publish`, and `maraca shake --brief` for token-efficient file:line proof goals.
+- **Structured JSON & Compact Diagnostics** — Pass `--json` to `search`, `info`, `inspect`, `shake`, `audit`, `diff`, `update`, `plan`, `impact`, `tree`, `lemmas`, `doctor`, `bench`, `add`, and `publish`, and `maraca shake --brief` for token-efficient file:line proof goals.
 """)
             ]
         ]
