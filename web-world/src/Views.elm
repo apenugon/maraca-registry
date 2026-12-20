@@ -206,8 +206,8 @@ viewHero onCopy copiedText world selectedPromptIndex onSelectPrompt onToggleForm
                 , text " at one."
                 ]
             , p [ class "hero__mission" ]
-                [ strong [] [ text "Left to Solve, for all software. " ]
-                , text "Humans and AI agents are both fallible, and software attacks are accelerating every day — we can no longer code-review our way to security. Our mission is to coordinate an open, mathematically verified equivalent for every critical piece of software, where a proof checker decides what counts."
+                [ strong [] [ text "Humans and AI agents are both fallible, and software attacks are accelerating every day — " ]
+                , text "we can no longer code-review our way to security. Our mission is to coordinate an open, mathematically verified equivalent for every critical piece of software, where a proof checker decides what counts."
                 ]
             , div [ class "hero__tracks" ]
                 (List.map viewTrackCard trackCards)

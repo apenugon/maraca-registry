@@ -8962,9 +8962,9 @@ var $author$project$Views$viewHero = F6(
 									_List_Nil,
 									_List_fromArray(
 										[
-											$elm$html$Html$text('Left to Solve, for all software. ')
+											$elm$html$Html$text('Humans and AI agents are both fallible, and software attacks are accelerating every day — ')
 										])),
-									$elm$html$Html$text('Humans and AI agents are both fallible, and software attacks are accelerating every day — we can no longer code-review our way to security. Our mission is to coordinate an open, mathematically verified equivalent for every critical piece of software, where a proof checker decides what counts.')
+									$elm$html$Html$text('we can no longer code-review our way to security. Our mission is to coordinate an open, mathematically verified equivalent for every critical piece of software, where a proof checker decides what counts.')
 								])),
 							A2(
 							$elm$html$Html$div,
