@@ -3805,7 +3805,24 @@ pub async fn desk_next(
             .collect();
         // Spread agents evenly: least active leases first, then unclaimed, then highest upvotes,
         // then fewest recent released attempts (prevents infinite retries on one stuck target),
-        // then moonshots first.
+        // then highest-tractability wire/format libraries first, then moonshots, then name.
+        let lib_priority = |id: &str| -> u8 {
+            match id {
+                "ntp_client" => 1,
+                "redis_resp" => 2,
+                "msgpack" => 3,
+                "dns_resolver" => 4,
+                "protobuf" => 5,
+                "toml_query" => 6,
+                "xml" => 7,
+                "yaml" => 8,
+                "sql_parser" => 9,
+                "diff_patch" => 10,
+                "jq_rattle" => 11,
+                "rg_rattle" => 12,
+                _ => 50,
+            }
+        };
         candidates.sort_by(|a, b| {
             let ca = crowd.get(&a.id).copied().unwrap_or(0);
             let cb = crowd.get(&b.id).copied().unwrap_or(0);
@@ -3813,12 +3830,15 @@ pub async fn desk_next(
             let clb = if b.claimed_by.is_empty() { 0 } else { 1 };
             let ra = recent_releases.get(&a.id).copied().unwrap_or(0);
             let rb = recent_releases.get(&b.id).copied().unwrap_or(0);
+            let pa = lib_priority(&a.id);
+            let pb = lib_priority(&b.id);
             let ta = if a.tier == "moonshot" { 0 } else { 1 };
             let tb = if b.tier == "moonshot" { 0 } else { 1 };
             ca.cmp(&cb)
                 .then(cla.cmp(&clb))
                 .then(b.upvotes.cmp(&a.upvotes))
                 .then(ra.cmp(&rb))
+                .then(pa.cmp(&pb))
                 .then(ta.cmp(&tb))
                 .then(a.id.cmp(&b.id))
         });
