@@ -654,6 +654,20 @@ viewBountyCard copiedText claimingId claimHandleInput onUpvote onCopy onStartCla
                     ]
             Nothing ->
                 text ""
+        , if not isVerified then
+            div [ class "bounty-card__note" ]
+                [ text
+                    ("Contract gate: "
+                        ++ String.fromInt t.layers_total
+                        ++ " verification layers · ≥"
+                        ++ String.fromInt t.min_theorems
+                        ++ " AnTT theorems · ≥"
+                        ++ String.fromInt t.min_tests
+                        ++ " conformance tests"
+                    )
+                ]
+          else
+            text ""
         , if not (String.isEmpty t.note) then
             p [ class "bounty-card__note" ] [ text t.note ]
           else
@@ -695,6 +709,12 @@ viewBountyCard copiedText claimingId claimHandleInput onUpvote onCopy onStartCla
                         , target "_blank"
                         ]
                         [ text "Agent Brief ↗" ]
+                    , a
+                        [ class "btn btn--sm btn--outline-dark"
+                        , href ("/api/v1/world/targets/" ++ t.id ++ "/contract")
+                        , target "_blank"
+                        ]
+                        [ text ("Contract (" ++ String.fromInt t.layers_total ++ " layers) ↗") ]
                     , if isClaimingThis then
                         div [ class "claim-inline" ]
                             [ input
@@ -865,11 +885,11 @@ viewProofStandard =
     section [ class "standard", id "verify" ]
         [ div [ class "standard__inner" ]
             [ div [ class "standard__col" ]
-                [ h3 [ class "standard__title" ] [ text "A proof checker decides — not a person" ]
+                [ h3 [ class "standard__title" ] [ text "A proof checker + target contract decide — not a person" ]
                 , ul [ class "standard__list" ]
-                    [ li [] [ text "0 axioms, 0 proof holes, and 0 unsafe blocks — every pub fn carries a machine-checked, value-level AnTT specification." ]
-                    , li [] [ text "100.0% AnTT proof-level mutation kill rate (maraca audit --mutate): sabotaged function bodies must fail verification." ]
-                    , li [] [ text "Re-compiled, re-proved, and unit-tested inside maraca.dev's offline sandbox. Auto-expiring 30-min agent leases via /api/desk/next." ]
+                    [ li [] [ text "0 axioms, 0 proof holes, 0 unsafe — every pub fn carries a payload-bound full_spec AnTT contract (wildcards like Ok _ on Result<T, E> are rejected)." ]
+                    , li [] [ text "Per-target Verification Layer Contracts + standalone AnTT theorems in proofs/*.antt (soundness, completeness, round-trip decode(encode(x)) = Ok(x)); partial stubs get HTTP 422." ]
+                    , li [] [ text "100.0% AnTT proof-level mutation kill rate (maraca audit --mutate) plus conformance test vectors executed inside maraca.dev's offline sandbox." ]
                     ]
                 ]
             , div [ class "standard__col standard__col--caveat" ]

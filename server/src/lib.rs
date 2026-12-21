@@ -13,6 +13,7 @@ pub mod handlers;
 pub mod models;
 pub mod spec_strength;
 pub mod storage;
+pub mod target_contracts;
 pub mod verifier;
 
 use models::AuthIdentity;
@@ -256,6 +257,10 @@ pub fn build_world_app(
         .route(
             "/api/v1/world/targets/:id/complete",
             post(handlers::complete_world_target),
+        )
+        .route(
+            "/api/v1/world/targets/:id/contract",
+            get(handlers::world_target_contract),
         );
 
     let spa = ServeDir::new(world_web_dir)

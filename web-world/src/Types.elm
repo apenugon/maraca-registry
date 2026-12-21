@@ -197,6 +197,10 @@ type alias Target =
     , proof_holes : Int
     , repository : String
     , best_bench : Maybe BestBench
+    , layers_total : Int
+    , min_theorems : Int
+    , min_tests : Int
+    , layer_labels : List String
     }
 
 
@@ -266,10 +270,19 @@ step4 acc =
 step5 : TargetAccum -> D.Decoder Target
 step5 acc =
     D.map2 (\seed_version seed_kind ->
-        Target acc.id acc.name acc.category acc.tier acc.replaces acc.cves acc.why acc.maraca_seed acc.status acc.note acc.submitted_by acc.claimed_by acc.claimed_at acc.upvotes acc.active_leases acc.active_agents acc.agent_prompt_url seed_version seed_kind acc.proved acc.axioms acc.proof_holes acc.repository acc.best_bench
+        { acc | seed_version = seed_version, seed_kind = seed_kind }
     )
         (D.oneOf [ D.field "seed_version" (D.nullable D.string), D.succeed Nothing ])
         (D.oneOf [ D.field "seed_kind" (D.nullable D.string), D.succeed Nothing ])
+        |> D.andThen (\acc5 ->
+            D.map4 (\layers_total min_theorems min_tests layer_labels ->
+                Target acc5.id acc5.name acc5.category acc5.tier acc5.replaces acc5.cves acc5.why acc5.maraca_seed acc5.status acc5.note acc5.submitted_by acc5.claimed_by acc5.claimed_at acc5.upvotes acc5.active_leases acc5.active_agents acc5.agent_prompt_url acc5.seed_version acc5.seed_kind acc5.proved acc5.axioms acc5.proof_holes acc5.repository acc5.best_bench layers_total min_theorems min_tests layer_labels
+            )
+                (optInt "layers_total" 3)
+                (optInt "min_theorems" 1)
+                (optInt "min_tests" 5)
+                (D.oneOf [ D.field "layer_labels" (D.list D.string), D.succeed [] ])
+        )
 
 
 
