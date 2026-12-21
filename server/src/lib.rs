@@ -11,7 +11,9 @@ use tower_http::services::{ServeDir, ServeFile};
 
 pub mod handlers;
 pub mod models;
+pub mod mutate;
 pub mod oidc;
+pub mod oracle;
 pub mod spec_strength;
 pub mod storage;
 pub mod target_contracts;

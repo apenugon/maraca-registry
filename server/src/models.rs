@@ -30,6 +30,33 @@ pub struct Verification {
     pub compiler_sha256: String,
     #[serde(default)]
     pub verified_at: String,
+    // --- Anti-gaming verification provenance (v2) ---
+    #[serde(default)]
+    pub unsafe_blocks: u64,
+    #[serde(default)]
+    pub extern_fns: u64,
+    #[serde(default)]
+    pub unconfined_fns: u64,
+    #[serde(default)]
+    pub unproved_fns: u64,
+    #[serde(default)]
+    pub vacuous_preconditions: u64,
+    #[serde(default)]
+    pub core_kernel_verified: bool,
+    #[serde(default)]
+    pub antt_core_sha256: String,
+    #[serde(default)]
+    pub mutation_tested: u64,
+    #[serde(default)]
+    pub mutation_killed: u64,
+    #[serde(default)]
+    pub mutation_survived: u64,
+    #[serde(default)]
+    pub oracle_suite: String,
+    #[serde(default)]
+    pub oracle_cases_passed: u64,
+    #[serde(default)]
+    pub oracle_cases_total: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

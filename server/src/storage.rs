@@ -928,6 +928,13 @@ impl Storage {
                 "proof_holes": version.verification.proof_holes,
                 "tests_passed": version.verification.tests_passed,
                 "compiler_sha256": version.verification.compiler_sha256,
+                "unsafe_blocks": version.verification.unsafe_blocks,
+                "extern_fns": version.verification.extern_fns,
+                "unconfined_fns": version.verification.unconfined_fns,
+                "core_kernel_verified": version.verification.core_kernel_verified,
+                "mutation_tested": version.verification.mutation_tested,
+                "mutation_killed": version.verification.mutation_killed,
+                "mutation_survived": version.verification.mutation_survived,
             })
             .to_string();
             Self::append_tlog_tx(

@@ -150,7 +150,7 @@ pub fn inspect_seed_tarball(
     let mut has_root_antt = false;
 
     for entry_res in entries {
-        let mut entry =
+        let entry =
             entry_res.map_err(|e| ValidationError::new(format!("corrupt tar entry: {e}")))?;
         count += 1;
         if count > MAX_SEED_ENTRIES {
@@ -388,7 +388,7 @@ fn safe_extract_tarball(
     Ok(())
 }
 
-// ---------- Static AnTT Audit (server-authoritative) ----------
+// ---------- Static Rattle + AnTT Anti-Gaming Audit (server-authoritative) ----------
 
 #[derive(Default)]
 struct ServerAudit {
@@ -397,13 +397,122 @@ struct ServerAudit {
     unproved_modules: u64,
     proof_holes: u64,
     axioms: u64,
+    unsafe_blocks: u64,
+    extern_fns: u64,
+    unconfined_fns: u64,
+    unproved_fns: u64,
+    vacuous_preconditions: u64,
+    full_spec_fns: u64,
 }
 
-fn strip_antt_comment(line: &str) -> &str {
-    match line.find("--") {
-        Some(i) => &line[..i],
-        None => line,
+/// Strip `--` line comments, nested `{- ... -}` block comments, and string literals from AnTT source.
+fn strip_antt_comments_and_strings(src: &str) -> String {
+    let bytes = src.as_bytes();
+    let mut out = String::with_capacity(src.len());
+    let mut i = 0usize;
+    let mut block_depth = 0usize;
+    let mut in_str = false;
+    while i < bytes.len() {
+        if block_depth > 0 {
+            if i + 1 < bytes.len() && bytes[i] == b'{' && bytes[i + 1] == b'-' {
+                block_depth += 1;
+                i += 2;
+            } else if i + 1 < bytes.len() && bytes[i] == b'-' && bytes[i + 1] == b'}' {
+                block_depth -= 1;
+                i += 2;
+                out.push(' ');
+            } else {
+                if bytes[i] == b'\n' {
+                    out.push('\n');
+                }
+                i += 1;
+            }
+            continue;
+        }
+        if in_str {
+            if bytes[i] == b'\\' && i + 1 < bytes.len() {
+                i += 2;
+            } else if bytes[i] == b'"' {
+                in_str = false;
+                out.push(' ');
+                i += 1;
+            } else {
+                i += 1;
+            }
+            continue;
+        }
+        if i + 1 < bytes.len() && bytes[i] == b'{' && bytes[i + 1] == b'-' {
+            block_depth = 1;
+            i += 2;
+        } else if i + 1 < bytes.len() && bytes[i] == b'-' && bytes[i + 1] == b'-' {
+            while i < bytes.len() && bytes[i] != b'\n' {
+                i += 1;
+            }
+        } else if bytes[i] == b'"' {
+            in_str = true;
+            i += 1;
+        } else {
+            let ch = src[i..].chars().next().unwrap();
+            out.push(ch);
+            i += ch.len_utf8();
+        }
     }
+    out
+}
+
+/// Strip `//` line comments, nested `/* ... */` block comments, and string literals from Rattle source.
+fn strip_rattle_comments_and_strings(src: &str) -> String {
+    let bytes = src.as_bytes();
+    let mut out = String::with_capacity(src.len());
+    let mut i = 0usize;
+    let mut block_depth = 0usize;
+    let mut in_str = false;
+    while i < bytes.len() {
+        if block_depth > 0 {
+            if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'*' {
+                block_depth += 1;
+                i += 2;
+            } else if i + 1 < bytes.len() && bytes[i] == b'*' && bytes[i + 1] == b'/' {
+                block_depth -= 1;
+                i += 2;
+                out.push(' ');
+            } else {
+                if bytes[i] == b'\n' {
+                    out.push('\n');
+                }
+                i += 1;
+            }
+            continue;
+        }
+        if in_str {
+            if bytes[i] == b'\\' && i + 1 < bytes.len() {
+                i += 2;
+            } else if bytes[i] == b'"' {
+                in_str = false;
+                out.push(' ');
+                i += 1;
+            } else {
+                i += 1;
+            }
+            continue;
+        }
+        if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'*' {
+            block_depth = 1;
+            i += 2;
+        } else if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'/' {
+            while i < bytes.len() && bytes[i] != b'\n' {
+                i += 1;
+            }
+        } else if bytes[i] == b'"' {
+            in_str = true;
+            i += 1;
+        } else {
+            let ch = src[i..].chars().next().unwrap();
+            out.push(ch);
+            i += ch.len_utf8();
+        }
+    }
+    out
 }
 
 fn is_hole_line(stripped: &str) -> bool {
@@ -460,6 +569,15 @@ fn audit_dir_recursive(root: &Path, dir: &Path, total: &mut ServerAudit) {
         }
         if p.is_dir() {
             audit_dir_recursive(root, &p, total);
+        } else if p.is_file() && name == "antt-project.json" {
+            // Match upstream `check_antt.sh`: reject any `"axioms"` smuggling or backslash escapes.
+            if let Ok(text) = fs::read_to_string(&p) {
+                let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+                let cleaned = compact.replace("\"axioms\":[]", "");
+                if cleaned.contains("axioms") || cleaned.contains('\\') {
+                    total.axioms += 1;
+                }
+            }
         } else if p.is_file() && p.extension().and_then(|x| x.to_str()) == Some("antt") {
             let rel = p.strip_prefix(root).unwrap_or(&p);
             let first = rel
@@ -473,17 +591,17 @@ fn audit_dir_recursive(root: &Path, dir: &Path, total: &mut ServerAudit) {
                 total.proof_files += 1;
             }
             if let Ok(text) = fs::read_to_string(&p) {
+                let cleaned = strip_antt_comments_and_strings(&text);
                 let mut unproved = false;
-                for line in text.lines() {
-                    let s = strip_antt_comment(line);
-                    let lower = s.to_lowercase();
+                for line in cleaned.lines() {
+                    let lower = line.to_lowercase();
                     if count_word(&lower, "proved") > 0
                         && (count_word(&lower, "false") > 0 || count_word(&lower, "unproved") > 0)
                     {
                         unproved = true;
                     }
                     total.axioms += count_word(&lower, "axiom");
-                    if is_hole_line(s) {
+                    if is_hole_line(line) {
                         total.proof_holes += 1;
                     }
                 }
@@ -491,8 +609,75 @@ fn audit_dir_recursive(root: &Path, dir: &Path, total: &mut ServerAudit) {
                     total.unproved_modules += 1;
                 }
             }
+        } else if p.is_file() && matches!(p.extension().and_then(|x| x.to_str()), Some("rt" | "rs"))
+        {
+            if let Ok(text) = fs::read_to_string(&p) {
+                let cleaned = strip_rattle_comments_and_strings(&text);
+                for line in cleaned.lines() {
+                    let t = line.trim();
+                    if t.contains("#[unproved") || t.contains("#![unproved") {
+                        total.unproved_fns += 1;
+                    }
+                    if t.contains("#[unconfined") || t.contains("#![unconfined") {
+                        total.unconfined_fns += 1;
+                    }
+                    if t.contains("#[axiom")
+                        || t.contains("#![axiom")
+                        || t.contains("#[trusted")
+                        || t.contains("assume(")
+                    {
+                        total.axioms += 1;
+                    }
+                    if count_word(t, "unsafe") > 0 {
+                        total.unsafe_blocks += count_word(t, "unsafe");
+                    }
+                    if count_word(t, "extern") > 0 {
+                        total.extern_fns += count_word(t, "extern");
+                    }
+                }
+                // Check every `pub fn` for vacuous/unsatisfiable `requires` and count full_spec fns.
+                let empty_shape = BTreeSet::new();
+                for (fn_name, decl) in crate::spec_strength::extract_pub_fn_decls(&text) {
+                    let reqs = crate::spec_strength::extract_contract_clauses(&decl, "requires");
+                    if crate::spec_strength::detect_vacuous_precondition(&reqs).is_some() {
+                        total.vacuous_preconditions += 1;
+                    } else {
+                        let rep = crate::spec_strength::grade_pub_fn_decl(
+                            &name,
+                            &fn_name,
+                            &decl,
+                            &empty_shape,
+                        );
+                        if rep.strength == crate::spec_strength::ContractStrength::FullSpec {
+                            total.full_spec_fns += 1;
+                        }
+                    }
+                }
+            }
         }
     }
+}
+
+/// Discover the independent `antt-core` minimal kernel binary.
+fn find_antt_core(rattle_dir: &Path) -> Option<PathBuf> {
+    for cand in [
+        rattle_dir.join("build/cargo/release/antt-core"),
+        rattle_dir.join("../antt/target/release/antt-core"),
+        rattle_dir.join("antt/target/release/antt-core"),
+    ] {
+        if cand.is_file() {
+            return Some(cand);
+        }
+    }
+    if let Ok(path_var) = std::env::var("PATH") {
+        for p in std::env::split_paths(&path_var) {
+            let cand = p.join("antt-core");
+            if cand.is_file() {
+                return Some(cand);
+            }
+        }
+    }
+    None
 }
 
 fn count_passed_tests(output: &str) -> u64 {
@@ -624,7 +809,7 @@ impl ServerVerifier {
             &build_opts,
         )?;
 
-        // Server-side static AnTT audit.
+        // Server-side static Rattle + AnTT anti-gaming audit.
         let mut audit = ServerAudit::default();
         audit_dir_recursive(&workspace, &workspace, &mut audit);
         if build_opts.proved && audit.proof_holes > 0 {
@@ -637,6 +822,24 @@ impl ServerVerifier {
             return Err(ValidationError::new(format!(
                 "verification rejected: {} unproved module(s) found",
                 audit.unproved_modules
+            )));
+        }
+        if build_opts.proved && audit.unproved_fns > 0 {
+            return Err(ValidationError::new(format!(
+                "verification rejected: {} `#[unproved]` annotation(s) found in Rattle source (not allowed in proved libraries)",
+                audit.unproved_fns
+            )));
+        }
+        if build_opts.proved && audit.axioms > 0 {
+            return Err(ValidationError::new(format!(
+                "verification rejected: {} axiom/trust declaration(s) found (zero axioms required for proved packages)",
+                audit.axioms
+            )));
+        }
+        if build_opts.proved && audit.vacuous_preconditions > 0 {
+            return Err(ValidationError::new(format!(
+                "verification rejected: {} public function(s) have unsatisfiable/vacuous `requires` preconditions",
+                audit.vacuous_preconditions
             )));
         }
 
@@ -695,6 +898,73 @@ impl ServerVerifier {
         }
 
         let tests_passed = count_passed_tests(&merged);
+
+        // Upgrade 3: Independent minimal-kernel `antt-core --kernel proved` recheck for AnTT roots.
+        let mut core_kernel_verified = false;
+        let mut antt_core_sha256 = String::new();
+        if build_opts.proved && kind == "root" {
+            if let Some(core_bin) = find_antt_core(&self.rattle_dir) {
+                if let Ok(core_bytes) = fs::read(&core_bin) {
+                    antt_core_sha256 = sha256_hex(&core_bytes);
+                }
+                let bazel_bin_dir = workspace.join("bazel-bin");
+                let root_out = bazel_bin_dir.join(name);
+                if root_out.is_dir() {
+                    let mut core_cmd = TokioCommand::new(&core_bin);
+                    core_cmd
+                        .arg("--kernel")
+                        .arg("proved")
+                        .arg("-j")
+                        .arg("4")
+                        .arg("--allow-native-ext")
+                        .arg("nat,list,char,string");
+                    // Pass checked stdlib & dependency .oantt folders before the root folder.
+                    let checked_logic = bazel_bin_dir.join("external/rattle+/bazel/checked_logic");
+                    if checked_logic.is_dir() {
+                        core_cmd.arg(&checked_logic);
+                    }
+                    core_cmd.arg(&root_out).kill_on_drop(true);
+                    if let Ok(Ok(co)) =
+                        tokio::time::timeout(Duration::from_secs(30), core_cmd.output()).await
+                    {
+                        if co.status.success() {
+                            core_kernel_verified = true;
+                        } else {
+                            let cerr = format!(
+                                "{}{}",
+                                String::from_utf8_lossy(&co.stdout),
+                                String::from_utf8_lossy(&co.stderr)
+                            );
+                            return Err(ValidationError::with_details(
+                                "independent `antt-core --kernel proved` second-kernel recheck FAILED",
+                                cerr.chars().take(1500).collect::<String>(),
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+
+        // Upgrade 2: Bounded server-side proof-level mutation testing for `full_spec` libraries.
+        let mut mutation_tested = 0u64;
+        let mut mutation_killed = 0u64;
+        let mut mutation_survived = 0u64;
+        if build_opts.proved && kind == "lib" && audit.full_spec_fns > 0 {
+            let mrep = crate::mutate::run_bounded_server_mutation(
+                &self.bazel_bin,
+                &output_base,
+                &disk_cache,
+                &workspace,
+                name,
+                3,
+                Duration::from_secs(25),
+            )
+            .await;
+            mutation_tested = mrep.tested;
+            mutation_killed = mrep.killed;
+            mutation_survived = mrep.survived;
+        }
+
         let now = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
 
         Ok(Verification {
@@ -708,6 +978,19 @@ impl ServerVerifier {
             rattle_version: self.rattle_version.clone(),
             compiler_sha256: self.compiler_sha256.clone(),
             verified_at: now,
+            unsafe_blocks: audit.unsafe_blocks,
+            extern_fns: audit.extern_fns,
+            unconfined_fns: audit.unconfined_fns,
+            unproved_fns: audit.unproved_fns,
+            vacuous_preconditions: audit.vacuous_preconditions,
+            core_kernel_verified,
+            antt_core_sha256,
+            mutation_tested,
+            mutation_killed,
+            mutation_survived,
+            oracle_suite: String::new(),
+            oracle_cases_passed: 0,
+            oracle_cases_total: 0,
         })
     }
 
@@ -1030,5 +1313,70 @@ fn render_clean_build_bazel(
             ));
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn static_audit_catches_unproved_unsafe_extern_axioms_and_block_comments() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let proofs = dir.path().join("proofs");
+        fs::create_dir_all(&src).unwrap();
+        fs::create_dir_all(&proofs).unwrap();
+
+        fs::write(
+            src.join("lib.rt"),
+            r#"
+/* #[unproved] unsafe extern "C" — inside block comment, must be ignored */
+// #[unproved] — inside line comment, must be ignored
+pub fn real_bad() -> u64
+    requires { 0 == 1 }
+    ensures { result == 42 }
+{
+    42
+}
+
+#[unproved]
+pub fn skipped() -> u64 { 1 }
+
+#[unconfined]
+pub fn io_fn() -> u64 {
+    unsafe { 1 }
+}
+
+extern "C" { fn c_hack(); }
+"#,
+        )
+        .unwrap();
+
+        fs::write(
+            proofs.join("Lib.antt"),
+            r#"
+{- axiom ignored_in_block_comment : Nat -}
+-- axiom ignored_in_line_comment : Nat
+axiom real_cheat : Nat
+"#,
+        )
+        .unwrap();
+
+        fs::write(
+            dir.path().join("antt-project.json"),
+            r#"{"name":"bad","axioms":["Cheat.ax"]}"#,
+        )
+        .unwrap();
+
+        let mut audit = ServerAudit::default();
+        audit_dir_recursive(dir.path(), dir.path(), &mut audit);
+        assert_eq!(audit.unproved_fns, 1);
+        assert_eq!(audit.unconfined_fns, 1);
+        assert_eq!(audit.unsafe_blocks, 1);
+        assert_eq!(audit.extern_fns, 1);
+        assert_eq!(audit.vacuous_preconditions, 1);
+        // 1 from Lib.antt + 1 from antt-project.json smuggling
+        assert_eq!(audit.axioms, 2);
     }
 }

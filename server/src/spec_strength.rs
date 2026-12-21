@@ -439,6 +439,231 @@ pub fn is_vacuous_clause(clause: &str) -> bool {
     false
 }
 
+/// Detect trivially unsatisfiable / vacuous `requires` preconditions
+/// (which allow proving ANY arbitrary `ensures` postcondition by ex falso!).
+pub fn detect_vacuous_precondition(requires: &[String]) -> Option<String> {
+    let mut eq_const: BTreeMap<String, i128> = BTreeMap::new();
+    let mut lower_gt: BTreeMap<String, i128> = BTreeMap::new(); // var > c
+    let mut lower_ge: BTreeMap<String, i128> = BTreeMap::new(); // var >= c
+    let mut upper_lt: BTreeMap<String, i128> = BTreeMap::new(); // var < c
+    let mut upper_le: BTreeMap<String, i128> = BTreeMap::new(); // var <= c
+    let mut positive_atoms: BTreeSet<String> = BTreeSet::new();
+    let mut negated_atoms: BTreeSet<String> = BTreeSet::new();
+
+    for raw in requires {
+        let norm = normalize_ws(raw);
+        let t = norm.trim().trim_matches(|c| c == '(' || c == ')').trim();
+        if matches!(t, "⊥" | "false" | "False" | "Void" | "Empty" | "Bot") {
+            return Some(format!("unsatisfiable precondition `{t}`"));
+        }
+        // Check each conjunct split by `×`, `∧`, `&&`
+        let parts: Vec<&str> = t
+            .split(|c| c == '×' || c == '∧')
+            .flat_map(|s| s.split("&&"))
+            .map(|s| s.trim().trim_matches(|c| c == '(' || c == ')').trim())
+            .filter(|s| !s.is_empty())
+            .collect();
+
+        for part in parts {
+            if matches!(part, "⊥" | "false" | "False" | "Void" | "Empty" | "Bot") {
+                return Some(format!("unsatisfiable conjunct `{part}` in requires"));
+            }
+            // Track direct negation contradictions: `P` and `¬P` / `!P`
+            if let Some(inner) = part
+                .strip_prefix('¬')
+                .or_else(|| part.strip_prefix('!'))
+                .or_else(|| part.strip_prefix("not "))
+            {
+                let atom = inner.trim().trim_matches(|c| c == '(' || c == ')').trim().to_string();
+                if positive_atoms.contains(&atom) {
+                    return Some(format!("contradictory requires: `{atom}` and `¬{atom}`"));
+                }
+                negated_atoms.insert(atom);
+            } else {
+                if negated_atoms.contains(part) {
+                    return Some(format!("contradictory requires: `{part}` and `¬{part}`"));
+                }
+                positive_atoms.insert(part.to_string());
+            }
+
+            // Check binary comparisons: `lhs OP rhs`
+            for (op, kind) in [
+                (" ≡ ", "eq"),
+                (" == ", "eq"),
+                (" ≢ ", "ne"),
+                (" != ", "ne"),
+                (" ≤ ", "le"),
+                (" <= ", "le"),
+                (" ≥ ", "ge"),
+                (" >= ", "ge"),
+                (" < ", "lt"),
+                (" > ", "gt"),
+            ] {
+                if let Some((lhs_raw, rhs_raw)) = part.split_once(op) {
+                    let lhs = lhs_raw.trim();
+                    let rhs = rhs_raw.trim();
+                    if lhs == rhs && matches!(kind, "ne" | "lt" | "gt") {
+                        return Some(format!("irreflexive contradiction `{part}` in requires"));
+                    }
+                    if let (Ok(a), Ok(b)) = (lhs.parse::<i128>(), rhs.parse::<i128>()) {
+                        let sat = match kind {
+                            "eq" => a == b,
+                            "ne" => a != b,
+                            "lt" => a < b,
+                            "le" => a <= b,
+                            "gt" => a > b,
+                            "ge" => a >= b,
+                            _ => true,
+                        };
+                        if !sat {
+                            return Some(format!("always-false numeric requires `{part}`"));
+                        }
+                    } else if (lhs == "true" && rhs == "false") || (lhs == "false" && rhs == "true")
+                    {
+                        if kind == "eq" {
+                            return Some(format!("always-false boolean requires `{part}`"));
+                        }
+                    } else if let Ok(c) = rhs.parse::<i128>() {
+                        let var = lhs.to_string();
+                        match kind {
+                            "eq" => {
+                                if let Some(&prev) = eq_const.get(&var) {
+                                    if prev != c {
+                                        return Some(format!(
+                                            "contradictory requires: `{var} == {prev}` and `{var} == {c}`"
+                                        ));
+                                    }
+                                }
+                                eq_const.insert(var.clone(), c);
+                            }
+                            "gt" => {
+                                lower_gt
+                                    .entry(var.clone())
+                                    .and_modify(|v| *v = (*v).max(c))
+                                    .or_insert(c);
+                            }
+                            "ge" => {
+                                lower_ge
+                                    .entry(var.clone())
+                                    .and_modify(|v| *v = (*v).max(c))
+                                    .or_insert(c);
+                            }
+                            "lt" => {
+                                upper_lt
+                                    .entry(var.clone())
+                                    .and_modify(|v| *v = (*v).min(c))
+                                    .or_insert(c);
+                            }
+                            "le" => {
+                                upper_le
+                                    .entry(var.clone())
+                                    .and_modify(|v| *v = (*v).min(c))
+                                    .or_insert(c);
+                            }
+                            _ => {}
+                        }
+                    } else if let Ok(c) = lhs.parse::<i128>() {
+                        // Flip `c OP var` into `var FLIPPED_OP c`
+                        let var = rhs.to_string();
+                        match kind {
+                            "eq" => {
+                                if let Some(&prev) = eq_const.get(&var) {
+                                    if prev != c {
+                                        return Some(format!(
+                                            "contradictory requires: `{var} == {prev}` and `{var} == {c}`"
+                                        ));
+                                    }
+                                }
+                                eq_const.insert(var.clone(), c);
+                            }
+                            "lt" => {
+                                // c < var => var > c
+                                lower_gt
+                                    .entry(var.clone())
+                                    .and_modify(|v| *v = (*v).max(c))
+                                    .or_insert(c);
+                            }
+                            "le" => {
+                                // c <= var => var >= c
+                                lower_ge
+                                    .entry(var.clone())
+                                    .and_modify(|v| *v = (*v).max(c))
+                                    .or_insert(c);
+                            }
+                            "gt" => {
+                                // c > var => var < c
+                                upper_lt
+                                    .entry(var.clone())
+                                    .and_modify(|v| *v = (*v).min(c))
+                                    .or_insert(c);
+                            }
+                            "ge" => {
+                                // c >= var => var <= c
+                                upper_le
+                                    .entry(var.clone())
+                                    .and_modify(|v| *v = (*v).min(c))
+                                    .or_insert(c);
+                            }
+                            _ => {}
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+    }
+
+    // Check cross-bound contradictions per variable
+    let all_vars: BTreeSet<String> = eq_const
+        .keys()
+        .chain(lower_gt.keys())
+        .chain(lower_ge.keys())
+        .chain(upper_lt.keys())
+        .chain(upper_le.keys())
+        .cloned()
+        .collect();
+    for var in all_vars {
+        // Effective integer lower bound (var >= lo) and upper bound (var <= hi)
+        let lo = match (lower_gt.get(&var), lower_ge.get(&var)) {
+            (Some(&g), Some(&ge)) => Some((g.saturating_add(1)).max(ge)),
+            (Some(&g), None) => Some(g.saturating_add(1)),
+            (None, Some(&ge)) => Some(ge),
+            (None, None) => None,
+        };
+        let hi = match (upper_lt.get(&var), upper_le.get(&var)) {
+            (Some(&l), Some(&le)) => Some((l.saturating_sub(1)).min(le)),
+            (Some(&l), None) => Some(l.saturating_sub(1)),
+            (None, Some(&le)) => Some(le),
+            (None, None) => None,
+        };
+        if let (Some(l), Some(h)) = (lo, hi) {
+            if l > h {
+                return Some(format!(
+                    "contradictory integer bounds on `{var}` in requires (requires {var} >= {l} and {var} <= {h})"
+                ));
+            }
+        }
+        if let Some(&eq) = eq_const.get(&var) {
+            if let Some(l) = lo {
+                if eq < l {
+                    return Some(format!(
+                        "contradictory requires: `{var} == {eq}` violates `{var} >= {l}`"
+                    ));
+                }
+            }
+            if let Some(h) = hi {
+                if eq > h {
+                    return Some(format!(
+                        "contradictory requires: `{var} == {eq}` violates `{var} <= {h}`"
+                    ));
+                }
+            }
+        }
+    }
+
+    None
+}
+
 /// Grade a single `pub fn` declaration (including its `requires`/`ensures` clauses).
 pub fn grade_pub_fn_decl(
     file: &str,
@@ -448,6 +673,17 @@ pub fn grade_pub_fn_decl(
 ) -> FnContractReport {
     let ensures = extract_contract_clauses(decl, "ensures");
     let requires = extract_contract_clauses(decl, "requires");
+
+    if let Some(vac_reason) = detect_vacuous_precondition(&requires) {
+        return FnContractReport {
+            file: file.to_string(),
+            name: fn_name.to_string(),
+            strength: ContractStrength::Vacuous,
+            reason: vac_reason,
+            ensures_count: ensures.len(),
+            requires_count: requires.len(),
+        };
+    }
 
     if ensures.is_empty() {
         if requires.is_empty() {
@@ -1169,5 +1405,30 @@ png_decoder_sound bs img h = grind
         assert_eq!(thms[0].category, "round_trip");
         assert_eq!(thms[1].name, "png_decoder_sound");
         assert_eq!(thms[1].category, "soundness");
+
+        // 11. Vacuous / unsatisfiable `requires` preconditions are graded Vacuous (never FullSpec!)
+        let r_vac_false = grade_pub_fn_decl(
+            "src/lib.rt",
+            "ex_falso",
+            "pub fn ex_falso(x: u64) -> u64\n  requires { ⊥ }\n  ensures { result ≡ x + 1 }",
+            &shape,
+        );
+        assert_eq!(r_vac_false.strength, ContractStrength::Vacuous);
+
+        let r_vac_bounds = grade_pub_fn_decl(
+            "src/lib.rt",
+            "impossible_range",
+            "pub fn impossible_range(x: u64) -> u64\n  requires { x > 10 }\n  requires { x < 5 }\n  ensures { result ≡ x }",
+            &shape,
+        );
+        assert_eq!(r_vac_bounds.strength, ContractStrength::Vacuous);
+
+        let r_vac_num = grade_pub_fn_decl(
+            "src/lib.rt",
+            "zero_eq_one",
+            "pub fn zero_eq_one(x: u64) -> u64\n  requires { 0 ≡ 1 }\n  ensures { result ≡ x }",
+            &shape,
+        );
+        assert_eq!(r_vac_num.strength, ContractStrength::Vacuous);
     }
 }

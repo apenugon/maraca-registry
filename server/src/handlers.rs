@@ -844,13 +844,32 @@ fn grade_tarball_publish_report(
             "Verified Binary",
             "Executable formally proved by Rattle + AnTT down to x86-64 machine code with 0 axioms and 0 proof holes.".to_string(),
         )
-    } else if pub_fn_count > 0 && full_spec_fn_count == pub_fn_count && vacuous_fn_count == 0 {
+    } else if pub_fn_count > 0
+        && full_spec_fn_count == pub_fn_count
+        && vacuous_fn_count == 0
+        && v.mutation_survived == 0
+    {
         (
             "full_spec",
             "Fully Spec-Verified",
             format!(
-                "Highest verification tier: all {}/{} public functions carry machine-checked, value-level AnTT specs (0 axioms, 0 proof holes).",
-                full_spec_fn_count, pub_fn_count
+                "Highest verification tier: all {}/{} public functions carry machine-checked, value-level AnTT specs (0 axioms, 0 proof holes{}).",
+                full_spec_fn_count,
+                pub_fn_count,
+                if v.mutation_tested > 0 {
+                    format!(", {}/{} proof mutants killed", v.mutation_killed, v.mutation_tested)
+                } else {
+                    String::new()
+                }
+            ),
+        )
+    } else if v.mutation_survived > 0 {
+        (
+            "partial_spec",
+            "Partial (Weak Contract — Mutant Survived)",
+            format!(
+                "Downgraded from full_spec: {}/{} sabotaged proof mutant(s) still passed AnTT verification. Strengthen ensures clauses so broken bodies cannot prove.",
+                v.mutation_survived, v.mutation_tested
             ),
         )
     } else if pub_fn_count > 0
@@ -3151,12 +3170,24 @@ pub async fn complete_world_target(
         return err_json(StatusCode::BAD_REQUEST, "seed has no published versions");
     };
     let v = &latest.verification;
-    if !v.proved || v.axioms > 0 || v.proof_holes > 0 {
+    if !v.proved
+        || v.axioms > 0
+        || v.proof_holes > 0
+        || v.unproved_fns > 0
+        || v.vacuous_preconditions > 0
+        || v.mutation_survived > 0
+    {
         return err_json(
             StatusCode::BAD_REQUEST,
             format!(
-                "seed `{seed_name}` v{} does not pass zero-trust verification (proved={}, axioms={}, holes={})",
-                latest.version, v.proved, v.axioms, v.proof_holes
+                "seed `{seed_name}` v{} does not pass zero-trust anti-gaming verification (proved={}, axioms={}, holes={}, unproved_fns={}, vacuous_requires={}, mutation_survived={})",
+                latest.version,
+                v.proved,
+                v.axioms,
+                v.proof_holes,
+                v.unproved_fns,
+                v.vacuous_preconditions,
+                v.mutation_survived
             ),
         );
     }
@@ -3178,13 +3209,20 @@ pub async fn complete_world_target(
         &tarball,
         v.tests_passed,
     );
-    if !eval.passed {
+    let oracle_res = crate::oracle::evaluate_target_oracle(
+        &target.id,
+        &tarball,
+        v.tests_passed,
+        v.mutation_survived,
+        v.vacuous_preconditions,
+    );
+    if !eval.passed || !oracle_res.passed {
         return (
             StatusCode::UNPROCESSABLE_ENTITY,
             Json(serde_json::json!({
                 "ok": false,
                 "error": format!(
-                    "target `{}` cannot be marked complete yet: satisfied {}/{} verification layers, {}/{} payload-bound full_spec fns, {}/{} standalone AnTT theorems, {}/{} sandbox tests. Record partial progress via /api/desk/release and keep building!",
+                    "target `{}` cannot be marked complete yet: satisfied {}/{} verification layers, {}/{} payload-bound full_spec fns, {}/{} standalone AnTT theorems, {}/{} sandbox tests, oracle `{}` {}/{}. Record partial progress via /api/desk/release and keep building!",
                     target.id,
                     eval.layers_satisfied,
                     eval.layers_total,
@@ -3194,8 +3232,12 @@ pub async fn complete_world_target(
                     eval.min_proved_theorems,
                     eval.tests_passed,
                     eval.min_tests_passed,
+                    oracle_res.suite,
+                    oracle_res.cases_passed,
+                    oracle_res.cases_total,
                 ),
                 "evaluation": eval,
+                "oracle": oracle_res,
             })),
         )
             .into_response();

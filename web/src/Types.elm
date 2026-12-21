@@ -184,6 +184,13 @@ type alias Verification =
     , rattle_version : String
     , compiler_sha256 : String
     , verified_at : String
+    , unsafe_blocks : Int
+    , extern_fns : Int
+    , unconfined_fns : Int
+    , core_kernel_verified : Bool
+    , mutation_tested : Int
+    , mutation_killed : Int
+    , mutation_survived : Int
     }
 
 
@@ -496,6 +503,13 @@ verificationDecoder =
         |> andMap (Json.field "rattle_version" Json.string)
         |> andMap (Json.field "compiler_sha256" Json.string)
         |> andMap (Json.field "verified_at" Json.string)
+        |> andMap (Json.oneOf [ Json.field "unsafe_blocks" Json.int, Json.succeed 0 ])
+        |> andMap (Json.oneOf [ Json.field "extern_fns" Json.int, Json.succeed 0 ])
+        |> andMap (Json.oneOf [ Json.field "unconfined_fns" Json.int, Json.succeed 0 ])
+        |> andMap (Json.oneOf [ Json.field "core_kernel_verified" Json.bool, Json.succeed False ])
+        |> andMap (Json.oneOf [ Json.field "mutation_tested" Json.int, Json.succeed 0 ])
+        |> andMap (Json.oneOf [ Json.field "mutation_killed" Json.int, Json.succeed 0 ])
+        |> andMap (Json.oneOf [ Json.field "mutation_survived" Json.int, Json.succeed 0 ])
 
 
 seedVersionDecoder : Json.Decoder SeedVersion

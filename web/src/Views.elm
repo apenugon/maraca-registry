@@ -1579,6 +1579,24 @@ fullCertificatePanel isRoot closure v maybeIface =
                 [ certCell "Verified Together" (if closure.verified_together then "Yes (same build)" else "No")
                 , certCell "Unproved Modules" (String.fromInt ver.unproved_modules)
                 , certCell "Proof Holes (Closure)" (String.fromInt closure.total_proof_holes)
+                , certCell "Unsafe / Extern FFI" (String.fromInt ver.unsafe_blocks ++ " unsafe · " ++ String.fromInt ver.extern_fns ++ " extern")
+                , certCell "Proof Mutation Check"
+                    (if ver.mutation_tested > 0 then
+                        String.fromInt ver.mutation_killed
+                            ++ "/"
+                            ++ String.fromInt ver.mutation_tested
+                            ++ " killed"
+                            ++ (if ver.mutation_survived > 0 then
+                                    " (" ++ String.fromInt ver.mutation_survived ++ " survived!)"
+
+                                else
+                                    " ✓"
+                               )
+
+                     else
+                        "Static + AnTT"
+                    )
+                , certCell "antt-core Proved Kernel" (if ver.core_kernel_verified then "Rechecked ✓" else if isRoot then "Pending" else "Rattle AnTT")
                 , certCell (if isRoot then "Declarations Admitted" else "Unit Tests Passed") (String.fromInt ver.tests_passed)
                 , certCell (if isRoot then "AnTT Modules" else "Spec Files") (String.fromInt ver.spec_files)
                 , certCell "Proof Files" (String.fromInt ver.proof_files)
