@@ -390,19 +390,30 @@ fn safe_extract_tarball(
 
 // ---------- Static Rattle + AnTT Anti-Gaming Audit (server-authoritative) ----------
 
-#[derive(Default)]
-struct ServerAudit {
-    spec_files: u64,
-    proof_files: u64,
-    unproved_modules: u64,
-    proof_holes: u64,
-    axioms: u64,
-    unsafe_blocks: u64,
-    extern_fns: u64,
-    unconfined_fns: u64,
-    unproved_fns: u64,
-    vacuous_preconditions: u64,
-    full_spec_fns: u64,
+#[derive(Debug, Default, Clone)]
+pub struct ServerAudit {
+    pub spec_files: u64,
+    pub proof_files: u64,
+    pub unproved_modules: u64,
+    pub proof_holes: u64,
+    pub axioms: u64,
+    pub unsafe_blocks: u64,
+    pub extern_fns: u64,
+    pub unconfined_fns: u64,
+    pub unproved_fns: u64,
+    pub vacuous_preconditions: u64,
+    pub full_spec_fns: u64,
+}
+
+/// Extract a `.tar.gz` seed tarball into a temporary directory and run the full
+/// server-authoritative static anti-gaming audit on it.
+pub fn audit_tarball_static(tarball: &[u8]) -> Result<ServerAudit> {
+    let dir = tempfile::tempdir()?;
+    safe_extract_tarball(tarball, dir.path(), true)
+        .map_err(|e| anyhow::anyhow!("{}", e.message))?;
+    let mut audit = ServerAudit::default();
+    audit_dir_recursive(dir.path(), dir.path(), &mut audit);
+    Ok(audit)
 }
 
 /// Strip `--` line comments, nested `{- ... -}` block comments, and string literals from AnTT source.
