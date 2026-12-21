@@ -2099,6 +2099,88 @@ impl Storage {
         })
     }
 
+    /// Cryptographically auto-claim unowned mirrored seeds whose `repository` URL matches
+    /// an OIDC-verified GitHub `owner/repo` slug. Seeds already owned by a registered user
+    /// (`owner_user_id IS NOT NULL`) are never touched.
+    pub fn auto_claim_mirrored_seeds_by_repo(
+        &self,
+        repository: &str,
+        seed_filter: Option<&str>,
+    ) -> Result<Vec<String>> {
+        let slug = repository.trim().trim_matches('/').to_ascii_lowercase();
+        if !slug.contains('/') {
+            return Ok(vec![]);
+        }
+        let now = now_rfc3339();
+        self.with_conn(|conn| {
+            let candidates: Vec<(String, String)> = {
+                let mut stmt = conn.prepare(
+                    "SELECT name, repository FROM seeds
+                     WHERE owner_user_id IS NULL AND repository != ''",
+                )?;
+                let rows = stmt
+                    .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+                    .collect::<std::result::Result<Vec<_>, _>>()?;
+                rows
+            };
+
+            let mut matched = Vec::new();
+            for (name, repo_url) in candidates {
+                if let Some(f) = seed_filter {
+                    if !f.is_empty() && f != name {
+                        continue;
+                    }
+                }
+                let norm = repo_url
+                    .trim()
+                    .trim_end_matches('/')
+                    .trim_end_matches(".git")
+                    .to_ascii_lowercase();
+                let expected_https = format!("https://github.com/{slug}");
+                let expected_http = format!("http://github.com/{slug}");
+                if norm == expected_https || norm == expected_http {
+                    matched.push(name);
+                }
+            }
+            if matched.is_empty() {
+                return Ok(vec![]);
+            }
+
+            let tx = conn.transaction()?;
+            let mut claimed = Vec::new();
+            for seed_name in matched {
+                let inserted = tx.execute(
+                    "INSERT OR IGNORE INTO trusted_publishers
+                     (seed_name, provider, repository, workflow, environment, created_by_user_id, created_at)
+                     VALUES (?1, 'github', ?2, '', '', NULL, ?3)",
+                    params![seed_name, repository.trim(), now],
+                )?;
+                if inserted > 0 {
+                    let payload = serde_json::json!({
+                        "provider": "github",
+                        "repository": repository.trim(),
+                        "method": "oidc_mirror_auto_claim",
+                    })
+                    .to_string();
+                    let sha = sha256_hex(format!("claim:{}:{}", seed_name, repository.trim()).as_bytes());
+                    Self::append_tlog_tx(
+                        &tx,
+                        &now,
+                        "claim",
+                        &seed_name,
+                        "oidc",
+                        &sha,
+                        &format!("oidc:{}", repository.trim()),
+                        &payload,
+                    )?;
+                    claimed.push(seed_name);
+                }
+            }
+            tx.commit()?;
+            Ok(claimed)
+        })
+    }
+
     pub fn mint_oidc_token(
         &self,
         repository: &str,

@@ -66,6 +66,7 @@ type alias Data =
     , seedInterface : Maybe SeedInterfaceData
     , seedBenchmarks : List BenchmarkRun
     , detailTab : DetailTab
+    , showClaimPanel : Bool
     , toolchains : List Toolchain
     , transparencyLog : Maybe LogEntriesResponse
     , copiedCmd : Maybe String
@@ -386,6 +387,7 @@ type Msg
     | FilterByKeyword Route String
     | SortChanged SortKey
     | SelectDetailTab DetailTab
+    | ToggleClaimPanel
     | NavigateTo Route
     | CopyInstall String
     | CopyDone Bool

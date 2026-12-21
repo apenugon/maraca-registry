@@ -4257,6 +4257,24 @@ pub async fn oidc_github_exchange(
         }
     };
 
+    let seed_filter = if req.seed.trim().is_empty() {
+        None
+    } else {
+        Some(req.seed.trim())
+    };
+    let claimed_mirrors = match state
+        .storage
+        .auto_claim_mirrored_seeds_by_repo(&claims.repository, seed_filter)
+    {
+        Ok(c) => c,
+        Err(e) => {
+            return err_json(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("mirror auto-claim error: {e}"),
+            );
+        }
+    };
+
     let rules = match state
         .storage
         .find_trusted_publishers_by_repo(&claims.repository)
@@ -4299,6 +4317,7 @@ pub async fn oidc_github_exchange(
             "provider": "github",
             "repository": claims.repository,
             "allowed_seeds": allowed_seeds,
+            "claimed_mirrors": claimed_mirrors,
         }))
         .into_response(),
         Err(e) => err_json(

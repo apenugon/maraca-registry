@@ -263,6 +263,7 @@ emptyData route =
     , seedInterface = Nothing
     , seedBenchmarks = []
     , detailTab = TabReadme
+    , showClaimPanel = False
     , toolchains = []
     , transparencyLog = Nothing
     , copiedCmd = Nothing
@@ -415,7 +416,7 @@ readyUpdate key msg data =
             ( Ready key data, Cmd.none )
 
         GotSeedDetail (Ok detail) ->
-            ( Ready key { data | seedDetail = Loaded detail }, Cmd.none )
+            ( Ready key { data | seedDetail = Loaded detail, showClaimPanel = False }, Cmd.none )
 
         GotSeedDetail (Err err) ->
             ( Ready key { data | seedDetail = DetailFailed err }, Cmd.none )
@@ -521,6 +522,9 @@ readyUpdate key msg data =
 
         SelectDetailTab tab ->
             ( Ready key { data | detailTab = tab }, Cmd.none )
+
+        ToggleClaimPanel ->
+            ( Ready key { data | showClaimPanel = not data.showClaimPanel }, Cmd.none )
 
         CopyInstall cmd ->
             ( Ready key { data | copiedCmd = Just cmd }, copyToClipboard cmd )

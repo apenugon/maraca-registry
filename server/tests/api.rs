@@ -1390,4 +1390,92 @@ async fn trusted_publishers_and_scoped_oidc_tokens_enforce_seed_scope() {
     assert_eq!(resp.status(), StatusCode::OK);
 }
 
+#[tokio::test]
+async fn oidc_auto_claims_unowned_github_mirror_and_protects_owned_seeds() {
+    let dir = tempfile::tempdir().unwrap();
+    let storage = Storage::new(dir.path().to_path_buf());
+    storage.load().await.unwrap();
+    let app = build_app(
+        storage.clone(),
+        Arc::new(AppConfig {
+            auth_token: Some("admin-secret".to_string()),
+        }),
+        dir.path().to_str().unwrap(),
+    );
+
+    // 1. Admin publishes an unowned GitHub mirror (`owner_user_id = NULL`)
+    let tar = make_lib_tarball("pub fn mirrored() -> u64 { 1 }\n");
+    let sha = sha256(&tar);
+    let mut mirror_body: serde_json::Value =
+        serde_json::from_str(&publish_body("qoi_mirror", "0.1.0", &tar, &sha)).unwrap();
+    mirror_body["repository"] = serde_json::json!("https://github.com/upstream-dev/qoi-rattle");
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::put("/api/v1/seeds/publish")
+                .header("content-type", "application/json")
+                .header("authorization", "Bearer admin-secret")
+                .body(Body::from(mirror_body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+
+    // 2. Registered user Alice publishes an owned seed with the same GitHub repo
+    let reg_resp = app
+        .clone()
+        .oneshot(
+            Request::post("/api/v1/auth/register")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::json!({"username":"alice","email":"a@e.com","password":"password123"})
+                        .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let alice_tok = serde_json::from_str::<serde_json::Value>(&body_string(reg_resp).await)
+        .unwrap()["session_token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let mut owned_body: serde_json::Value =
+        serde_json::from_str(&publish_body("alice_owned", "0.1.0", &tar, &sha)).unwrap();
+    owned_body["repository"] = serde_json::json!("https://github.com/upstream-dev/qoi-rattle");
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::put("/api/v1/seeds/publish")
+                .header("content-type", "application/json")
+                .header("authorization", format!("Bearer {alice_tok}"))
+                .body(Body::from(owned_body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+
+    // 3. Auto-claim for `upstream-dev/qoi-rattle` claims ONLY the unowned mirror, NOT alice_owned
+    let claimed = storage
+        .auto_claim_mirrored_seeds_by_repo("upstream-dev/qoi-rattle", None)
+        .unwrap();
+    assert_eq!(claimed, vec!["qoi_mirror".to_string()]);
+
+    // Idempotent on second call
+    let claimed_again = storage
+        .auto_claim_mirrored_seeds_by_repo("upstream-dev/qoi-rattle", None)
+        .unwrap();
+    assert!(claimed_again.is_empty());
+
+    // Trusted publisher rule was created and transparency log recorded the `claim` event
+    let rules = storage.find_trusted_publishers_by_repo("upstream-dev/qoi-rattle").unwrap();
+    assert_eq!(rules.len(), 1);
+    assert_eq!(rules[0].seed_name, "qoi_mirror");
+    let (_total, entries) = storage.list_log_entries(10, 0, false).unwrap();
+    assert!(entries.iter().any(|e| e.kind == "claim" && e.subject == "qoi_mirror"));
+}
+
 

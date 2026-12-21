@@ -5,6 +5,7 @@ import Html.Attributes exposing (..)
 import Html.Events exposing (on, onClick, onInput, onSubmit)
 import Json.Decode as Decode
 import Types exposing (..)
+import Url
 
 
 
@@ -1099,6 +1100,7 @@ detailView model d =
                     [ copySnippet model.copiedCmd cmd ]
                 ]
             ]
+        , mirrorClaimBanner model d
         , div [ class "tabs-bar" ]
             [ div [ class "tabs-inner" ]
                 [ tabBtn model.detailTab TabReadme "Readme"
@@ -1173,7 +1175,7 @@ detailView model d =
                         div []
                             [ p [ class "side-note" ] [ text "Run the following maraca command in your project directory:" ]
                             , copySnippet model.copiedCmd cmd
-                            , p [ class "side-note" ] [ text "Or add the following line to your Seed.toml:" ]
+                            , p [ class "side-note" ] [ text "Or add the following line to your maraca.toml:" ]
                             , pre [ class "toml-box" ]
                                 [ text (d.name ++ " = \"" ++ d.latest_version ++ "\"") ]
                             ]
@@ -1252,6 +1254,107 @@ detailView model d =
                 ]
             ]
         ]
+
+
+mirroredGitHubSlug : SeedDetailData -> Maybe String
+mirroredGitHubSlug d =
+    let
+        trimmed =
+            String.trim d.repository
+
+        cleaned =
+            if String.endsWith ".git" trimmed then
+                String.dropRight 4 trimmed
+
+            else if String.endsWith "/" trimmed then
+                String.dropRight 1 trimmed
+
+            else
+                trimmed
+    in
+    if d.owner == "maraca-official" && String.startsWith "https://github.com/" cleaned && not (String.startsWith "https://github.com/apenugon/" cleaned) then
+        let
+            slug =
+                String.dropLeft (String.length "https://github.com/") cleaned
+        in
+        if String.contains "/" slug then
+            Just slug
+
+        else
+            Nothing
+
+    else
+        Nothing
+
+
+mirrorClaimBanner : Data -> SeedDetailData -> Html Msg
+mirrorClaimBanner model d =
+    case mirroredGitHubSlug d of
+        Nothing ->
+            text ""
+
+        Just slug ->
+            let
+                issueUrl =
+                    "https://github.com/apenugon/maraca-registry/issues/new?title="
+                        ++ Url.percentEncode ("[Claim / Removal] " ++ d.name ++ " (" ++ slug ++ ")")
+                        ++ "&body="
+                        ++ Url.percentEncode ("Upstream repository: https://github.com/" ++ slug ++ "\nSeed on maraca.dev: https://maraca.dev/#/seeds/" ++ d.name ++ "\n\nRequest (claim ownership / transfer to maraca.dev username / remove mirror):")
+            in
+            div [ class "mirror-banner-wrap" ]
+                [ div [ class "container" ]
+                    [ div [ class "mirror-banner-row" ]
+                        [ div [ class "mirror-banner-left" ]
+                            [ span [ class "mirror-pill" ] [ text "GitHub Mirror" ]
+                            , span []
+                                [ text "Indexed & sandbox-verified from "
+                                , a [ href d.repository, target "_blank", class "inline-link" ] [ text slug ]
+                                , text " with unmodified proofs — not submitted by its author."
+                                ]
+                            ]
+                        , button [ class "mirror-claim-btn", type_ "button", onClick ToggleClaimPanel ]
+                            [ text
+                                (if model.showClaimPanel then
+                                    "Hide claim options"
+
+                                 else
+                                    "Author? Claim or remove"
+                                )
+                            ]
+                        ]
+                    , if model.showClaimPanel then
+                        div [ class "mirror-claim-panel" ]
+                            [ div [ class "mirror-claim-grid" ]
+                                [ div [ class "mirror-claim-card" ]
+                                    [ h4 [] [ text "1. Instant cryptographic claim via GitHub Actions OIDC" ]
+                                    , p []
+                                        [ text "No login or admin approval needed. Run "
+                                        , code [] [ text "maraca publish --oidc" ]
+                                        , text " from a GitHub Actions workflow in "
+                                        , code [] [ text slug ]
+                                        , text " (with "
+                                        , code [] [ text "id-token: write" ]
+                                        , text "). maraca.dev verifies GitHub's RS256 OIDC signature, transfers publishing rights to your repo automatically, and records the claim in the signed transparency log."
+                                        ]
+                                    , copySnippet model.copiedCmd "maraca init --ci && maraca publish --oidc"
+                                    ]
+                                , div [ class "mirror-claim-card" ]
+                                    [ h4 [] [ text "2. Transfer to an account or request removal" ]
+                                    , p []
+                                        [ text "Prefer to manage "
+                                        , code [] [ text d.name ]
+                                        , text " under a maraca.dev user account, or want this mirror taken down immediately? Open a 1-click request from your GitHub account."
+                                        ]
+                                    , a [ class "btn-secondary-full", href issueUrl, target "_blank" ]
+                                        [ text "Open claim / removal request on GitHub ↗" ]
+                                    ]
+                                ]
+                            ]
+
+                      else
+                        text ""
+                    ]
+                ]
 
 
 tabBtn : DetailTab -> DetailTab -> String -> Html Msg
