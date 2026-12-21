@@ -746,7 +746,7 @@ viewForm formOpen form onFormChange successMsg errorMsg submitMsg cancelMsg =
     if not formOpen && successMsg == Nothing then
         text ""
     else
-        div [ class "form-section" ]
+        div [ class "form-section", id "propose-form" ]
             [ case successMsg of
                 Just msg ->
                     div [ class "banner banner--success" ] [ text msg ]
@@ -768,6 +768,7 @@ viewForm formOpen form onFormChange successMsg errorMsg submitMsg cancelMsg =
                             [ label [ class "form-label" ] [ text "Name *" ]
                             , input
                                 [ class "form-input"
+                                , id "propose-name-input"
                                 , type_ "text"
                                 , value form.name
                                 , placeholder "e.g. Wayland Compositor, SQLite B-Tree, HTML5 Parser"

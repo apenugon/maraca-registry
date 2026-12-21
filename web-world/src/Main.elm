@@ -15,6 +15,7 @@ import Views exposing (..)
 
 
 port copyToClipboard : String -> Cmd msg
+port scrollToElement : String -> Cmd msg
 
 
 
@@ -88,6 +89,7 @@ type Msg
     = GotWorld (Result Http.Error World)
     | SetFilters Filters
     | SetCategory (Maybe String)
+    | OpenProposeForm
     | ToggleForm
     | SetForm (SubmissionForm -> SubmissionForm)
     | SubmitForm
@@ -127,6 +129,11 @@ update msg model =
                 f = model.filters
             in
             ( { model | filters = { f | category = cat } }, Cmd.none )
+
+        OpenProposeForm ->
+            ( { model | formOpen = True, submitSuccess = Nothing, submitError = Nothing }
+            , scrollToElement "propose-form"
+            )
 
         ToggleForm ->
             ( { model | formOpen = not model.formOpen }, Cmd.none )
@@ -361,7 +368,7 @@ view model =
             div [ class "loading-bar" ] [ text "Loading bounty board..." ]
           else
             text ""
-        , viewNavbar provedCount model.world.total ToggleForm ToggleDeskDrawer
+        , viewNavbar provedCount model.world.total OpenProposeForm ToggleDeskDrawer
         , viewHero
             CopyToClipboard
             model.copyFeedback
@@ -371,7 +378,7 @@ view model =
             ToggleDeskDrawer
             model.selectedPromptIndex
             SetPromptIndex
-            ToggleForm
+            OpenProposeForm
         , viewVerifiedShowcase
             model.world.targets
             provedCount
