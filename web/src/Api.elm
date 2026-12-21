@@ -9,6 +9,7 @@ module Api exposing
     , fetchSeeds
     , fetchTokens
     , fetchToolchains
+    , fetchTransparencyLog
     , loginUser
     , logoutUser
     , registerUser
@@ -155,6 +156,14 @@ fetchToolchains toMsg =
     Http.get
         { url = apiUrl [ "toolchains" ] []
         , expect = Http.expectJson toMsg toolchainResponseDecoder
+        }
+
+
+fetchTransparencyLog : (Result Http.Error LogEntriesResponse -> msg) -> Cmd msg
+fetchTransparencyLog toMsg =
+    Http.get
+        { url = apiUrl [ "log", "entries" ] [ UB.string "limit" "50" ]
+        , expect = Http.expectJson toMsg logEntriesResponseDecoder
         }
 
 

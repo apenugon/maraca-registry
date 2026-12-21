@@ -96,6 +96,9 @@ routeToHash r =
         Toolchains ->
             "#/toolchains"
 
+        TransparencyLog ->
+            "#/log"
+
         QuickStart ->
             "#/quickstart"
 
@@ -251,6 +254,7 @@ topHeader model =
                 , topLink model.route Programs "Programs"
                 , topLink model.route Roots "Roots"
                 , topLink model.route Toolchains "Toolchains"
+                , topLink model.route TransparencyLog "Log"
                 , topLink model.route QuickStart "Docs"
                 , a [ class "topbar-link topbar-gh", href "https://discord.gg/ZqFTvpWVJ", target "_blank" ] [ text "Discord ↗" ]
                 , a [ class "topbar-link topbar-gh", href "https://github.com/apenugon/maraca", target "_blank" ] [ text "GitHub ↗" ]
@@ -316,6 +320,9 @@ pageView model =
 
         Toolchains ->
             toolchainsView model
+
+        TransparencyLog ->
+            transparencyLogView model
 
         QuickStart ->
             docsView model
@@ -3102,5 +3109,148 @@ tokenRowView tok =
                 ]
                 [ text "Revoke" ]
         ]
+
+
+transparencyLogView : Data -> Html Msg
+transparencyLogView model =
+    div [ class "container" ]
+        [ div [ class "page-head" ]
+            [ h1 [] [ text "Signed Transparency Log & Supply-Chain Security" ]
+            , p [ class "page-sub" ]
+                [ text "Every package publish, yank, and toolchain release on maraca.dev is recorded in an immutable append-only log committed into an RFC 6962 SHA-256 Merkle tree and signed with Ed25519." ]
+            ]
+        , case model.transparencyLog of
+            Nothing ->
+                div [ class "state-box" ] [ text "Loading signed checkpoint and transparency log entries…" ]
+
+            Just logData ->
+                let
+                    cp =
+                        logData.checkpoint
+                in
+                div []
+                    [ div [ class "card", style "margin-bottom" "1.25rem", style "padding" "1.25rem" ]
+                        [ div [ style "display" "flex", style "justify-content" "space-between", style "align-items" "center", style "flex-wrap" "wrap", style "gap" "0.75rem", style "margin-bottom" "0.75rem" ]
+                            [ h2 [ style "margin" "0" ] [ text "Latest Signed Ed25519 Checkpoint" ]
+                            , span [ class "proof-inline proof-ok" ]
+                                [ text ("✓ " ++ String.fromInt cp.tree_size ++ " immutable entries · Key " ++ cp.key_id) ]
+                            ]
+                        , div [ style "display" "grid", style "grid-template-columns" "repeat(auto-fit, minmax(220px, 1fr))", style "gap" "0.75rem", style "font-size" "0.9rem", style "margin-bottom" "1rem" ]
+                            [ div []
+                                [ div [ style "color" "var(--muted)", style "font-size" "0.8rem" ] [ text "Origin" ]
+                                , code [] [ text cp.origin ]
+                                ]
+                            , div []
+                                [ div [ style "color" "var(--muted)", style "font-size" "0.8rem" ] [ text "RFC 6962 Merkle Root (SHA-256)" ]
+                                , code [ title cp.root_hash ] [ text (shortHash cp.root_hash) ]
+                                ]
+                            , div []
+                                [ div [ style "color" "var(--muted)", style "font-size" "0.8rem" ] [ text "Ed25519 Public Key" ]
+                                , code [ title cp.public_key_hex ] [ text (shortHash cp.public_key_hex) ]
+                                ]
+                            , div []
+                                [ div [ style "color" "var(--muted)", style "font-size" "0.8rem" ] [ text "Ed25519 Signature" ]
+                                , code [ title cp.signature_hex ] [ text (shortHash cp.signature_hex) ]
+                                ]
+                            ]
+                        , div [ style "margin-bottom" "0.75rem" ]
+                            [ div [ style "font-size" "0.85rem", style "color" "var(--muted)", style "margin-bottom" "0.35rem" ]
+                                [ text "Verify your lockfile's Ed25519 checkpoint and RFC 6962 Merkle inclusion proofs locally:" ]
+                            , copySnippet model.copiedCmd "maraca verify-log"
+                            ]
+                        , div [ style "display" "flex", style "gap" "1rem", style "flex-wrap" "wrap", style "font-size" "0.85rem" ]
+                            [ a [ href "/api/v1/log/checkpoint", target "_blank" ] [ text "Checkpoint JSON ↗" ]
+                            , a [ href "/api/v1/log/entries?limit=50", target "_blank" ] [ text "Entries JSON ↗" ]
+                            ]
+                        ]
+                    , div [ class "card", style "margin-bottom" "1.25rem", style "padding" "1.25rem" ]
+                        [ h2 [ style "margin-top" "0", style "margin-bottom" "0.5rem" ] [ text "Secretless GitHub Actions OIDC & Release Cooldowns" ]
+                        , p [ style "margin-top" "0", style "color" "var(--muted)", style "font-size" "0.92rem" ]
+                            [ text "Publish from GitHub Actions with zero stored secrets using OIDC trusted publishing, and enforce a supply-chain cooldown window ("
+                            , code [] [ text "cooldown_hours = 72" ]
+                            , text ") in "
+                            , code [] [ text "maraca.toml" ]
+                            , text "."
+                            ]
+                        , div [ style "display" "grid", style "grid-template-columns" "repeat(auto-fit, minmax(280px, 1fr))", style "gap" "0.75rem" ]
+                            [ div []
+                                [ div [ style "font-size" "0.8rem", style "color" "var(--muted)", style "margin-bottom" "0.3rem" ] [ text "1. Link GitHub repo & generate OIDC workflow" ]
+                                , copySnippet model.copiedCmd "maraca init --ci && maraca trust add my_seed --repo owner/repo"
+                                ]
+                            , div []
+                                [ div [ style "font-size" "0.8rem", style "color" "var(--muted)", style "margin-bottom" "0.3rem" ] [ text "2. Enforce 72h supply-chain cooldown on add" ]
+                                , copySnippet model.copiedCmd "maraca add my_seed --cooldown 72"
+                                ]
+                            ]
+                        ]
+                    , div [ class "card", style "padding" "1.25rem", style "overflow-x" "auto" ]
+                        [ h2 [ style "margin-top" "0", style "margin-bottom" "0.75rem" ]
+                            [ text ("Recent Log Entries (showing " ++ String.fromInt (List.length logData.entries) ++ " of " ++ String.fromInt logData.total ++ ")") ]
+                        , table [ style "width" "100%", style "border-collapse" "collapse", style "font-size" "0.88rem" ]
+                            [ thead []
+                                [ tr [ style "text-align" "left", style "border-bottom" "1px solid var(--border)" ]
+                                    [ th [ style "padding" "0.5rem 0.6rem" ] [ text "#" ]
+                                    , th [ style "padding" "0.5rem 0.6rem" ] [ text "Event" ]
+                                    , th [ style "padding" "0.5rem 0.6rem" ] [ text "Package / Target" ]
+                                    , th [ style "padding" "0.5rem 0.6rem" ] [ text "Actor" ]
+                                    , th [ style "padding" "0.5rem 0.6rem" ] [ text "Tarball SHA-256" ]
+                                    , th [ style "padding" "0.5rem 0.6rem" ] [ text "Timestamp" ]
+                                    , th [ style "padding" "0.5rem 0.6rem" ] [ text "Merkle Proof" ]
+                                    ]
+                                ]
+                            , tbody []
+                                (List.map
+                                    (\e ->
+                                        tr [ style "border-bottom" "1px solid var(--border)" ]
+                                            [ td [ style "padding" "0.45rem 0.6rem" ] [ code [] [ text (String.fromInt e.seq) ] ]
+                                            , td [ style "padding" "0.45rem 0.6rem" ]
+                                                [ span
+                                                    [ class
+                                                        (if e.kind == "publish" then
+                                                            "kind-pill kind-lib"
+
+                                                         else if e.kind == "toolchain" then
+                                                            "kind-pill kind-root"
+
+                                                         else
+                                                            "kind-pill kind-bin"
+                                                        )
+                                                    ]
+                                                    [ text e.kind ]
+                                                ]
+                                            , td [ style "padding" "0.45rem 0.6rem" ]
+                                                [ if e.kind == "publish" then
+                                                    a [ href ("#/seeds/" ++ e.subject), onClick (NavigateTo (SeedDetail e.subject)) ]
+                                                        [ text (e.subject ++ "@" ++ e.version) ]
+
+                                                  else
+                                                    text (e.subject ++ "@" ++ e.version)
+                                                ]
+                                            , td [ style "padding" "0.45rem 0.6rem" ] [ text e.actor ]
+                                            , td [ style "padding" "0.45rem 0.6rem" ]
+                                                [ code [ title e.sha256 ]
+                                                    [ text
+                                                        (if String.isEmpty e.sha256 then
+                                                            "—"
+
+                                                         else
+                                                            shortHash e.sha256
+                                                        )
+                                                    ]
+                                                ]
+                                            , td [ style "padding" "0.45rem 0.6rem", style "white-space" "nowrap" ] [ text (shortTimestamp e.ts) ]
+                                            , td [ style "padding" "0.45rem 0.6rem" ]
+                                                [ a [ href ("/api/v1/log/entries/" ++ String.fromInt e.seq), target "_blank" ]
+                                                    [ text "Proof ↗" ]
+                                                ]
+                                            ]
+                                    )
+                                    logData.entries
+                                )
+                            ]
+                        ]
+                    ]
+        ]
+
 
 

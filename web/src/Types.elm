@@ -14,6 +14,7 @@ type Route
     | Roots
     | SeedDetail String
     | Toolchains
+    | TransparencyLog
     | QuickStart
     | Account
 
@@ -66,6 +67,7 @@ type alias Data =
     , seedBenchmarks : List BenchmarkRun
     , detailTab : DetailTab
     , toolchains : List Toolchain
+    , transparencyLog : Maybe LogEntriesResponse
     , copiedCmd : Maybe String
     , seedRequest : Int
     , sessionToken : Maybe String
@@ -336,6 +338,36 @@ type alias SeedInterfaceData =
     }
 
 
+type alias SignedCheckpoint =
+    { origin : String
+    , tree_size : Int
+    , root_hash : String
+    , key_id : String
+    , public_key_hex : String
+    , signature_hex : String
+    , signed_at : String
+    }
+
+
+type alias LogEntry =
+    { seq : Int
+    , ts : String
+    , kind : String
+    , subject : String
+    , version : String
+    , sha256 : String
+    , actor : String
+    , leaf_hash : String
+    }
+
+
+type alias LogEntriesResponse =
+    { checkpoint : SignedCheckpoint
+    , total : Int
+    , entries : List LogEntry
+    }
+
+
 type Msg
     = NoOp
     | GotHealth (Result Http.Error Health)
@@ -345,6 +377,7 @@ type Msg
     | GotSeedInterface (Result Http.Error SeedInterfaceData)
     | GotSeedBenchmarks (Result Http.Error BenchmarksResponse)
     | GotToolchains (Result Http.Error ToolchainResponse)
+    | GotTransparencyLog (Result Http.Error LogEntriesResponse)
     | QueryChanged String
     | SubmitSearch
     | ToggleVerifiedOnly
@@ -660,3 +693,36 @@ seedInterfaceDecoder =
         |> andMap (Json.field "proof_summary" proofSummaryDecoder)
         |> andMap (Json.field "specs" (Json.list specFileDecoder))
         |> andMap (Json.field "specs_truncated" Json.bool)
+
+
+signedCheckpointDecoder : Json.Decoder SignedCheckpoint
+signedCheckpointDecoder =
+    Json.succeed SignedCheckpoint
+        |> andMap (Json.field "origin" Json.string)
+        |> andMap (Json.field "tree_size" Json.int)
+        |> andMap (Json.field "root_hash" Json.string)
+        |> andMap (Json.field "key_id" Json.string)
+        |> andMap (Json.field "public_key_hex" Json.string)
+        |> andMap (Json.field "signature_hex" Json.string)
+        |> andMap (Json.field "signed_at" Json.string)
+
+
+logEntryDecoder : Json.Decoder LogEntry
+logEntryDecoder =
+    Json.succeed LogEntry
+        |> andMap (Json.field "seq" Json.int)
+        |> andMap (Json.field "ts" Json.string)
+        |> andMap (Json.field "kind" Json.string)
+        |> andMap (Json.field "subject" Json.string)
+        |> andMap (Json.field "version" Json.string)
+        |> andMap (Json.field "sha256" Json.string)
+        |> andMap (Json.field "actor" Json.string)
+        |> andMap (Json.field "leaf_hash" Json.string)
+
+
+logEntriesResponseDecoder : Json.Decoder LogEntriesResponse
+logEntriesResponseDecoder =
+    Json.map3 LogEntriesResponse
+        (Json.field "checkpoint" signedCheckpointDecoder)
+        (Json.field "total" Json.int)
+        (Json.field "entries" (Json.list logEntryDecoder))

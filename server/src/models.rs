@@ -349,6 +349,11 @@ pub enum AuthIdentity {
         username: String,
         is_admin: bool,
     },
+    /// Authenticated via a short-lived GitHub Actions OIDC publish token.
+    Oidc {
+        repository: String,
+        allowed_seeds: Vec<String>,
+    },
 }
 
 impl AuthIdentity {
@@ -356,6 +361,7 @@ impl AuthIdentity {
         match self {
             AuthIdentity::StaticAdmin => true,
             AuthIdentity::User { is_admin, .. } => *is_admin,
+            AuthIdentity::Oidc { .. } => false,
         }
     }
 
@@ -363,6 +369,7 @@ impl AuthIdentity {
         match self {
             AuthIdentity::StaticAdmin => None,
             AuthIdentity::User { user_id, .. } => Some(*user_id),
+            AuthIdentity::Oidc { .. } => None,
         }
     }
 
@@ -370,6 +377,16 @@ impl AuthIdentity {
         match self {
             AuthIdentity::StaticAdmin => "admin",
             AuthIdentity::User { username, .. } => username.as_str(),
+            AuthIdentity::Oidc { repository, .. } => repository.as_str(),
+        }
+    }
+
+    pub fn is_oidc_allowed_for(&self, seed_name: &str) -> Option<bool> {
+        match self {
+            AuthIdentity::Oidc { allowed_seeds, .. } => {
+                Some(allowed_seeds.iter().any(|s| s == seed_name))
+            }
+            _ => None,
         }
     }
 }

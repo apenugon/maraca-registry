@@ -19,6 +19,8 @@ use crate::models::{
     Dependency, Seed, SeedVersion, ToolchainRelease, UserProfile, UserPublic, Verification,
     WorldLeaseRecord, WorldTargetRecord,
 };
+use crate::oidc::TrustedPublisher;
+use crate::tlog::{self, InclusionProof, LogEntry, SignedCheckpoint};
 
 #[derive(Debug)]
 pub enum PublishOwnerError {
@@ -200,6 +202,41 @@ CREATE TABLE IF NOT EXISTS world_leases (
 );
 CREATE INDEX IF NOT EXISTS idx_world_leases_target ON world_leases(target_id, status);
 CREATE INDEX IF NOT EXISTS idx_world_leases_status_exp ON world_leases(status, expires_at);
+
+CREATE TABLE IF NOT EXISTS transparency_log (
+    seq          INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts           TEXT NOT NULL,
+    kind         TEXT NOT NULL,
+    subject      TEXT NOT NULL,
+    version      TEXT NOT NULL,
+    sha256       TEXT NOT NULL,
+    actor        TEXT NOT NULL,
+    payload_json TEXT NOT NULL DEFAULT '{}',
+    leaf_hash    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_tlog_subject_ver ON transparency_log(subject, version, seq DESC);
+
+CREATE TABLE IF NOT EXISTS trusted_publishers (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    seed_name          TEXT NOT NULL,
+    provider           TEXT NOT NULL DEFAULT 'github',
+    repository         TEXT NOT NULL,
+    workflow           TEXT NOT NULL DEFAULT '',
+    environment        TEXT NOT NULL DEFAULT '',
+    created_by_user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+    created_at         TEXT NOT NULL,
+    UNIQUE(seed_name, provider, repository, workflow, environment)
+);
+CREATE INDEX IF NOT EXISTS idx_trusted_pub_seed ON trusted_publishers(seed_name);
+CREATE INDEX IF NOT EXISTS idx_trusted_pub_repo ON trusted_publishers(LOWER(repository));
+
+CREATE TABLE IF NOT EXISTS oidc_tokens (
+    token_hash         TEXT PRIMARY KEY,
+    repository         TEXT NOT NULL,
+    allowed_seeds_json TEXT NOT NULL,
+    created_at         TEXT NOT NULL,
+    expires_at         TEXT NOT NULL
+);
 "#;
 
 impl Storage {
@@ -239,7 +276,7 @@ impl Storage {
             let _ = std::fs::create_dir_all(self.data_dir.join("blobs/seeds"));
             let _ = std::fs::create_dir_all(self.data_dir.join("blobs/toolchains"));
             let db_path = self.db_path();
-            let conn = Connection::open(&db_path)
+            let mut conn = Connection::open(&db_path)
                 .with_context(|| format!("opening SQLite DB at {}", db_path.display()))?;
             conn.execute_batch(SCHEMA_SQL)
                 .context("initializing SQLite schema")?;
@@ -251,6 +288,7 @@ impl Storage {
                 "INSERT OR IGNORE INTO meta (key, value) VALUES ('total_downloads', '0')",
                 [],
             )?;
+            Self::backfill_transparency_log_if_empty(&mut conn)?;
             *guard = Some(conn);
         }
         let conn = guard.as_mut().unwrap();
@@ -358,6 +396,7 @@ impl Storage {
             "INSERT OR IGNORE INTO meta (key, value) VALUES ('total_downloads', '0')",
             [],
         )?;
+        Self::backfill_transparency_log_if_empty(&mut conn)?;
 
         let mut guard = self
             .conn
@@ -514,6 +553,25 @@ impl Storage {
                     user_id,
                     username,
                     is_admin: is_admin != 0 || scope == "admin",
+                }));
+            }
+
+            // Check short-lived OIDC publish tokens.
+            let oidc_row: Option<(String, String)> = conn
+                .query_row(
+                    "SELECT repository, allowed_seeds_json
+                     FROM oidc_tokens
+                     WHERE token_hash = ?1 AND expires_at > ?2",
+                    params![hash, now],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()?;
+            if let Some((repository, seeds_json)) = oidc_row {
+                let allowed_seeds: Vec<String> =
+                    serde_json::from_str(&seeds_json).unwrap_or_default();
+                return Ok(Some(AuthIdentity::Oidc {
+                    repository,
+                    allowed_seeds,
                 }));
             }
 
@@ -751,9 +809,20 @@ impl Storage {
                 )
                 .optional()?;
 
+            if let Some(auth) = publisher {
+                if let Some(allowed) = auth.is_oidc_allowed_for(name) {
+                    if !allowed {
+                        return Ok(Err(PublishOwnerError::OwnedByOther(format!(
+                            "OIDC token for {} is not a trusted publisher for `{name}`",
+                            auth.username()
+                        ))));
+                    }
+                }
+            }
+
             if let Some((owner_id, owner_name)) = existing_owner {
                 if let Some(auth) = publisher {
-                    if !auth.is_admin() {
+                    if !auth.is_admin() && auth.is_oidc_allowed_for(name).is_none() {
                         match owner_id {
                             Some(oid) if Some(oid) == auth.user_id() => {}
                             Some(_) => {
@@ -784,7 +853,20 @@ impl Storage {
                     ],
                 )?;
             } else {
-                let owner_uid = publisher.and_then(|p| p.user_id());
+                let owner_uid = match publisher.and_then(|p| p.user_id()) {
+                    Some(uid) => Some(uid),
+                    None if publisher.and_then(|p| p.is_oidc_allowed_for(name)).is_some() => tx
+                        .query_row(
+                            "SELECT created_by_user_id FROM trusted_publishers
+                             WHERE seed_name = ?1 AND created_by_user_id IS NOT NULL
+                             ORDER BY id ASC LIMIT 1",
+                            params![name],
+                            |r| r.get::<_, Option<i64>>(0),
+                        )
+                        .optional()?
+                        .flatten(),
+                    None => None,
+                };
                 tx.execute(
                     "INSERT INTO seeds
                      (name, kind, description, license, repository, keywords_json, downloads, readme, owner_user_id, updated_at)
@@ -837,6 +919,26 @@ impl Storage {
                     serde_json::to_string(&version.verification)?,
                     pub_uid,
                 ],
+            )?;
+
+            let actor = publisher.map(|p| p.username()).unwrap_or("registry");
+            let payload_json = serde_json::json!({
+                "proved": version.verification.proved,
+                "axioms": version.verification.axioms,
+                "proof_holes": version.verification.proof_holes,
+                "tests_passed": version.verification.tests_passed,
+                "compiler_sha256": version.verification.compiler_sha256,
+            })
+            .to_string();
+            Self::append_tlog_tx(
+                &tx,
+                &version.published_at,
+                "publish",
+                name,
+                &version.version,
+                &version.tarball_sha256,
+                actor,
+                &payload_json,
             )?;
 
             tx.commit()?;
@@ -961,6 +1063,19 @@ impl Storage {
                 }
             };
 
+            for v in &deleted_versions {
+                Self::append_tlog_tx(
+                    &tx,
+                    &now_rfc3339(),
+                    "yank",
+                    name,
+                    v,
+                    "",
+                    auth.username(),
+                    "{}",
+                )?;
+            }
+
             tx.commit()?;
             Ok(Ok(Some(deleted_versions)))
         })
@@ -998,7 +1113,8 @@ impl Storage {
 
     pub fn upsert_toolchain(&self, tc: &ToolchainRelease) -> Result<()> {
         self.with_conn(|conn| {
-            conn.execute(
+            let tx = conn.transaction()?;
+            tx.execute(
                 "INSERT INTO toolchains
                  (version, target, rattle_sha256, antt_sha256, archive_sha256, size_bytes, downloads, published_at, download_url, external_url)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7, ?8, ?9)
@@ -1022,6 +1138,23 @@ impl Storage {
                     tc.external_url,
                 ],
             )?;
+            let payload = serde_json::json!({
+                "rattle_sha256": tc.rattle_sha256,
+                "antt_sha256": tc.antt_sha256,
+                "size_bytes": tc.size_bytes,
+            })
+            .to_string();
+            Self::append_tlog_tx(
+                &tx,
+                &tc.published_at,
+                "toolchain",
+                &tc.target,
+                &tc.version,
+                &tc.archive_sha256,
+                "admin",
+                &payload,
+            )?;
+            tx.commit()?;
             Ok(())
         })
     }
@@ -1564,6 +1697,429 @@ impl Storage {
                 })?
                 .collect::<std::result::Result<Vec<_>, _>>()?;
             Ok(rows)
+        })
+    }
+
+    // ---------- Signed Append-Only Transparency Log ----------
+
+    fn append_tlog_tx(
+        tx: &rusqlite::Transaction<'_>,
+        ts: &str,
+        kind: &str,
+        subject: &str,
+        version: &str,
+        sha256: &str,
+        actor: &str,
+        payload_json: &str,
+    ) -> Result<i64> {
+        let next_seq: i64 = tx.query_row(
+            "SELECT COALESCE(MAX(seq), 0) + 1 FROM transparency_log",
+            [],
+            |r| r.get(0),
+        )?;
+        let bytes = tlog::canonical_entry_bytes(
+            next_seq,
+            ts,
+            kind,
+            subject,
+            version,
+            sha256,
+            actor,
+            payload_json,
+        );
+        let leaf_hash = hex::encode(tlog::hash_leaf(&bytes));
+        tx.execute(
+            "INSERT INTO transparency_log (seq, ts, kind, subject, version, sha256, actor, payload_json, leaf_hash)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![next_seq, ts, kind, subject, version, sha256, actor, payload_json, leaf_hash],
+        )?;
+        Ok(next_seq)
+    }
+
+    fn backfill_transparency_log_if_empty(conn: &mut Connection) -> Result<()> {
+        let existing: i64 =
+            conn.query_row("SELECT COUNT(*) FROM transparency_log", [], |r| r.get(0))?;
+        if existing > 0 {
+            return Ok(());
+        }
+        let seed_rows: Vec<(String, String, String, String, String, String)> = {
+            let mut stmt = conn.prepare(
+                "SELECT sv.seed_name, sv.version, sv.tarball_sha256, sv.published_at,
+                        COALESCE(u.username, 'registry'), sv.verification_json
+                 FROM seed_versions sv
+                 LEFT JOIN users u ON u.id = sv.published_by_user_id
+                 ORDER BY sv.published_at ASC, sv.id ASC",
+            )?;
+            let rows = stmt
+                .query_map([], |r| {
+                    Ok((
+                        r.get(0)?,
+                        r.get(1)?,
+                        r.get(2)?,
+                        r.get(3)?,
+                        r.get(4)?,
+                        r.get(5)?,
+                    ))
+                })?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            rows
+        };
+        let tc_rows: Vec<(String, String, String, String, String, String, i64)> = {
+            let mut stmt = conn.prepare(
+                "SELECT target, version, archive_sha256, published_at, rattle_sha256, antt_sha256, size_bytes
+                 FROM toolchains
+                 ORDER BY published_at ASC, version ASC, target ASC",
+            )?;
+            let rows = stmt
+                .query_map([], |r| {
+                    Ok((
+                        r.get(0)?,
+                        r.get(1)?,
+                        r.get(2)?,
+                        r.get(3)?,
+                        r.get(4)?,
+                        r.get(5)?,
+                        r.get(6)?,
+                    ))
+                })?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            rows
+        };
+        if seed_rows.is_empty() && tc_rows.is_empty() {
+            return Ok(());
+        }
+        let tx = conn.transaction()?;
+        for (name, ver, sha, ts, actor, vj) in seed_rows {
+            let v: Verification = serde_json::from_str(&vj).unwrap_or_default();
+            let payload = serde_json::json!({
+                "proved": v.proved,
+                "axioms": v.axioms,
+                "proof_holes": v.proof_holes,
+                "tests_passed": v.tests_passed,
+                "compiler_sha256": v.compiler_sha256,
+            })
+            .to_string();
+            Self::append_tlog_tx(&tx, &ts, "publish", &name, &ver, &sha, &actor, &payload)?;
+        }
+        for (target, ver, sha, ts, rsha, asha, size) in tc_rows {
+            let payload = serde_json::json!({
+                "rattle_sha256": rsha,
+                "antt_sha256": asha,
+                "size_bytes": size,
+            })
+            .to_string();
+            Self::append_tlog_tx(&tx, &ts, "toolchain", &target, &ver, &sha, "admin", &payload)?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn all_leaf_hashes(conn: &Connection) -> Result<Vec<[u8; 32]>> {
+        let mut stmt =
+            conn.prepare("SELECT leaf_hash FROM transparency_log ORDER BY seq ASC")?;
+        let hexes: Vec<String> = stmt
+            .query_map([], |r| r.get(0))?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        let mut leaves = Vec::with_capacity(hexes.len());
+        for h in hexes {
+            let raw = hex::decode(&h).context("invalid leaf_hash hex in transparency_log")?;
+            if raw.len() != 32 {
+                bail!("corrupt leaf_hash length in transparency_log");
+            }
+            let mut arr = [0u8; 32];
+            arr.copy_from_slice(&raw);
+            leaves.push(arr);
+        }
+        Ok(leaves)
+    }
+
+    pub fn signed_log_checkpoint(&self) -> Result<SignedCheckpoint> {
+        let key = tlog::load_or_create_signing_key(&self.data_dir)?;
+        let (tree_size, root_hex) = self.with_conn(|conn| {
+            let leaves = Self::all_leaf_hashes(conn)?;
+            let root = hex::encode(tlog::merkle_root(&leaves));
+            Ok((leaves.len(), root))
+        })?;
+        Ok(tlog::sign_checkpoint(&key, tree_size, &root_hex))
+    }
+
+    pub fn list_log_entries(&self, limit: usize, offset: usize, asc: bool) -> Result<(usize, Vec<LogEntry>)> {
+        self.with_conn(|conn| {
+            let total: i64 =
+                conn.query_row("SELECT COUNT(*) FROM transparency_log", [], |r| r.get(0))?;
+            let order = if asc { "ASC" } else { "DESC" };
+            let sql = format!(
+                "SELECT seq, ts, kind, subject, version, sha256, actor, payload_json, leaf_hash
+                 FROM transparency_log
+                 ORDER BY seq {order}
+                 LIMIT ?1 OFFSET ?2"
+            );
+            let mut stmt = conn.prepare(&sql)?;
+            let rows = stmt
+                .query_map(params![limit as i64, offset as i64], |r| {
+                    Ok(LogEntry {
+                        seq: r.get(0)?,
+                        ts: r.get(1)?,
+                        kind: r.get(2)?,
+                        subject: r.get(3)?,
+                        version: r.get(4)?,
+                        sha256: r.get(5)?,
+                        actor: r.get(6)?,
+                        payload_json: r.get(7)?,
+                        leaf_hash: r.get(8)?,
+                    })
+                })?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            Ok((total as usize, rows))
+        })
+    }
+
+    pub fn get_log_entry_with_proof(
+        &self,
+        seq: i64,
+    ) -> Result<Option<(LogEntry, InclusionProof, SignedCheckpoint)>> {
+        let key = tlog::load_or_create_signing_key(&self.data_dir)?;
+        self.with_conn(|conn| {
+            let entry: Option<LogEntry> = conn
+                .query_row(
+                    "SELECT seq, ts, kind, subject, version, sha256, actor, payload_json, leaf_hash
+                     FROM transparency_log WHERE seq = ?1",
+                    params![seq],
+                    |r| {
+                        Ok(LogEntry {
+                            seq: r.get(0)?,
+                            ts: r.get(1)?,
+                            kind: r.get(2)?,
+                            subject: r.get(3)?,
+                            version: r.get(4)?,
+                            sha256: r.get(5)?,
+                            actor: r.get(6)?,
+                            payload_json: r.get(7)?,
+                            leaf_hash: r.get(8)?,
+                        })
+                    },
+                )
+                .optional()?;
+            let Some(entry) = entry else {
+                return Ok(None);
+            };
+            let leaves = Self::all_leaf_hashes(conn)?;
+            let leaf_idx = (entry.seq - 1) as usize;
+            let proof = tlog::inclusion_proof(&leaves, leaf_idx)?;
+            let cp = tlog::sign_checkpoint(&key, leaves.len(), &proof.root_hash);
+            Ok(Some((entry, proof, cp)))
+        })
+    }
+
+    pub fn get_seed_log_proof(
+        &self,
+        seed_name: &str,
+        version: &str,
+    ) -> Result<Option<(LogEntry, InclusionProof, SignedCheckpoint)>> {
+        let seq_opt: Option<i64> = self.with_conn(|conn| {
+            conn.query_row(
+                "SELECT seq FROM transparency_log
+                 WHERE kind = 'publish' AND subject = ?1 AND version = ?2
+                 ORDER BY seq DESC LIMIT 1",
+                params![seed_name, version],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(Into::into)
+        })?;
+        match seq_opt {
+            Some(seq) => self.get_log_entry_with_proof(seq),
+            None => Ok(None),
+        }
+    }
+
+    // ---------- Trusted Publishers (GitHub Actions OIDC) ----------
+
+    pub fn list_trusted_publishers(&self, seed_name: &str) -> Result<Vec<TrustedPublisher>> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT id, seed_name, provider, repository, workflow, environment, created_at
+                 FROM trusted_publishers
+                 WHERE seed_name = ?1
+                 ORDER BY id ASC",
+            )?;
+            let rows = stmt
+                .query_map(params![seed_name], |r| {
+                    Ok(TrustedPublisher {
+                        id: r.get(0)?,
+                        seed_name: r.get(1)?,
+                        provider: r.get(2)?,
+                        repository: r.get(3)?,
+                        workflow: r.get(4)?,
+                        environment: r.get(5)?,
+                        created_at: r.get(6)?,
+                    })
+                })?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            Ok(rows)
+        })
+    }
+
+    pub fn add_trusted_publisher(
+        &self,
+        seed_name: &str,
+        provider: &str,
+        repository: &str,
+        workflow: &str,
+        environment: &str,
+        auth: &AuthIdentity,
+    ) -> Result<std::result::Result<TrustedPublisher, PublishOwnerError>> {
+        let repo = repository.trim();
+        let wf = workflow.trim();
+        let env = environment.trim();
+        if !repo.contains('/') || repo.len() > 160 {
+            bail!("repository must be in `owner/repo` format");
+        }
+        let now = now_rfc3339();
+        self.with_conn(|conn| {
+            // Check ownership if the seed already exists.
+            let existing: Option<(Option<i64>, Option<String>)> = conn
+                .query_row(
+                    "SELECT s.owner_user_id, u.username
+                     FROM seeds s
+                     LEFT JOIN users u ON u.id = s.owner_user_id
+                     WHERE s.name = ?1",
+                    params![seed_name],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()?;
+            if let Some((owner_id, owner_name)) = existing {
+                if !auth.is_admin() {
+                    match owner_id {
+                        Some(oid) if Some(oid) == auth.user_id() => {}
+                        Some(_) => {
+                            return Ok(Err(PublishOwnerError::OwnedByOther(
+                                owner_name.unwrap_or_else(|| "another user".to_string()),
+                            )));
+                        }
+                        None => return Ok(Err(PublishOwnerError::AdminOnlySeed)),
+                    }
+                }
+            }
+            conn.execute(
+                "INSERT OR IGNORE INTO trusted_publishers
+                 (seed_name, provider, repository, workflow, environment, created_by_user_id, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![seed_name, provider, repo, wf, env, auth.user_id(), now],
+            )?;
+            let row = conn.query_row(
+                "SELECT id, seed_name, provider, repository, workflow, environment, created_at
+                 FROM trusted_publishers
+                 WHERE seed_name = ?1 AND provider = ?2 AND repository = ?3 AND workflow = ?4 AND environment = ?5",
+                params![seed_name, provider, repo, wf, env],
+                |r| {
+                    Ok(TrustedPublisher {
+                        id: r.get(0)?,
+                        seed_name: r.get(1)?,
+                        provider: r.get(2)?,
+                        repository: r.get(3)?,
+                        workflow: r.get(4)?,
+                        environment: r.get(5)?,
+                        created_at: r.get(6)?,
+                    })
+                },
+            )?;
+            Ok(Ok(row))
+        })
+    }
+
+    pub fn delete_trusted_publisher(
+        &self,
+        seed_name: &str,
+        id: i64,
+        auth: &AuthIdentity,
+    ) -> Result<std::result::Result<bool, PublishOwnerError>> {
+        self.with_conn(|conn| {
+            let existing: Option<(Option<i64>, Option<String>)> = conn
+                .query_row(
+                    "SELECT s.owner_user_id, u.username
+                     FROM seeds s
+                     LEFT JOIN users u ON u.id = s.owner_user_id
+                     WHERE s.name = ?1",
+                    params![seed_name],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()?;
+            let rule_creator: Option<i64> = conn
+                .query_row(
+                    "SELECT created_by_user_id FROM trusted_publishers WHERE id = ?1 AND seed_name = ?2",
+                    params![id, seed_name],
+                    |r| r.get::<_, Option<i64>>(0),
+                )
+                .optional()?
+                .flatten();
+            if let Some((owner_id, owner_name)) = existing {
+                if !auth.is_admin() && !(rule_creator.is_some() && rule_creator == auth.user_id()) {
+                    match owner_id {
+                        Some(oid) if Some(oid) == auth.user_id() => {}
+                        Some(_) => {
+                            return Ok(Err(PublishOwnerError::OwnedByOther(
+                                owner_name.unwrap_or_else(|| "another user".to_string()),
+                            )));
+                        }
+                        None => return Ok(Err(PublishOwnerError::AdminOnlySeed)),
+                    }
+                }
+            }
+            let n = conn.execute(
+                "DELETE FROM trusted_publishers WHERE id = ?1 AND seed_name = ?2",
+                params![id, seed_name],
+            )?;
+            Ok(Ok(n > 0))
+        })
+    }
+
+    pub fn find_trusted_publishers_by_repo(&self, repository: &str) -> Result<Vec<TrustedPublisher>> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT id, seed_name, provider, repository, workflow, environment, created_at
+                 FROM trusted_publishers
+                 WHERE LOWER(repository) = LOWER(?1)
+                 ORDER BY id ASC",
+            )?;
+            let rows = stmt
+                .query_map(params![repository.trim()], |r| {
+                    Ok(TrustedPublisher {
+                        id: r.get(0)?,
+                        seed_name: r.get(1)?,
+                        provider: r.get(2)?,
+                        repository: r.get(3)?,
+                        workflow: r.get(4)?,
+                        environment: r.get(5)?,
+                        created_at: r.get(6)?,
+                    })
+                })?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            Ok(rows)
+        })
+    }
+
+    pub fn mint_oidc_token(
+        &self,
+        repository: &str,
+        allowed_seeds: &[String],
+    ) -> Result<(String, String)> {
+        let raw_token = format!("mrc_oidc_{}", random_hex(24));
+        let token_hash = sha256_hex(raw_token.as_bytes());
+        let now = now_rfc3339();
+        let expires = (chrono::Utc::now() + chrono::Duration::minutes(15))
+            .format("%Y-%m-%dT%H:%M:%SZ")
+            .to_string();
+        let seeds_json = serde_json::to_string(allowed_seeds)?;
+        self.with_conn(|conn| {
+            // Opportunistically clean up expired OIDC tokens.
+            let _ = conn.execute("DELETE FROM oidc_tokens WHERE expires_at <= ?1", params![now]);
+            conn.execute(
+                "INSERT INTO oidc_tokens (token_hash, repository, allowed_seeds_json, created_at, expires_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![token_hash, repository, seeds_json, now, expires],
+            )?;
+            Ok((raw_token, expires))
         })
     }
 }

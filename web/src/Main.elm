@@ -64,6 +64,9 @@ viewDocument model =
                     Toolchains ->
                         "Toolchains — maraca.dev"
 
+                    TransparencyLog ->
+                        "Signed Transparency Log — maraca.dev"
+
                     QuickStart ->
                         "Getting Started — maraca.dev"
 
@@ -113,6 +116,7 @@ init savedSession url key =
          , Api.fetchSeeds "" False Nothing Nothing ByDownloads GotAllPackages
          , fetchForRoute route "" False Nothing ByDownloads
          , Api.fetchToolchains GotToolchains
+         , Api.fetchTransparencyLog GotTransparencyLog
          , loadDetail route
          ]
             ++ authCmds
@@ -178,6 +182,9 @@ parseRoute url =
         [ "toolchains" ] ->
             Toolchains
 
+        [ "log" ] ->
+            TransparencyLog
+
         [ "quickstart" ] ->
             QuickStart
 
@@ -215,6 +222,9 @@ loadDetail route =
                 , Api.fetchSeedInterface name GotSeedInterface
                 , Api.fetchSeedBenchmarks name GotSeedBenchmarks
                 ]
+
+        TransparencyLog ->
+            Api.fetchTransparencyLog GotTransparencyLog
 
         _ ->
             Cmd.none
@@ -254,6 +264,7 @@ emptyData route =
     , seedBenchmarks = []
     , detailTab = TabReadme
     , toolchains = []
+    , transparencyLog = Nothing
     , copiedCmd = Nothing
     , seedRequest = 0
     , sessionToken = Nothing
@@ -425,6 +436,12 @@ readyUpdate key msg data =
             ( Ready key { data | toolchains = resp.toolchains }, Cmd.none )
 
         GotToolchains (Err _) ->
+            ( Ready key data, Cmd.none )
+
+        GotTransparencyLog (Ok resp) ->
+            ( Ready key { data | transparencyLog = Just resp }, Cmd.none )
+
+        GotTransparencyLog (Err _) ->
             ( Ready key data, Cmd.none )
 
         QueryChanged q ->

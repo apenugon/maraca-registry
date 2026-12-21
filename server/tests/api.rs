@@ -1233,3 +1233,161 @@ async fn world_board_anti_abuse_dedup_and_claim_conflict() {
     assert!(brief_txt.contains("decomposed into sub-crates"));
 }
 
+#[tokio::test]
+async fn transparency_log_signs_checkpoints_and_verifies_merkle_proofs() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = make_app(dir.path());
+
+    // Publish 3 seeds so the Merkle tree has multiple interior nodes
+    for (name, ver) in [("alpha", "0.1.0"), ("beta", "0.2.0"), ("gamma", "0.3.0")] {
+        let tar = make_lib_tarball(&format!("pub fn f_{name}() -> u64 {{ 1 }}\n"));
+        let sha = sha256(&tar);
+        let resp = app
+            .clone()
+            .oneshot(
+                Request::put("/api/v1/seeds/publish")
+                    .header("content-type", "application/json")
+                    .body(Body::from(publish_body(name, ver, &tar, &sha)))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::CREATED);
+    }
+
+    // 1. Fetch signed checkpoint and cryptographically verify Ed25519 signature
+    let (st, cp_val) = get_json(app.clone(), "/api/v1/log/checkpoint").await;
+    assert_eq!(st, StatusCode::OK);
+    let cp: maraca_registry::tlog::SignedCheckpoint = serde_json::from_value(cp_val).unwrap();
+    assert_eq!(cp.tree_size, 3);
+    maraca_registry::tlog::verify_checkpoint(&cp).unwrap();
+
+    // 2. List entries
+    let (st, list) = get_json(app.clone(), "/api/v1/log/entries?limit=10").await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(list["total"], 3);
+    assert_eq!(list["entries"][0]["subject"], "gamma");
+
+    // 3. Fetch Merkle inclusion proof for beta@0.2.0 and verify locally
+    let (st, proof_val) = get_json(app.clone(), "/api/v1/log/proof/beta/0.2.0").await;
+    assert_eq!(st, StatusCode::OK);
+    let proof: maraca_registry::tlog::InclusionProof =
+        serde_json::from_value(proof_val["proof"].clone()).unwrap();
+    let proof_cp: maraca_registry::tlog::SignedCheckpoint =
+        serde_json::from_value(proof_val["checkpoint"].clone()).unwrap();
+    maraca_registry::tlog::verify_checkpoint(&proof_cp).unwrap();
+    maraca_registry::tlog::verify_inclusion_proof(&proof, &proof_cp.root_hash).unwrap();
+}
+
+#[tokio::test]
+async fn trusted_publishers_and_scoped_oidc_tokens_enforce_seed_scope() {
+    let dir = tempfile::tempdir().unwrap();
+    let storage = Storage::new(dir.path().to_path_buf());
+    storage.load().await.unwrap();
+    let app = build_app(
+        storage.clone(),
+        Arc::new(AppConfig {
+            auth_token: Some("admin-secret".to_string()),
+        }),
+        dir.path().to_str().unwrap(),
+    );
+
+    // Register Alice and link GitHub repo `alice/cool-seed` to `cool_seed`
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::post("/api/v1/auth/register")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::json!({"username":"alice","email":"a@e.com","password":"password123"})
+                        .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let alice_tok = serde_json::from_str::<serde_json::Value>(&body_string(resp).await)
+        .unwrap()["session_token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::post("/api/v1/seeds/cool_seed/trusted-publishers")
+                .header("content-type", "application/json")
+                .header("authorization", format!("Bearer {alice_tok}"))
+                .body(Body::from(
+                    serde_json::json!({
+                        "provider": "github",
+                        "repository": "alice/cool-seed",
+                        "workflow": "release.yml"
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let rule_id = serde_json::from_str::<serde_json::Value>(&body_string(resp).await)
+        .unwrap()["id"]
+        .as_i64()
+        .unwrap();
+
+    // Public list shows the trusted publisher rule
+    let (st, listed) = get_json(app.clone(), "/api/v1/seeds/cool_seed/trusted-publishers").await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(listed["trusted_publishers"][0]["repository"], "alice/cool-seed");
+
+    // Mint a scoped short-lived OIDC token for `alice/cool-seed` -> allowed only for `cool_seed`
+    let (oidc_tok, _exp) = storage
+        .mint_oidc_token("alice/cool-seed", &["cool_seed".to_string()])
+        .unwrap();
+
+    let tar = make_lib_tarball("pub fn cool() -> u64 { 7 }\n");
+    let sha = sha256(&tar);
+
+    // Publishing `cool_seed` with OIDC token succeeds -> 201 Created
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::put("/api/v1/seeds/publish")
+                .header("content-type", "application/json")
+                .header("authorization", format!("Bearer {oidc_tok}"))
+                .body(Body::from(publish_body("cool_seed", "0.1.0", &tar, &sha)))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+
+    // Publishing an unrelated seed `other_seed` with the same OIDC token is rejected -> 403 Forbidden
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::put("/api/v1/seeds/publish")
+                .header("content-type", "application/json")
+                .header("authorization", format!("Bearer {oidc_tok}"))
+                .body(Body::from(publish_body("other_seed", "0.1.0", &tar, &sha)))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+
+    // Alice can delete her trusted publisher rule
+    let resp = app
+        .oneshot(
+            Request::delete(format!("/api/v1/seeds/cool_seed/trusted-publishers/{rule_id}"))
+                .header("authorization", format!("Bearer {alice_tok}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+}
+
+

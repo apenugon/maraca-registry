@@ -231,6 +231,22 @@ pub async fn me(State(state): State<S>, headers: HeaderMap) -> Response {
             Ok(None) => err_json(StatusCode::UNAUTHORIZED, "user no longer exists"),
             Err(e) => err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
         },
+        AuthIdentity::Oidc {
+            repository,
+            allowed_seeds,
+        } => (
+            StatusCode::OK,
+            Json(UserProfile {
+                id: 0,
+                username: format!("github:{repository}"),
+                email: String::new(),
+                is_admin: false,
+                created_at: String::new(),
+                seeds: allowed_seeds,
+                active_tokens: 1,
+            }),
+        )
+            .into_response(),
     }
 }
 
@@ -2202,6 +2218,7 @@ pub async fn submit_benchmark(
 
     let submitted_by = match auth.as_ref() {
         Some(AuthIdentity::User { username, .. }) => username.clone(),
+        Some(AuthIdentity::Oidc { repository, .. }) => format!("github:{repository}"),
         Some(AuthIdentity::StaticAdmin) | None => "maraca-official".to_string(),
     };
 
@@ -2898,6 +2915,7 @@ pub async fn create_world_target(
         {
             match auth {
                 AuthIdentity::User { username, .. } => format!("@{username}"),
+                AuthIdentity::Oidc { repository, .. } => format!("github:{repository}"),
                 AuthIdentity::StaticAdmin => "official".to_string(),
             }
         } else if !req.submitted_by.trim().is_empty() {
@@ -4004,4 +4022,288 @@ pub async fn world_moonshots_txt(State(state): State<S>) -> Response {
         Body::from(txt),
     )
         .into_response()
+}
+
+// =========================================================================
+// Signed Append-Only Transparency Log & RFC 6962 Merkle Proofs
+// =========================================================================
+
+pub async fn log_checkpoint(State(state): State<S>) -> Response {
+    match state.storage.signed_log_checkpoint() {
+        Ok(cp) => Json(cp).into_response(),
+        Err(e) => err_json(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("log checkpoint error: {e}"),
+        ),
+    }
+}
+
+#[derive(Deserialize)]
+pub struct LogEntriesQuery {
+    #[serde(default = "default_log_limit")]
+    pub limit: usize,
+    #[serde(default)]
+    pub offset: usize,
+    #[serde(default)]
+    pub order: String,
+}
+
+fn default_log_limit() -> usize {
+    50
+}
+
+pub async fn log_entries(
+    State(state): State<S>,
+    Query(q): Query<LogEntriesQuery>,
+) -> Response {
+    let limit = q.limit.clamp(1, 200);
+    let asc = q.order.eq_ignore_ascii_case("asc");
+    let cp = match state.storage.signed_log_checkpoint() {
+        Ok(c) => c,
+        Err(e) => {
+            return err_json(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("checkpoint error: {e}"),
+            )
+        }
+    };
+    match state.storage.list_log_entries(limit, q.offset, asc) {
+        Ok((total, entries)) => Json(serde_json::json!({
+            "checkpoint": cp,
+            "total": total,
+            "limit": limit,
+            "offset": q.offset,
+            "entries": entries,
+        }))
+        .into_response(),
+        Err(e) => err_json(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("log entries error: {e}"),
+        ),
+    }
+}
+
+pub async fn log_entry_by_seq(
+    State(state): State<S>,
+    Path(seq): Path<i64>,
+) -> Response {
+    if seq < 1 {
+        return err_json(StatusCode::BAD_REQUEST, "seq must be >= 1");
+    }
+    match state.storage.get_log_entry_with_proof(seq) {
+        Ok(Some((entry, proof, checkpoint))) => Json(serde_json::json!({
+            "entry": entry,
+            "proof": proof,
+            "checkpoint": checkpoint,
+        }))
+        .into_response(),
+        Ok(None) => err_json(StatusCode::NOT_FOUND, "transparency log entry not found"),
+        Err(e) => err_json(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("log proof error: {e}"),
+        ),
+    }
+}
+
+pub async fn log_proof_for_seed(
+    State(state): State<S>,
+    Path((name, version)): Path<(String, String)>,
+) -> Response {
+    match state.storage.get_seed_log_proof(&name, &version) {
+        Ok(Some((entry, proof, checkpoint))) => Json(serde_json::json!({
+            "entry": entry,
+            "proof": proof,
+            "checkpoint": checkpoint,
+        }))
+        .into_response(),
+        Ok(None) => err_json(
+            StatusCode::NOT_FOUND,
+            format!("no transparency log entry found for {name}@{version}"),
+        ),
+        Err(e) => err_json(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("log proof error: {e}"),
+        ),
+    }
+}
+
+// =========================================================================
+// GitHub Actions Secretless OIDC Trusted Publishing
+// =========================================================================
+
+pub async fn list_trusted_publishers(
+    State(state): State<S>,
+    Path(name): Path<String>,
+) -> Response {
+    match state.storage.list_trusted_publishers(&name) {
+        Ok(publishers) => Json(serde_json::json!({
+            "seed": name,
+            "trusted_publishers": publishers,
+        }))
+        .into_response(),
+        Err(e) => err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("storage error: {e}")),
+    }
+}
+
+#[derive(Deserialize)]
+pub struct AddTrustedPublisherReq {
+    #[serde(default = "default_github_provider")]
+    pub provider: String,
+    pub repository: String,
+    #[serde(default)]
+    pub workflow: String,
+    #[serde(default)]
+    pub environment: String,
+}
+
+fn default_github_provider() -> String {
+    "github".to_string()
+}
+
+pub async fn add_trusted_publisher(
+    State(state): State<S>,
+    headers: HeaderMap,
+    Path(name): Path<String>,
+    Json(req): Json<AddTrustedPublisherReq>,
+) -> Response {
+    let auth = match state.require_user(&headers) {
+        Ok(a) => a,
+        Err(resp) => return resp,
+    };
+    if !req.provider.eq_ignore_ascii_case("github") {
+        return err_json(StatusCode::BAD_REQUEST, "only provider `github` is supported");
+    }
+    if !valid_name(&name) {
+        return err_json(StatusCode::BAD_REQUEST, "invalid seed name");
+    }
+    match state.storage.add_trusted_publisher(
+        &name,
+        "github",
+        &req.repository,
+        &req.workflow,
+        &req.environment,
+        &auth,
+    ) {
+        Ok(Ok(rule)) => (StatusCode::CREATED, Json(rule)).into_response(),
+        Ok(Err(PublishOwnerError::OwnedByOther(owner))) => err_json(
+            StatusCode::FORBIDDEN,
+            format!("seed `{name}` is owned by `{owner}`"),
+        ),
+        Ok(Err(PublishOwnerError::AdminOnlySeed)) => err_json(
+            StatusCode::FORBIDDEN,
+            format!("seed `{name}` is managed by registry admins"),
+        ),
+        Err(e) => err_json(StatusCode::BAD_REQUEST, format!("{e}")),
+    }
+}
+
+pub async fn delete_trusted_publisher(
+    State(state): State<S>,
+    headers: HeaderMap,
+    Path((name, id)): Path<(String, i64)>,
+) -> Response {
+    let auth = match state.require_user(&headers) {
+        Ok(a) => a,
+        Err(resp) => return resp,
+    };
+    match state.storage.delete_trusted_publisher(&name, id, &auth) {
+        Ok(Ok(true)) => Json(serde_json::json!({ "deleted": true, "id": id })).into_response(),
+        Ok(Ok(false)) => err_json(StatusCode::NOT_FOUND, "trusted publisher rule not found"),
+        Ok(Err(PublishOwnerError::OwnedByOther(owner))) => err_json(
+            StatusCode::FORBIDDEN,
+            format!("seed `{name}` is owned by `{owner}`"),
+        ),
+        Ok(Err(PublishOwnerError::AdminOnlySeed)) => err_json(
+            StatusCode::FORBIDDEN,
+            format!("seed `{name}` is managed by registry admins"),
+        ),
+        Err(e) => err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")),
+    }
+}
+
+#[derive(Deserialize)]
+pub struct OidcExchangeReq {
+    #[serde(default)]
+    pub token: String,
+    #[serde(default)]
+    pub seed: String,
+}
+
+pub async fn oidc_github_exchange(
+    State(state): State<S>,
+    headers: HeaderMap,
+    Json(req): Json<OidcExchangeReq>,
+) -> Response {
+    let jwt = if !req.token.trim().is_empty() {
+        req.token.trim().to_string()
+    } else if let Some(b) = crate::extract_bearer(&headers) {
+        b
+    } else {
+        return err_json(
+            StatusCode::BAD_REQUEST,
+            "missing GitHub Actions OIDC JWT (pass `token` in JSON body or `Authorization: Bearer <jwt>`)",
+        );
+    };
+
+    let audience = std::env::var("MARACA_OIDC_AUDIENCE")
+        .unwrap_or_else(|_| crate::oidc::DEFAULT_OIDC_AUDIENCE.to_string());
+    let claims = match crate::oidc::verify_github_oidc_token(&jwt, &audience).await {
+        Ok(c) => c,
+        Err(e) => {
+            return err_json(
+                StatusCode::UNAUTHORIZED,
+                format!("GitHub OIDC verification failed: {e}"),
+            );
+        }
+    };
+
+    let rules = match state
+        .storage
+        .find_trusted_publishers_by_repo(&claims.repository)
+    {
+        Ok(r) => r,
+        Err(e) => {
+            return err_json(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("trusted publisher lookup error: {e}"),
+            );
+        }
+    };
+
+    let mut allowed_seeds: Vec<String> = rules
+        .iter()
+        .filter(|r| crate::oidc::publisher_matches_claims(r, &claims))
+        .filter(|r| req.seed.trim().is_empty() || r.seed_name == req.seed.trim())
+        .map(|r| r.seed_name.clone())
+        .collect();
+    allowed_seeds.sort();
+    allowed_seeds.dedup();
+
+    if allowed_seeds.is_empty() {
+        return err_json(
+            StatusCode::FORBIDDEN,
+            format!(
+                "no trusted publisher rule matches GitHub repository `{}` (workflow `{}`, environment `{}`)",
+                claims.repository, claims.job_workflow_ref, claims.environment
+            ),
+        );
+    }
+
+    match state
+        .storage
+        .mint_oidc_token(&claims.repository, &allowed_seeds)
+    {
+        Ok((token, expires_at)) => Json(serde_json::json!({
+            "token": token,
+            "expires_at": expires_at,
+            "provider": "github",
+            "repository": claims.repository,
+            "allowed_seeds": allowed_seeds,
+        }))
+        .into_response(),
+        Err(e) => err_json(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("failed to mint OIDC token: {e}"),
+        ),
+    }
 }

@@ -11,9 +11,11 @@ use tower_http::services::{ServeDir, ServeFile};
 
 pub mod handlers;
 pub mod models;
+pub mod oidc;
 pub mod spec_strength;
 pub mod storage;
 pub mod target_contracts;
+pub mod tlog;
 pub mod verifier;
 
 use models::AuthIdentity;
@@ -145,7 +147,16 @@ pub fn build_app_with_verifier(
         .route("/api/v1/auth/register", post(handlers::register))
         .route("/api/v1/auth/login", post(handlers::login))
         .route("/api/v1/auth/logout", post(handlers::logout))
+        .route("/api/v1/auth/oidc/github", post(handlers::oidc_github_exchange))
         .route("/api/v1/me", get(handlers::me))
+        // Signed Append-Only Transparency Log & RFC 6962 Merkle Proofs
+        .route("/api/v1/log/checkpoint", get(handlers::log_checkpoint))
+        .route("/api/v1/log/entries", get(handlers::log_entries))
+        .route("/api/v1/log/entries/:seq", get(handlers::log_entry_by_seq))
+        .route(
+            "/api/v1/log/proof/:name/:version",
+            get(handlers::log_proof_for_seed),
+        )
         .route(
             "/api/v1/tokens",
             get(handlers::list_tokens).post(handlers::create_token),
@@ -172,6 +183,14 @@ pub fn build_app_with_verifier(
         .route(
             "/api/v1/seeds/:name/benchmarks",
             get(handlers::list_benchmarks).post(handlers::submit_benchmark),
+        )
+        .route(
+            "/api/v1/seeds/:name/trusted-publishers",
+            get(handlers::list_trusted_publishers).post(handlers::add_trusted_publisher),
+        )
+        .route(
+            "/api/v1/seeds/:name/trusted-publishers/:id",
+            delete(handlers::delete_trusted_publisher),
         )
         .route(
             "/api/v1/seeds/:name/:version",
