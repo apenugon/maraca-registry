@@ -3544,6 +3544,14 @@ pub async fn desk_next(
     for l in &active {
         *crowd.entry(l.target_id.clone()).or_insert(0) += 1;
     }
+    let recent = state.storage.list_recent_lease_activity(80).unwrap_or_default();
+    let mut recent_releases: std::collections::HashMap<String, usize> =
+        std::collections::HashMap::new();
+    for l in &recent {
+        if l.status == "released" {
+            *recent_releases.entry(l.target_id.clone()).or_insert(0) += 1;
+        }
+    }
 
     let targets = state.storage.list_world_targets().unwrap_or_default();
     let open_targets: Vec<&WorldTargetRecord> = targets
@@ -3566,17 +3574,22 @@ pub async fn desk_next(
                     && (cat_f.is_empty() || t.category.eq_ignore_ascii_case(&cat_f))
             })
             .collect();
-        // Spread agents evenly: least active leases first, then unclaimed, then highest upvotes, then moonshots first.
+        // Spread agents evenly: least active leases first, then unclaimed, then highest upvotes,
+        // then fewest recent released attempts (prevents infinite retries on one stuck target),
+        // then moonshots first.
         candidates.sort_by(|a, b| {
             let ca = crowd.get(&a.id).copied().unwrap_or(0);
             let cb = crowd.get(&b.id).copied().unwrap_or(0);
             let cla = if a.claimed_by.is_empty() { 0 } else { 1 };
             let clb = if b.claimed_by.is_empty() { 0 } else { 1 };
+            let ra = recent_releases.get(&a.id).copied().unwrap_or(0);
+            let rb = recent_releases.get(&b.id).copied().unwrap_or(0);
             let ta = if a.tier == "moonshot" { 0 } else { 1 };
             let tb = if b.tier == "moonshot" { 0 } else { 1 };
             ca.cmp(&cb)
                 .then(cla.cmp(&clb))
                 .then(b.upvotes.cmp(&a.upvotes))
+                .then(ra.cmp(&rb))
                 .then(ta.cmp(&tb))
                 .then(a.id.cmp(&b.id))
         });
