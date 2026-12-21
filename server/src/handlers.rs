@@ -623,7 +623,18 @@ pub async fn publish_seed(
             }
         }
     } else {
-        req.verification.clone()
+        let mut v = req.verification.clone();
+        if v.proof_tier.is_empty() {
+            let (tier, label) = crate::spec_strength::compute_tarball_proof_tier(
+                &kind,
+                &tarball,
+                v.proved,
+                v.mutation_survived,
+            );
+            v.proof_tier = tier;
+            v.proof_tier_label = label;
+        }
+        v
     };
 
     let now = now_rfc3339();
@@ -1917,7 +1928,11 @@ pub async fn seed_interface(
             "Verified Binary",
             "Executable binary seed formally proved by Rattle + AnTT down to x86-64 Linux machine code with zero proof holes, built on verified seed dependencies.".to_string(),
         )
-    } else if pub_fn_count > 0 && full_spec_fn_count == pub_fn_count && vacuous_fn_count == 0 {
+    } else if pub_fn_count > 0
+        && full_spec_fn_count == pub_fn_count
+        && vacuous_fn_count == 0
+        && latest.verification.mutation_survived == 0
+    {
         if unconfined_fn_count > 0 {
             not_proven.push(
                 "OS/network syscalls inside #[unconfined] functions are trusted outside the AnTT kernel.".to_string(),
@@ -1930,6 +1945,19 @@ pub async fn seed_interface(
                 "Highest verification bar: all {} of {} public functions carry machine-checked, value-level AnTT specification contracts (not just lengths/bounds) with 0 axioms and 0 proof holes.",
                 full_spec_fn_count,
                 pub_fn_count
+            ),
+        )
+    } else if latest.verification.mutation_survived > 0 {
+        not_proven.push(format!(
+            "{}/{} sabotaged proof mutant(s) survived server-side AnTT mutation testing. Strengthen ensures clauses so broken implementations cannot prove.",
+            latest.verification.mutation_survived, latest.verification.mutation_tested
+        ));
+        (
+            "partial_spec",
+            "Partial (Mutant Survived)",
+            format!(
+                "Downgraded from full_spec: {}/{} sabotaged proof mutant(s) still passed AnTT verification.",
+                latest.verification.mutation_survived, latest.verification.mutation_tested
             ),
         )
     } else if pub_fn_count > 0 && (full_spec_fn_count + bounds_only_fn_count) >= pub_fn_count && vacuous_fn_count == 0 {
@@ -2375,44 +2403,41 @@ pub async fn seed_badge_svg(
         _ => {
             if let Some(v) = latest {
                 let ver = &v.verification;
-                if ver.proved && ver.axioms == 0 && ver.proof_holes == 0 {
-                    // Check if tarball declares `[policy] level = "full_spec"`
+                let tier = if !ver.proof_tier.is_empty() {
+                    ver.proof_tier.clone()
+                } else {
                     let blob_path = state.storage.seed_blob_path(&seed.name, &v.version);
-                    let mut is_full_spec = false;
                     if let Ok(tarball) = state.storage.read_blob(&blob_path).await {
-                        let gz = flate2::read::GzDecoder::new(std::io::Cursor::new(&tarball));
-                        let mut archive = tar::Archive::new(gz);
-                        if let Ok(entries) = archive.entries() {
-                            for entry in entries.flatten() {
-                                let p = entry
-                                    .path()
-                                    .map(|x| x.to_string_lossy().trim_start_matches("./").to_string())
-                                    .unwrap_or_default();
-                                if p == "maraca.toml" || p == "Seed.toml" {
-                                    let mut txt = String::new();
-                                    use std::io::Read;
-                                    if entry.take(64 * 1024).read_to_string(&mut txt).is_ok()
-                                        && txt.contains("level = \"full_spec\"")
-                                    {
-                                        is_full_spec = true;
-                                    }
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                    if is_full_spec {
-                        (format!("v{} · full_spec ★ · 0 axioms", v.version), "#059669")
+                        crate::spec_strength::compute_tarball_proof_tier(
+                            &seed.kind,
+                            &tarball,
+                            ver.proved,
+                            ver.mutation_survived,
+                        )
+                        .0
+                    } else if ver.proved {
+                        "memory_safe_io".to_string()
                     } else {
-                        (format!("v{} · proved ✔ · 0 axioms", v.version), "#10b981")
+                        "unproved_bin".to_string()
                     }
-                } else if ver.proved {
+                };
+                if !ver.proved {
+                    (format!("v{} · unproved", v.version), "#64748b")
+                } else if ver.axioms > 0 {
                     (
-                        format!("v{} · proved · {} axioms", v.version, ver.axioms),
+                        format!("v{} · {} · {} axioms", v.version, tier, ver.axioms),
                         "#d97706",
                     )
                 } else {
-                    (format!("v{} · unproved", v.version), "#64748b")
+                    match tier.as_str() {
+                        "full_spec" => (format!("v{} · ★ full_spec", v.version), "#059669"),
+                        "proof_root" => (format!("v{} · ⊢ proof_root", v.version), "#4f46e5"),
+                        "verified_bin" => (format!("v{} · ✓ verified_bin", v.version), "#059669"),
+                        "partial_spec" => (format!("v{} · ◐ partial_spec", v.version), "#0d9488"),
+                        "partial_functional" => (format!("v{} · ◐ partial_func", v.version), "#d97706"),
+                        "total_safe" => (format!("v{} · ✓ total_safe", v.version), "#0284c7"),
+                        _ => (format!("v{} · ◈ memory_safe", v.version), "#0369a1"),
+                    }
                 }
             } else {
                 ("no versions".to_string(), "#64748b")
@@ -2428,6 +2453,30 @@ pub async fn seed_badge_svg(
             (header::CACHE_CONTROL, "public, max-age=300".to_string()),
         ],
         Body::from(svg),
+    )
+        .into_response()
+}
+
+pub async fn cli_latest(State(state): State<S>) -> Response {
+    let path = state.storage.data_dir().join("cli-latest.json");
+    let body: serde_json::Value = tokio::fs::read_to_string(&path)
+        .await
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_else(|| {
+            serde_json::json!({
+                "version": "0.1.0",
+                "release_tag": "v0.1.0",
+                "release_url": "https://github.com/apenugon/maraca/releases/tag/v0.1.0",
+                "brew_cmd": "brew upgrade apenugon/tap/maraca",
+                "install_cmd": "curl -fsSL https://maraca.dev/install.sh | sh",
+                "notes": ""
+            })
+        });
+    (
+        StatusCode::OK,
+        [(header::CACHE_CONTROL, "public, max-age=300".to_string())],
+        Json(body),
     )
         .into_response()
 }

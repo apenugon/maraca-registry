@@ -1343,6 +1343,135 @@ pub fn extract_pub_fn_decls(src: &str) -> Vec<(String, String)> {
     out
 }
 
+/// Compute the canonical `(proof_tier, proof_tier_label)` for a seed tarball.
+/// Single source of truth shared across `verify_publish`, `publish_seed`,
+/// `seed_badge_svg`, and DB backfill scripts.
+pub fn compute_tarball_proof_tier(
+    kind: &str,
+    tarball: &[u8],
+    proved: bool,
+    mutation_survived: u64,
+) -> (String, String) {
+    if !proved {
+        return ("unproved_bin".to_string(), "Compiled (Unproved)".to_string());
+    }
+    if kind == "root" {
+        return ("proof_root".to_string(), "AnTT Proof Library".to_string());
+    }
+
+    let mut raw_src_files: Vec<(String, String)> = Vec::new();
+    let mut raw_spec_texts: Vec<String> = Vec::new();
+    let mut crate_total = false;
+    let mut total_fn_count = 0usize;
+    let mut unconfined_fn_count = 0usize;
+    let mut contract_fn_count = 0usize;
+
+    let gz = flate2::read::GzDecoder::new(std::io::Cursor::new(tarball));
+    let mut archive = tar::Archive::new(gz);
+    if let Ok(entries) = archive.entries() {
+        for entry in entries.flatten() {
+            let path_str = match entry.path() {
+                Ok(p) => p.to_string_lossy().to_string(),
+                Err(_) => continue,
+            };
+            let norm = path_str.trim_start_matches("./");
+            let is_src = norm.ends_with(".rt")
+                && (norm.starts_with("src/") || norm.contains("/src/"));
+            let is_spec = norm.ends_with(".antt")
+                && (norm.starts_with("specs/") || norm.contains("/specs/"));
+            if !is_src && !is_spec {
+                continue;
+            }
+            use std::io::Read;
+            let mut text = String::new();
+            if entry.take(256 * 1024).read_to_string(&mut text).is_err() {
+                continue;
+            }
+            if is_src {
+                if text.contains("#![total]") || text.contains("#![total(") {
+                    crate_total = true;
+                }
+                for line in text.lines() {
+                    let t = line.trim();
+                    if t.starts_with("#[total") {
+                        total_fn_count += 1;
+                    }
+                    if t.starts_with("#[unconfined") {
+                        unconfined_fn_count += 1;
+                    }
+                    if t.starts_with("ensures ") || t.starts_with("ensures{") {
+                        contract_fn_count += 1;
+                    }
+                }
+                raw_src_files.push((norm.to_string(), text));
+            } else if is_spec {
+                raw_spec_texts.push(text);
+            }
+        }
+    }
+
+    let shape_only_specs = collect_shape_only_specs(&raw_spec_texts);
+    let mut pub_fn_count = 0usize;
+    let mut full_spec_fn_count = 0usize;
+    let mut bounds_only_fn_count = 0usize;
+    let mut vacuous_fn_count = 0usize;
+
+    for (file_path, src_text) in &raw_src_files {
+        for (fn_name, decl) in extract_pub_fn_decls(src_text) {
+            let rep = grade_pub_fn_decl(file_path, &fn_name, &decl, &shape_only_specs);
+            pub_fn_count += 1;
+            match rep.strength {
+                ContractStrength::FullSpec => full_spec_fn_count += 1,
+                ContractStrength::BoundsOnly => bounds_only_fn_count += 1,
+                ContractStrength::Vacuous => vacuous_fn_count += 1,
+                ContractStrength::None => {}
+            }
+        }
+    }
+
+    if kind == "bin" && pub_fn_count == 0 {
+        ("verified_bin".to_string(), "Verified Binary".to_string())
+    } else if pub_fn_count > 0
+        && full_spec_fn_count == pub_fn_count
+        && vacuous_fn_count == 0
+        && mutation_survived == 0
+    {
+        ("full_spec".to_string(), "Fully Spec-Verified".to_string())
+    } else if mutation_survived > 0 {
+        (
+            "partial_spec".to_string(),
+            "Partial (Mutant Survived)".to_string(),
+        )
+    } else if pub_fn_count > 0
+        && (full_spec_fn_count + bounds_only_fn_count) >= pub_fn_count
+        && vacuous_fn_count == 0
+    {
+        (
+            "partial_spec".to_string(),
+            "Partial (Bounds & Safety)".to_string(),
+        )
+    } else if contract_fn_count > 0 || full_spec_fn_count > 0 || bounds_only_fn_count > 0 {
+        (
+            "partial_functional".to_string(),
+            "Partial Functional Proofs".to_string(),
+        )
+    } else if crate_total
+        || (pub_fn_count > 0 && total_fn_count == pub_fn_count && unconfined_fn_count == 0)
+    {
+        ("total_safe".to_string(), "Total & Panic-Free".to_string())
+    } else if unconfined_fn_count > 0 {
+        (
+            "memory_safe_io".to_string(),
+            "Memory Safe (IO)".to_string(),
+        )
+    } else {
+        (
+            "memory_safe_io".to_string(),
+            "Memory & Bounds Safe".to_string(),
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

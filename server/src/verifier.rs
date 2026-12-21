@@ -977,6 +977,12 @@ impl ServerVerifier {
         }
 
         let now = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+        let (proof_tier, proof_tier_label) = crate::spec_strength::compute_tarball_proof_tier(
+            kind,
+            tarball,
+            build_opts.proved,
+            mutation_survived,
+        );
 
         Ok(Verification {
             proved: build_opts.proved,
@@ -1002,6 +1008,8 @@ impl ServerVerifier {
             oracle_suite: String::new(),
             oracle_cases_passed: 0,
             oracle_cases_total: 0,
+            proof_tier,
+            proof_tier_label,
         })
     }
 

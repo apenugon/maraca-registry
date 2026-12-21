@@ -924,6 +924,8 @@ impl Storage {
             let actor = publisher.map(|p| p.username()).unwrap_or("registry");
             let payload_json = serde_json::json!({
                 "proved": version.verification.proved,
+                "proof_tier": version.verification.proof_tier,
+                "proof_tier_label": version.verification.proof_tier_label,
                 "axioms": version.verification.axioms,
                 "proof_holes": version.verification.proof_holes,
                 "tests_passed": version.verification.tests_passed,

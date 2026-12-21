@@ -2146,9 +2146,14 @@ a:hover {
   border: 1px solid #86efac;
 }
 .proof-tier-partial {
-  background: #f0fdf4;
-  color: #166534;
-  border: 1px dashed #4ade80;
+  background: #ccfbf1;
+  color: #115e59;
+  border: 1px solid #5eead4;
+}
+.proof-tier-partial-func {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
 }
 .proof-tier-root {
   background: #e0e7ff;
@@ -2161,14 +2166,14 @@ a:hover {
   border: 1px solid #7dd3fc;
 }
 .proof-tier-io {
-  background: #fef3c7;
-  color: #78350f;
-  border: 1px solid #fcd34d;
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #cbd5e1;
 }
 .proof-tier-unproved {
-  background: #fef3c7;
-  color: #8F540F;
-  border: 1px solid #f59e0b;
+  background: #fee2e2;
+  color: #991b1b;
+  border: 1px solid #fca5a5;
 }
 .cert-strip-warn {
   background: #FDF3E1;
@@ -2178,10 +2183,30 @@ a:hover {
   font-weight: 700;
   color: #8F540F;
 }
+.banner-proof-full {
+  background: rgba(16, 185, 129, 0.24);
+  border-color: rgba(110, 231, 183, 0.6);
+  color: #D1FAE5;
+}
+.banner-proof-root {
+  background: rgba(129, 140, 248, 0.26);
+  border-color: rgba(165, 180, 252, 0.6);
+  color: #E0E7FF;
+}
+.banner-proof-partial {
+  background: rgba(245, 158, 11, 0.24);
+  border-color: rgba(252, 211, 77, 0.55);
+  color: #FEF3C7;
+}
+.banner-proof-safe {
+  background: rgba(56, 189, 248, 0.20);
+  border-color: rgba(125, 211, 252, 0.5);
+  color: #E0F2FE;
+}
 .banner-proof-warn {
-  background: rgba(240, 180, 41, 0.22);
-  border-color: rgba(240, 180, 41, 0.55);
-  color: #FFE9A8;
+  background: rgba(239, 68, 68, 0.24);
+  border-color: rgba(252, 165, 165, 0.6);
+  color: #FEE2E2;
 }
 .tc-credit-box {
   background: #EEF6F0;

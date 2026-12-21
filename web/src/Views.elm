@@ -137,57 +137,167 @@ copySnippet copiedCmd cmd =
         ]
 
 
+tierInlineMeta : Bool -> String -> String -> ( String, String, String )
+tierInlineMeta proved tier label =
+    if not proved || tier == "unproved_bin" then
+        ( "proof-inline proof-tier-unproved"
+        , "⚠ Unproved"
+        , "Compiled without AnTT proofs (proved = false)."
+        )
+
+    else
+        case tier of
+            "full_spec" ->
+                ( "proof-inline proof-tier-functional"
+                , "★ Full Spec"
+                , "Highest tier: 100% of public functions carry value-level AnTT specs with 0 axioms and 0 proof holes."
+                )
+
+            "proof_root" ->
+                ( "proof-inline proof-tier-root"
+                , "⊢ Proof Root"
+                , "Pure AnTT mathematical definitions & theorems checked with 0 proof holes."
+                )
+
+            "verified_bin" ->
+                ( "proof-inline proof-tier-functional"
+                , "✓ Verified Binary"
+                , "Executable formally proved by Rattle + AnTT with 0 axioms and 0 proof holes."
+                )
+
+            "partial_spec" ->
+                ( "proof-inline proof-tier-partial"
+                , "◐ Partial Spec"
+                , if String.isEmpty label then
+                    "Bounds/shape contracts or proof mutant survived — not full value-level spec equivalence yet."
+
+                  else
+                    label
+                )
+
+            "partial_functional" ->
+                ( "proof-inline proof-tier-partial-func"
+                , "◐ Partial Functional"
+                , "Some public functions carry functional ensures contracts; others prove memory safety only."
+                )
+
+            "total_safe" ->
+                ( "proof-inline proof-tier-total"
+                , "✓ Total & Safe"
+                , "Termination, memory safety, and overflow freedom proved; no functional ensures contracts yet."
+                )
+
+            _ ->
+                ( "proof-inline proof-tier-io"
+                , "◈ Memory Safe"
+                , "Memory and bounds safety proved by Rattle/AnTT; no functional ensures contracts on public functions yet."
+                )
+
+
+bannerTierMeta : Bool -> String -> String -> ( String, String )
+bannerTierMeta proved tier label =
+    if not proved || tier == "unproved_bin" then
+        ( "banner-proof-badge banner-proof-warn", "⚠ Compiled · Unproved" )
+
+    else
+        case tier of
+            "full_spec" ->
+                ( "banner-proof-badge banner-proof-full", "★ Fully Spec-Verified" )
+
+            "proof_root" ->
+                ( "banner-proof-badge banner-proof-root", "⊢ AnTT Proof Library" )
+
+            "verified_bin" ->
+                ( "banner-proof-badge banner-proof-full", "✓ Verified Binary" )
+
+            "partial_spec" ->
+                ( "banner-proof-badge banner-proof-partial"
+                , if String.isEmpty label then
+                    "◐ Partial Spec"
+
+                  else
+                    "◐ " ++ label
+                )
+
+            "partial_functional" ->
+                ( "banner-proof-badge banner-proof-partial", "◐ Partial Functional Proofs" )
+
+            "total_safe" ->
+                ( "banner-proof-badge banner-proof-safe", "✓ Total & Panic-Free" )
+
+            _ ->
+                ( "banner-proof-badge banner-proof-safe"
+                , if String.isEmpty label then
+                    "◈ Memory & Bounds Safe"
+
+                  else
+                    "◈ " ++ label
+                )
+
+
 proofInlineSummary : SeedSummary -> Html msg
 proofInlineSummary s =
-    if s.verified_together then
-        let
-            label =
-                if s.closure_size > 1 then
-                    "✓ Verified together (" ++ String.fromInt s.closure_size ++ ")"
+    let
+        ( cls, shortLabel, tip ) =
+            tierInlineMeta s.proved s.proof_tier s.proof_tier_label
 
-                else
-                    "✓ Verified"
+        closureSuffix =
+            if s.verified_together && s.closure_size > 1 then
+                " · " ++ String.fromInt s.closure_size ++ " pkgs"
 
-            axText =
-                if s.transitive_axioms == 0 then
-                    ""
+            else
+                ""
 
-                else
-                    " · " ++ String.fromInt s.transitive_axioms ++ " axioms"
-        in
-        span
-            [ class
-                (if s.transitive_axioms == 0 then
-                    "proof-inline proof-ok"
+        axSuffix =
+            if s.transitive_axioms > 0 then
+                " · " ++ String.fromInt s.transitive_axioms ++ " axioms"
 
-                 else
-                    "proof-inline proof-axioms"
-                )
-            , title
-                (if s.closure_size > 1 then
-                    "This package and all " ++ String.fromInt (s.closure_size - 1) ++ " transitive dependencies were machine-checked under the identical compiler/prover SHA-256."
+            else
+                ""
 
-                 else
-                    "Machine-checked with zero proof holes."
-                )
-            ]
-            [ text (label ++ axText) ]
+        finalCls =
+            if s.transitive_axioms > 0 then
+                "proof-inline proof-axioms"
 
-    else
-        proofInline s.proved s.axioms
+            else
+                cls
+    in
+    span
+        [ class finalCls
+        , title
+            (tip
+                ++ (if s.verified_together && s.closure_size > 1 then
+                        " Closure verified together (" ++ String.fromInt s.closure_size ++ " packages, same compiler SHA-256)."
+
+                    else
+                        ""
+                   )
+            )
+        ]
+        [ text (shortLabel ++ closureSuffix ++ axSuffix) ]
 
 
-proofInline : Bool -> Int -> Html msg
-proofInline proved axioms =
-    if proved && axioms == 0 then
-        span [ class "proof-inline proof-ok" ] [ text "✓ Verified" ]
+proofInline : Verification -> Html msg
+proofInline ver =
+    let
+        ( cls, shortLabel, tip ) =
+            tierInlineMeta ver.proved ver.proof_tier ver.proof_tier_label
 
-    else if proved then
-        span [ class "proof-inline proof-axioms" ]
-            [ text ("✓ Verified · " ++ String.fromInt axioms ++ " axioms") ]
+        axSuffix =
+            if ver.axioms > 0 then
+                " · " ++ String.fromInt ver.axioms ++ " axioms"
 
-    else
-        span [ class "proof-inline proof-warn" ] [ text "Compiled · Unproved" ]
+            else
+                ""
+
+        finalCls =
+            if ver.axioms > 0 then
+                "proof-inline proof-axioms"
+
+            else
+                cls
+    in
+    span [ class finalCls, title tip ] [ text (shortLabel ++ axSuffix) ]
 
 
 kindPill : String -> Html msg
@@ -1059,40 +1169,30 @@ detailView model d =
                         [ h1 [ class "pkg-banner-name" ] [ text d.name ]
                         , span [ class "pkg-banner-ver" ] [ text d.latest_version ]
                         , kindPill d.kind
-                        , span
-                            [ class
-                                (if d.closure.verified_together then
-                                    "banner-proof-badge"
+                        , case latest of
+                            Just lv ->
+                                let
+                                    ( bCls, bLabel ) =
+                                        bannerTierMeta lv.verification.proved lv.verification.proof_tier lv.verification.proof_tier_label
 
-                                 else
-                                    "banner-proof-badge banner-proof-warn"
-                                )
-                            ]
-                            [ text
-                                (let
+                                    closureSuffix =
+                                        if d.closure.verified_together && List.length d.closure.checked_packages > 1 then
+                                            " · " ++ String.fromInt (List.length d.closure.checked_packages) ++ " pkgs"
+
+                                        else
+                                            ""
+
                                     axSuffix =
                                         if d.closure.transitive_axioms == 0 then
                                             ""
 
                                         else
                                             " · " ++ String.fromInt d.closure.transitive_axioms ++ " axioms"
-                                 in
-                                 if d.closure.verified_together && List.length d.closure.checked_packages > 1 then
-                                    "✓ Verified Together ("
-                                        ++ String.fromInt (List.length d.closure.checked_packages)
-                                        ++ " pkgs)"
-                                        ++ axSuffix
+                                in
+                                span [ class bCls ] [ text (bLabel ++ closureSuffix ++ axSuffix) ]
 
-                                 else if d.closure.verified_together then
-                                    "✓ Verified" ++ axSuffix
-
-                                 else if Maybe.map (\v -> not v.verification.proved) latest == Just True then
-                                    "Compiled · Unproved"
-
-                                 else
-                                    "! Closure Unverified"
-                                )
-                            ]
+                            Nothing ->
+                                span [ class "banner-proof-badge banner-proof-warn" ] [ text "No Versions" ]
                         ]
                     , p [ class "pkg-banner-desc" ] [ text d.description ]
                     ]
@@ -1383,24 +1483,24 @@ compactCertStrip isRoot closure v =
 
         pkgCount =
             List.length closure.checked_packages
+
+        ( tierCls, tierShort, tierTip ) =
+            tierInlineMeta ver.proved ver.proof_tier ver.proof_tier_label
     in
     div [ class (if ver.proved then "cert-strip" else "cert-strip cert-strip-warn") ]
         [ div [ class "cert-strip-items" ]
-            [ span [ class (if ver.proved then "cert-strip-ok" else "cert-strip-warn-label") ]
-                [ text
-                    (if not ver.proved then
-                        "⚠ Compiled without AnTT proofs (proved = false)"
+            [ span [ class tierCls, title tierTip ] [ text tierShort ]
+            , if ver.proved && closure.verified_together && pkgCount > 1 then
+                span [ class "cert-strip-item" ]
+                    [ strong [] [ text (String.fromInt pkgCount ++ "/" ++ String.fromInt pkgCount) ]
+                    , text " pkgs same build"
+                    ]
 
-                     else if closure.verified_together && pkgCount > 1 then
-                        "✓ Verified Together (" ++ String.fromInt pkgCount ++ "/" ++ String.fromInt pkgCount ++ " pkgs · same build)"
+              else if ver.proved && not closure.verified_together then
+                span [ class "cert-strip-warn-label" ] [ text "! Closure Incomplete" ]
 
-                     else if closure.verified_together then
-                        "✓ Verified"
-
-                     else
-                        "! Closure Incomplete"
-                    )
-                ]
+              else
+                text ""
             , if closure.transitive_axioms > 0 then
                 span [ class "cert-strip-item" ] [ strong [] [ text (String.fromInt closure.transitive_axioms) ], text " axioms" ]
 
@@ -1543,15 +1643,7 @@ fullCertificatePanel isRoot closure v maybeIface =
         [ div [ class "panel cert-panel" ]
             [ div [ class "cert-panel-head" ]
                 [ h2 [ class "panel-h2" ] [ text "Formal Verification Certificate" ]
-                , span [ class "proof-inline proof-ok" ]
-                    [ text
-                        (if closure.verified_together then
-                            "✓ Verified Together (" ++ String.fromInt (List.length closure.checked_packages) ++ " packages)"
-
-                         else
-                            "! Closure Unverified"
-                        )
-                    ]
+                , proofInline ver
                 ]
             , div [ class "closure-banner" ]
                 [ strong [] [ text "Compositional Closure Guarantee: " ]
@@ -1576,7 +1668,14 @@ fullCertificatePanel isRoot closure v maybeIface =
                     closure.checked_packages
                 )
             , div [ class "cert-kv-grid" ]
-                [ certCell "Verified Together" (if closure.verified_together then "Yes (same build)" else "No")
+                [ certCell "Proof Tier"
+                    (if String.isEmpty ver.proof_tier_label then
+                        if ver.proved then "Memory & Bounds Safe" else "Compiled (Unproved)"
+
+                     else
+                        ver.proof_tier_label
+                    )
+                , certCell "Closure Verified Together" (if closure.verified_together then "Yes (" ++ String.fromInt (List.length closure.checked_packages) ++ " pkgs, same build)" else "No")
                 , certCell "Unproved Modules" (String.fromInt ver.unproved_modules)
                 , certCell "Proof Holes (Closure)" (String.fromInt closure.total_proof_holes)
                 , certCell "Unsafe / Extern FFI" (String.fromInt ver.unsafe_blocks ++ " unsafe · " ++ String.fromInt ver.extern_fns ++ " extern")
@@ -2008,7 +2107,7 @@ versionsPanel d =
                                 [ td [ class "mono" ] [ text v.version ]
                                 , td [] [ text (shortTimestamp v.published_at) ]
                                 , td [] [ text (formatBytes v.size_bytes) ]
-                                , td [] [ proofInline v.verification.proved v.verification.axioms ]
+                                , td [] [ proofInline v.verification ]
                                 , td [ class "mono muted-cell", title v.tarball_sha256 ] [ text (shortHash v.tarball_sha256) ]
                                 ]
                         )

@@ -57,6 +57,10 @@ pub struct Verification {
     pub oracle_cases_passed: u64,
     #[serde(default)]
     pub oracle_cases_total: u64,
+    #[serde(default)]
+    pub proof_tier: String,
+    #[serde(default)]
+    pub proof_tier_label: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -234,6 +238,10 @@ pub struct SeedSummary {
     pub transitive_axioms: u64,
     #[serde(default)]
     pub owner: String,
+    #[serde(default)]
+    pub proof_tier: String,
+    #[serde(default)]
+    pub proof_tier_label: String,
 }
 
 impl SeedSummary {
@@ -259,6 +267,8 @@ impl SeedSummary {
             closure_size: closure.checked_packages.len(),
             transitive_axioms: closure.transitive_axioms,
             owner: seed.owner.clone(),
+            proof_tier: v.map(|v| v.proof_tier.clone()).unwrap_or_default(),
+            proof_tier_label: v.map(|v| v.proof_tier_label.clone()).unwrap_or_default(),
         }
     }
 }

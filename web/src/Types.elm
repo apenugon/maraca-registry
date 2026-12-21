@@ -128,6 +128,8 @@ type alias SeedSummary =
     , verified_together : Bool
     , closure_size : Int
     , transitive_axioms : Int
+    , proof_tier : String
+    , proof_tier_label : String
     }
 
 
@@ -191,6 +193,8 @@ type alias Verification =
     , mutation_tested : Int
     , mutation_killed : Int
     , mutation_survived : Int
+    , proof_tier : String
+    , proof_tier_label : String
     }
 
 
@@ -473,6 +477,8 @@ seedSummaryDecoder =
         |> andMap (Json.oneOf [ Json.field "verified_together" Json.bool, Json.field "proved" Json.bool ])
         |> andMap (Json.oneOf [ Json.field "closure_size" Json.int, Json.succeed 1 ])
         |> andMap (Json.oneOf [ Json.field "transitive_axioms" Json.int, Json.field "axioms" Json.int ])
+        |> andMap (Json.oneOf [ Json.field "proof_tier" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "proof_tier_label" Json.string, Json.succeed "" ])
 
 
 seedSearchDecoder : Json.Decoder SeedSearchResponse
@@ -510,6 +516,8 @@ verificationDecoder =
         |> andMap (Json.oneOf [ Json.field "mutation_tested" Json.int, Json.succeed 0 ])
         |> andMap (Json.oneOf [ Json.field "mutation_killed" Json.int, Json.succeed 0 ])
         |> andMap (Json.oneOf [ Json.field "mutation_survived" Json.int, Json.succeed 0 ])
+        |> andMap (Json.oneOf [ Json.field "proof_tier" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "proof_tier_label" Json.string, Json.succeed "" ])
 
 
 seedVersionDecoder : Json.Decoder SeedVersion
