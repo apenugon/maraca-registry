@@ -135,9 +135,15 @@ pub fn extract_standalone_theorems(files: &[(String, String)]) -> Vec<ProvedTheo
                 j += 1;
             }
             let stmt_norm = normalize_ws(&stmt);
-            // Must express a proposition/theorem (equality, implication, universal, ordering, etc.)
-            // and must not just be a compiler obligation alias (`*-goal`).
+            // Must express a universally quantified proposition/theorem (not a compiler VC
+            // obligation alias `*-goal` and not a nullary ground constant check like
+            // `length ret_spec ≡ 1` which belongs in `#[test]`).
+            let has_quantifier = stmt_norm.contains('∀')
+                || ((stmt_norm.contains("→") || stmt_norm.contains("->"))
+                    && (stmt_norm.contains('(') || stmt_norm.contains('{'))
+                    && stmt_norm.contains(':'));
             if stmt_norm.contains("-goal")
+                || !has_quantifier
                 || !(stmt_norm.contains('≡')
                     || stmt_norm.contains("→")
                     || stmt_norm.contains("->")
@@ -148,6 +154,29 @@ pub fn extract_standalone_theorems(files: &[(String, String)]) -> Vec<ProvedTheo
                     || stmt_norm.contains('×'))
             {
                 continue;
+            }
+            // Reject trivial definitional `= refl` tautologies (e.g. `foo x = [0xC3]` proved by `refl`).
+            let mut body_lines = Vec::new();
+            let mut k = j;
+            while k < lines.len() && k <= j + 4 {
+                let bt = lines[k].trim();
+                if bt.is_empty()
+                    || bt.starts_with("--")
+                    || bt.starts_with("pub ")
+                    || bt.starts_with("abbrev ")
+                    || bt.starts_with("unfoldable ")
+                {
+                    break;
+                }
+                body_lines.push(bt);
+                k += 1;
+            }
+            let body_joined = normalize_ws(&body_lines.join(" "));
+            if let Some((_, rhs)) = body_joined.split_once('=') {
+                let rhs_trim = rhs.trim();
+                if rhs_trim == "refl" || rhs_trim.starts_with("refl ") || rhs_trim == "(refl)" {
+                    continue;
+                }
             }
             let key = format!("{file_path}:{name}");
             if !seen.insert(key) {
@@ -1109,12 +1138,22 @@ blake3_compress_spec cv m c l f = bit_xor (get_or cv 0 0) l ∷ []
         );
         assert_eq!(r_png_ihdr_strong.strength, ContractStrength::FullSpec);
 
-        // 10. Standalone theorem extraction skips compiler VC obligations and categorizes theorems
+        // 10. Standalone theorem extraction skips compiler VC obligations, nullary
+        // ground facts, and trivial `= refl` tautologies, while keeping real quantified theorems
         let proof_files = vec![(
             "proofs/Lib.antt".to_string(),
             r#"
 pub parse_chunk_header-overflow_add-offset : parse_chunk_header-overflow_add-offset-goal {𝓁}
 parse_chunk_header-overflow_add-offset known = grind
+
+pub soundness_ret : length ret_spec ≡ 1 × all_bytes_valid ret_spec ≡ true
+soundness_ret = grind_qf
+
+pub round_trip_ret : ret_spec ≡ [ 0xC3 ]
+round_trip_ret = refl
+
+pub round_trip_mov_rax_imm : (imm : ℕ) → (imm < 2 ^ 32) → mov_rax_imm_spec 0 imm ≡ [ 0xF8, imm % 256 ]
+round_trip_mov_rax_imm imm _ = refl
 
 pub png_decode_encode_roundtrip : (img : Image) → valid_png img ≡ true → decode_spec (encode_spec img) ≡ some img
 png_decode_encode_roundtrip img hv = grind

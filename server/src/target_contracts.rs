@@ -286,7 +286,64 @@ pub fn contract_for_target(target_id: &str, tier: &str) -> TargetContract {
                 },
             ],
         },
-        "libjpeg" | "brotli" | "xz" | "bzip2" | "flac_codec" | "avif_decoder" => TargetContract {
+        "x86_assembler" => TargetContract {
+            target_id: target_id.to_string(),
+            min_full_spec_fns: 8,
+            min_proved_theorems: 2,
+            min_tests_passed: 8,
+            layers: vec![
+                VerificationLayerSpec {
+                    id: "rex_modrm",
+                    label: "REX Prefix, ModR/M & SIB Encoding",
+                    description: "Exact Intel SDM REX (0x40..0x4F separate prefix byte, never OR'd into opcode), ModR/M, and SIB byte encoders",
+                    fn_patterns: &["rex", "modrm", "mod_rm", "sib"],
+                    theorem_patterns: &[],
+                    min_tests: 0,
+                },
+                VerificationLayerSpec {
+                    id: "instructions",
+                    label: "Multi-Operand x86-64 Instruction Encoder",
+                    description: "Verified encoders for MOV/ALU/branches/calls/stack ops with little-endian immediates & displacements",
+                    fn_patterns: &["encode_mov", "encode_alu", "encode_add", "encode_jmp", "encode_call", "encode_inst", "encode_instr"],
+                    theorem_patterns: &[],
+                    min_tests: 0,
+                },
+                VerificationLayerSpec {
+                    id: "decoder",
+                    label: "x86-64 Instruction Decoder",
+                    description: "Instruction byte decoder reconstructing parsed opcode/registers/immediates for true round-trip proofs",
+                    fn_patterns: &["decode", "disasm"],
+                    theorem_patterns: &[],
+                    min_tests: 0,
+                },
+                VerificationLayerSpec {
+                    id: "parser_labels",
+                    label: "Assembly Parser & Label/Relocation Resolver",
+                    description: "Assembly text parser and two-pass label/relative-offset relocation resolver over multi-instruction programs",
+                    fn_patterns: &["parse_", "assemble_program", "resolve_label", "reloc", "pass"],
+                    theorem_patterns: &[],
+                    min_tests: 0,
+                },
+                VerificationLayerSpec {
+                    id: "theorems",
+                    label: "Quantified Round-Trip & Soundness Theorems (AnTT)",
+                    description: "Non-trivial universally quantified theorems in `proofs/*.antt` (e.g. `decode(encode(inst)) = some inst`, no trivial `= refl`)",
+                    fn_patterns: &[],
+                    theorem_patterns: &["round_trip", "soundness"],
+                    min_tests: 0,
+                },
+                VerificationLayerSpec {
+                    id: "conformance",
+                    label: "Intel SDM Conformance Test Vectors",
+                    description: "At least 8 passing tests verifying exact Intel SDM machine-code bytes (little-endian immediates, REX+ModR/M, branches)",
+                    fn_patterns: &[],
+                    theorem_patterns: &[],
+                    min_tests: 8,
+                },
+            ],
+        },
+        "libjpeg" | "brotli" | "xz" | "bzip2" | "flac_codec" | "avif_decoder" | "webp_codec"
+        | "zstd" => TargetContract {
             target_id: target_id.to_string(),
             min_full_spec_fns: 7,
             min_proved_theorems: 2,
@@ -665,7 +722,8 @@ pub fn format_contract_brief(target_id: &str, tier: &str) -> String {
          - Anti-cheating rules:\n\
            * NO `Ok _` or `Some _` wildcards on non-unit `Result<T, E>` / `Option<T>` — bind and prove the returned payload value!\n\
            * NO vacuous `⊤` or one-sided `| Err _ ↦ ⊤` arms.\n\
-           * Partial stubs (e.g. header-only parsers) will be REJECTED (HTTP 422) by `/api/desk/complete` with a layer-by-layer checklist.\n\
+           * NO nullary ground facts or trivial `= refl` tautologies as standalone theorems — theorems must be universally quantified over inputs and proved non-trivially.\n\
+           * Partial stubs (e.g. header-only parsers or constant-byte wrappers) will be REJECTED (HTTP 422) by `/api/desk/complete` with a layer-by-layer checklist.\n\
          - Verification layers required ({} total):\n",
         c.min_full_spec_fns,
         c.min_proved_theorems,
@@ -745,5 +803,41 @@ pub fn count_lines(text: &[u8]) -> usize ensures { result ≡ line_count_spec te
         let eval = evaluate_tarball_against_contract("rg_rattle", "library", &tb, 2);
         assert!(!eval.passed);
         assert!(eval.blockers.iter().any(|b| b.contains("API coverage too small")));
+    }
+
+    #[test]
+    fn rejects_x86_assembler_constant_stub_and_refl_theorems() {
+        let tb = make_tarball(&[
+            (
+                "src/lib.rt",
+                r#"
+pub fn assemble_ret() -> Vec<u8> ensures { result ≡ [ 0xC3 ] } { vec![0xC3] }
+pub fn assemble_nop() -> Vec<u8> ensures { result ≡ [ 0x90 ] } { vec![0x90] }
+pub fn assemble_push_rax() -> Vec<u8> ensures { result ≡ [ 0x50 ] } { vec![0x50] }
+pub fn assemble_pop_rax() -> Vec<u8> ensures { result ≡ [ 0x58 ] } { vec![0x58] }
+pub fn assemble_syscall() -> Vec<u8> ensures { result ≡ [ 0x0F, 0x05 ] } { vec![0x0F, 0x05] }
+pub fn assemble_mov_rax_imm(reg: u8, imm: u32) -> Vec<u8> ensures { result ≡ [ 0xF8 ] } { vec![0xF8] }
+pub fn assemble_mov_rmem_r(reg: u8) -> Vec<u8> ensures { result ≡ [ 0xCB, reg ] } { vec![0xCB, reg] }
+pub fn assemble_call_rel32(off: u32) -> Vec<u8> ensures { result ≡ [ 0xE8 ] } { vec![0xE8] }
+"#,
+            ),
+            (
+                "proofs/Lib.antt",
+                r#"
+pub soundness_ret : length ret_spec ≡ 1 × all_bytes_valid ret_spec ≡ true
+soundness_ret = grind_qf
+
+pub round_trip_ret : ret_spec ≡ [ 0xC3 ]
+round_trip_ret = refl
+
+pub round_trip_call_rel32 : (target : ℕ) → (target < 2 ^ 32) → call_rel32_spec target ≡ [ 0xE8 ]
+round_trip_call_rel32 target _ = refl
+"#,
+            ),
+        ]);
+        let eval = evaluate_tarball_against_contract("x86_assembler", "subsystem", &tb, 8);
+        assert!(!eval.passed, "constant-byte x86 stub with refl theorems must be rejected");
+        assert_eq!(eval.proved_theorems_count, 0, "nullary & refl theorems must not count");
+        assert!(eval.layers_satisfied <= 1);
     }
 }
