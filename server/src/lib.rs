@@ -10,10 +10,12 @@ use tower_http::cors::CorsLayer;
 use tower_http::services::{ServeDir, ServeFile};
 
 pub mod handlers;
+pub mod mcp;
 pub mod models;
 pub mod mutate;
 pub mod oidc;
 pub mod oracle;
+pub mod seo;
 pub mod spec_strength;
 pub mod storage;
 pub mod target_contracts;
@@ -30,6 +32,7 @@ pub struct ApiState {
     pub storage: Arc<Storage>,
     pub config: Arc<AppConfig>,
     pub verifier: Option<Arc<ServerVerifier>>,
+    pub web_dir: String,
 }
 
 pub struct AppConfig {
@@ -140,6 +143,19 @@ pub fn build_app_with_verifier(
     handlers::sync_default_world_catalog(&storage);
 
     let api = Router::new()
+        .route("/", get(seo::maraca_home_page))
+        .route("/robots.txt", get(seo::maraca_robots_txt))
+        .route("/sitemap.xml", get(seo::maraca_sitemap_xml))
+        .route("/seeds", get(seo::maraca_seeds_list_page))
+        .route("/seeds/:name", get(seo::maraca_seed_page))
+        .route("/seed/:name", get(seo::maraca_seed_page))
+        .route("/programs", get(seo::maraca_programs_page))
+        .route("/roots", get(seo::maraca_roots_page))
+        .route("/toolchains", get(seo::maraca_toolchains_page))
+        .route("/log", get(seo::maraca_log_page))
+        .route("/docs", get(seo::maraca_docs_page))
+        .route("/quickstart", get(seo::maraca_docs_page))
+        .route("/mcp", get(mcp::mcp_info).post(mcp::mcp_rpc))
         .route("/api/v1/health", get(handlers::health))
         .route("/api/v1/cli/latest", get(handlers::cli_latest))
         // Agent-first discovery & skill endpoints
@@ -224,6 +240,7 @@ pub fn build_app_with_verifier(
         storage,
         config,
         verifier,
+        web_dir: web_dir.to_string(),
     });
 
     Router::new()
@@ -243,6 +260,11 @@ pub fn build_world_app(
     handlers::sync_default_world_catalog(&storage);
 
     let api = Router::new()
+        .route("/", get(seo::world_home_page))
+        .route("/robots.txt", get(seo::world_robots_txt))
+        .route("/sitemap.xml", get(seo::world_sitemap_xml))
+        .route("/targets/:id", get(seo::world_target_page))
+        .route("/mcp", get(mcp::mcp_info).post(mcp::mcp_rpc))
         .route("/api/v1/health", get(handlers::health))
         .route("/api/v1/cli/latest", get(handlers::cli_latest))
         .route("/llms.txt", get(handlers::world_llms_txt))
@@ -293,6 +315,7 @@ pub fn build_world_app(
         storage,
         config,
         verifier: None,
+        web_dir: world_web_dir.to_string(),
     });
 
     Router::new()

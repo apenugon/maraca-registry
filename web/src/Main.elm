@@ -331,7 +331,16 @@ readyUpdate key msg data =
         ClickedLink request ->
             case request of
                 Browser.Internal url ->
-                    if String.startsWith "/api/" url.path then
+                    if
+                        String.startsWith "/api/" url.path
+                            || url.path == "/llms.txt"
+                            || url.path == "/skill.md"
+                            || url.path == "/robots.txt"
+                            || url.path == "/sitemap.xml"
+                            || url.path == "/mcp"
+                            || url.path == "/install.sh"
+                            || url.path == "/discord"
+                    then
                         ( Ready key data, Nav.load (Url.toString url) )
 
                     else

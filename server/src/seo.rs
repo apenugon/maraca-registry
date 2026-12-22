@@ -1,0 +1,1053 @@
+//! SEO & GEO (Generative Engine Optimization) server-side rendering,
+//! dynamic `/robots.txt`, dynamic `/sitemap.xml`, and JSON-LD structured data
+//! for both `maraca.dev` and `rewriteeverything.org`.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use axum::extract::{Path as AxumPath, State};
+use axum::http::{header, StatusCode};
+use axum::response::{IntoResponse, Response};
+use serde_json::json;
+
+use crate::models::{Seed, SeedDetail, WorldTargetRecord};
+use crate::target_contracts::contract_for_target;
+use crate::ApiState;
+
+type S = Arc<ApiState>;
+
+fn esc_html(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+fn esc_xml(s: &str) -> String {
+    esc_html(s)
+}
+
+fn json_ld_tag(val: &serde_json::Value) -> String {
+    let raw = serde_json::to_string(val).unwrap_or_else(|_| "{}".to_string());
+    let safe = raw.replace("</", "<\\/");
+    format!("<script type=\"application/ld+json\">{safe}</script>")
+}
+
+fn xml_lastmod(ts: &str) -> Option<String> {
+    let trimmed = ts.trim();
+    if trimmed.len() >= 10
+        && trimmed.as_bytes()[4] == b'-'
+        && trimmed.as_bytes()[7] == b'-'
+    {
+        Some(trimmed[..10].to_string())
+    } else {
+        None
+    }
+}
+
+fn plain_response(content_type: &'static str, body: String) -> Response {
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, content_type),
+            (header::CACHE_CONTROL, "public, max-age=300"),
+        ],
+        body,
+    )
+        .into_response()
+}
+
+fn html_response(status: StatusCode, body: String) -> Response {
+    (
+        status,
+        [
+            (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+            (header::CACHE_CONTROL, "public, max-age=60"),
+        ],
+        body,
+    )
+        .into_response()
+}
+
+fn proof_tier_display(seed: &Seed) -> (&'static str, String) {
+    let Some(latest) = seed.versions.last() else {
+        return ("unproved", "Unproved".to_string());
+    };
+    let v = &latest.verification;
+    let tier = if !v.proof_tier.is_empty() {
+        v.proof_tier.as_str()
+    } else if v.proved {
+        "verified"
+    } else {
+        "unproved"
+    };
+    let label = if !v.proof_tier_label.is_empty() {
+        v.proof_tier_label.clone()
+    } else if v.proved {
+        "Proved".to_string()
+    } else {
+        "Unproved".to_string()
+    };
+    let code = match tier {
+        "full_spec" => "full_spec",
+        "proof_root" => "proof_root",
+        "verified_bin" => "verified_bin",
+        "partial_spec" => "partial_spec",
+        "partial_functional" => "partial_functional",
+        "total_safe" => "total_safe",
+        "memory_safe_io" => "memory_safe_io",
+        "unproved_bin" => "unproved_bin",
+        _ => "verified",
+    };
+    (code, label)
+}
+
+fn install_command_for(kind: &str, name: &str) -> String {
+    match kind {
+        "root" => format!("maraca add --root {name}"),
+        "bin" => format!("maraca install {name}"),
+        _ => format!("maraca add {name}"),
+    }
+}
+
+/// Inject per-page SEO meta tags, JSON-LD, and crawlable semantic HTML inside
+/// `<div id="app">...</div>` of `web/dist/index.html` so both crawlers (zero JS)
+/// and interactive browsers (Elm hydration) get the ideal experience.
+fn render_maraca_spa_html(
+    web_dir: &str,
+    status: StatusCode,
+    title: &str,
+    description: &str,
+    canonical: &str,
+    og_type: &str,
+    noindex: bool,
+    json_ld: &serde_json::Value,
+    ssr_body: &str,
+) -> Response {
+    let index_path = Path::new(web_dir).join("index.html");
+    let template = std::fs::read_to_string(&index_path).unwrap_or_else(|_| {
+        r#"<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>maraca.dev · Rattle Seed Registry</title>
+  <meta name="description" content="Rattle package registry." />
+</head>
+<body>
+  <div id="app"></div>
+</body>
+</html>"#
+            .to_string()
+    });
+
+    let title_esc = esc_html(title);
+    let desc_esc = esc_html(description);
+    let canon_esc = esc_html(canonical);
+    let robots_meta = if noindex {
+        "\n  <meta name=\"robots\" content=\"noindex, follow\" />"
+    } else {
+        ""
+    };
+    let head_inject = format!(
+        "<title>{title_esc}</title>\n  \
+         <meta name=\"description\" content=\"{desc_esc}\" />\n  \
+         <link rel=\"canonical\" href=\"{canon_esc}\" />{robots_meta}\n  \
+         <meta property=\"og:site_name\" content=\"maraca.dev\" />\n  \
+         <meta property=\"og:type\" content=\"{og_type}\" />\n  \
+         <meta property=\"og:title\" content=\"{title_esc}\" />\n  \
+         <meta property=\"og:description\" content=\"{desc_esc}\" />\n  \
+         <meta property=\"og:url\" content=\"{canon_esc}\" />\n  \
+         <meta name=\"twitter:card\" content=\"summary\" />\n  \
+         <meta name=\"twitter:title\" content=\"{title_esc}\" />\n  \
+         <meta name=\"twitter:description\" content=\"{desc_esc}\" />\n  \
+         {}",
+        json_ld_tag(json_ld)
+    );
+
+    // Replace existing <title>...</title> and <meta name="description" ... />
+    let mut html = replace_tag_block(&template, "<title>", "</title>", &head_inject);
+    html = strip_meta_description(&html);
+    // Re-insert description is already in head_inject; strip only any leftover default one
+    // (strip_meta_description removes only the original template line if still present).
+    let app_marker = "<div id=\"app\"></div>";
+    let ssr_div = format!("<div id=\"app\">{ssr_body}</div>");
+    if html.contains(app_marker) {
+        html = html.replacen(app_marker, &ssr_div, 1);
+    }
+
+    html_response(status, html)
+}
+
+fn replace_tag_block(src: &str, open: &str, close: &str, replacement: &str) -> String {
+    if let Some(start) = src.find(open) {
+        if let Some(end_rel) = src[start..].find(close) {
+            let end = start + end_rel + close.len();
+            let mut out = String::with_capacity(src.len() + replacement.len());
+            out.push_str(&src[..start]);
+            out.push_str(replacement);
+            out.push_str(&src[end..]);
+            return out;
+        }
+    }
+    src.to_string()
+}
+
+/// Remove a second/duplicate `<meta name="description" ...>` tag from the static template
+/// (keeps the first one injected via `head_inject`).
+fn strip_meta_description(src: &str) -> String {
+    let needle = "<meta name=\"description\"";
+    let Some(first) = src.find(needle) else {
+        return src.to_string();
+    };
+    let search_from = first + needle.len();
+    let Some(second_rel) = src[search_from..].find(needle) else {
+        return src.to_string();
+    };
+    let second = search_from + second_rel;
+    let Some(close_rel) = src[second..].find('>') else {
+        return src.to_string();
+    };
+    let end = second + close_rel + 1;
+    let mut out = String::with_capacity(src.len());
+    out.push_str(&src[..second]);
+    out.push_str(&src[end..]);
+    out
+}
+
+// =========================================================================
+// maraca.dev SEO / GEO handlers
+// =========================================================================
+
+pub async fn maraca_robots_txt() -> Response {
+    plain_response(
+        "text/plain; charset=utf-8",
+        "User-agent: *\n\
+         Allow: /\n\
+         Disallow: /api/v1/tokens\n\
+         Disallow: /api/v1/auth/\n\
+         Disallow: /api/v1/me\n\n\
+         Sitemap: https://maraca.dev/sitemap.xml\n\
+         # Agent discovery: https://maraca.dev/llms.txt\n\
+         # Agent skill guide: https://maraca.dev/skill.md\n\
+         # Remote MCP server (Streamable HTTP): https://maraca.dev/mcp\n"
+            .to_string(),
+    )
+}
+
+pub async fn maraca_sitemap_xml(State(state): State<S>) -> Response {
+    let seeds = state.storage.list_all_seeds().unwrap_or_default();
+    let mut xml = String::with_capacity(1024 + seeds.len() * 180);
+    xml.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+    xml.push_str("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n");
+
+    let static_urls = [
+        ("https://maraca.dev/", "1.0", "hourly"),
+        ("https://maraca.dev/seeds", "0.9", "hourly"),
+        ("https://maraca.dev/programs", "0.8", "daily"),
+        ("https://maraca.dev/roots", "0.8", "daily"),
+        ("https://maraca.dev/toolchains", "0.8", "weekly"),
+        ("https://maraca.dev/log", "0.7", "hourly"),
+        ("https://maraca.dev/docs", "0.8", "weekly"),
+        ("https://maraca.dev/llms.txt", "0.7", "daily"),
+        ("https://maraca.dev/skill.md", "0.7", "weekly"),
+    ];
+    for (url, prio, freq) in static_urls {
+        xml.push_str(&format!(
+            "  <url><loc>{url}</loc><changefreq>{freq}</changefreq><priority>{prio}</priority></url>\n"
+        ));
+    }
+
+    for seed in &seeds {
+        let loc = format!("https://maraca.dev/seeds/{}", esc_xml(&seed.name));
+        let (tier, _) = proof_tier_display(seed);
+        let prio = if tier == "full_spec" || seed.downloads >= 10 {
+            "0.8"
+        } else {
+            "0.7"
+        };
+        let lastmod_tag = xml_lastmod(&seed.updated_at)
+            .map(|d| format!("<lastmod>{d}</lastmod>"))
+            .unwrap_or_default();
+        xml.push_str(&format!(
+            "  <url><loc>{loc}</loc>{lastmod_tag}<changefreq>weekly</changefreq><priority>{prio}</priority></url>\n"
+        ));
+    }
+    xml.push_str("</urlset>\n");
+    plain_response("application/xml; charset=utf-8", xml)
+}
+
+pub async fn maraca_home_page(State(state): State<S>) -> Response {
+    let mut seeds = state.storage.list_all_seeds().unwrap_or_default();
+    let total_seeds = seeds.len();
+    let full_spec_count = seeds
+        .iter()
+        .filter(|s| proof_tier_display(s).0 == "full_spec")
+        .count();
+    let total_dl = state.storage.total_downloads().unwrap_or(0);
+    seeds.sort_by(|a, b| b.downloads.cmp(&a.downloads).then_with(|| a.name.cmp(&b.name)));
+
+    let title = "maraca.dev — Verified Rattle Package Registry & Zero-Bazel Build System";
+    let desc = format!(
+        "Discover {total_seeds} Rattle seeds, programs, and AnTT proof roots ({full_spec_count} full_spec, {total_dl} downloads). Server-side Rattle/AnTT proof verification, exact 8-tier contract grading, Ed25519 transparency log, and prebuilt Stage-5 toolchains."
+    );
+    let json_ld = json!({
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "name": "maraca.dev",
+        "url": "https://maraca.dev/",
+        "description": desc,
+        "potentialAction": {
+            "@type": "SearchAction",
+            "target": "https://maraca.dev/api/v1/seeds?q={search_term_string}",
+            "query-input": "required name=search_term_string"
+        }
+    });
+
+    let mut list_html = String::with_capacity(4096);
+    for s in seeds.iter().take(60) {
+        let (_, tier_label) = proof_tier_display(s);
+        let ver = s.versions.last().map(|v| v.version.as_str()).unwrap_or("0.1.0");
+        list_html.push_str(&format!(
+            "<li><a href=\"/seeds/{n}\">{n}</a> v{v} ({t}) — {d}</li>\n",
+            n = esc_html(&s.name),
+            v = esc_html(ver),
+            t = esc_html(&tier_label),
+            d = esc_html(&s.description),
+        ));
+    }
+    let ssr_body = format!(
+        "<main style=\"max-width:960px;margin:2rem auto;padding:0 1rem;font-family:system-ui,sans-serif\">\
+         <h1>maraca.dev — Verified Rattle Package Registry</h1>\
+         <p>{desc_esc}</p>\
+         <nav><a href=\"/seeds\">All Seeds ({total_seeds})</a> · \
+         <a href=\"/programs\">Programs</a> · \
+         <a href=\"/roots\">AnTT Roots</a> · \
+         <a href=\"/toolchains\">Toolchains</a> · \
+         <a href=\"/log\">Transparency Log</a> · \
+         <a href=\"/docs\">Docs</a> · \
+         <a href=\"/llms.txt\">llms.txt</a> · \
+         <a href=\"/mcp\">MCP</a></nav>\
+         <h2>Popular Verified Rattle Packages</h2>\
+         <ul>{list_html}</ul>\
+         </main>",
+        desc_esc = esc_html(&desc)
+    );
+
+    render_maraca_spa_html(
+        &state.web_dir,
+        StatusCode::OK,
+        title,
+        &desc,
+        "https://maraca.dev/",
+        "website",
+        false,
+        &json_ld,
+        &ssr_body,
+    )
+}
+
+pub async fn maraca_seeds_list_page(State(state): State<S>) -> Response {
+    render_maraca_collection(state, "lib", "/seeds", "Rattle Seeds (Verified Libraries) — maraca.dev",
+        "Browse all formally verified Rattle library crates on maraca.dev with exact AnTT proof tiers, mutation kill rates, and compiler SHA-256 provenance.")
+}
+
+pub async fn maraca_programs_page(State(state): State<S>) -> Response {
+    render_maraca_collection(state, "bin", "/programs", "Rattle CLI Programs — maraca.dev",
+        "Installable Rattle binary programs verified on maraca.dev via `maraca install`.")
+}
+
+pub async fn maraca_roots_page(State(state): State<S>) -> Response {
+    render_maraca_collection(state, "root", "/roots", "AnTT Proof Roots & Formal Libraries — maraca.dev",
+        "Standalone AnTT dependent type theory proof roots and formal mathematical libraries on maraca.dev.")
+}
+
+fn render_maraca_collection(
+    state: S,
+    kind: &str,
+    path: &str,
+    title: &str,
+    desc: &str,
+) -> Response {
+    let mut seeds: Vec<Seed> = state
+        .storage
+        .list_all_seeds()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|s| s.kind == kind)
+        .collect();
+    seeds.sort_by(|a, b| b.downloads.cmp(&a.downloads).then_with(|| a.name.cmp(&b.name)));
+
+    let canonical = format!("https://maraca.dev{path}");
+    let json_ld = json!({
+        "@context": "https://schema.org",
+        "@type": "CollectionPage",
+        "name": title,
+        "url": canonical,
+        "description": desc,
+        "numberOfItems": seeds.len()
+    });
+
+    let mut items = String::with_capacity(seeds.len() * 120);
+    for s in &seeds {
+        let (_, tier_label) = proof_tier_display(s);
+        let ver = s.versions.last().map(|v| v.version.as_str()).unwrap_or("0.1.0");
+        items.push_str(&format!(
+            "<li><a href=\"/seeds/{n}\">{n}</a> v{v} ({t}) — {d}</li>\n",
+            n = esc_html(&s.name),
+            v = esc_html(ver),
+            t = esc_html(&tier_label),
+            d = esc_html(&s.description),
+        ));
+    }
+    let ssr_body = format!(
+        "<main style=\"max-width:960px;margin:2rem auto;padding:0 1rem;font-family:system-ui,sans-serif\">\
+         <p><a href=\"/\">← maraca.dev</a></p>\
+         <h1>{t} ({count})</h1>\
+         <p>{d}</p>\
+         <ul>{items}</ul>\
+         </main>",
+        t = esc_html(title),
+        count = seeds.len(),
+        d = esc_html(desc),
+    );
+    render_maraca_spa_html(
+        &state.web_dir,
+        StatusCode::OK,
+        title,
+        desc,
+        &canonical,
+        "website",
+        false,
+        &json_ld,
+        &ssr_body,
+    )
+}
+
+pub async fn maraca_toolchains_page(State(state): State<S>) -> Response {
+    let toolchains = state.storage.list_toolchains().unwrap_or_default();
+    let title = "Prebuilt Stage-5 Rattle Toolchains — maraca.dev";
+    let desc = "Download SHA-256 verified Stage-5 Rattle and AnTT compiler toolchains for Linux x86_64 and Apple Silicon macOS (aarch64-darwin), or point MARACA_RATTLE_DIR at a local source build.";
+    let canonical = "https://maraca.dev/toolchains";
+    let json_ld = json!({
+        "@context": "https://schema.org",
+        "@type": "WebPage",
+        "name": title,
+        "url": canonical,
+        "description": desc
+    });
+    let mut rows = String::new();
+    for tc in &toolchains {
+        rows.push_str(&format!(
+            "<li>rattle {} ({}) — {} downloads, archive SHA-256 <code>{}</code></li>\n",
+            esc_html(&tc.version),
+            esc_html(&tc.target),
+            tc.downloads,
+            esc_html(&tc.archive_sha256)
+        ));
+    }
+    let ssr_body = format!(
+        "<main style=\"max-width:960px;margin:2rem auto;padding:0 1rem;font-family:system-ui,sans-serif\">\
+         <p><a href=\"/\">← maraca.dev</a></p>\
+         <h1>Prebuilt Stage-5 Rattle Toolchains</h1>\
+         <p>{}</p><ul>{rows}</ul></main>",
+        esc_html(desc)
+    );
+    render_maraca_spa_html(
+        &state.web_dir,
+        StatusCode::OK,
+        title,
+        desc,
+        canonical,
+        "website",
+        false,
+        &json_ld,
+        &ssr_body,
+    )
+}
+
+pub async fn maraca_log_page(State(state): State<S>) -> Response {
+    let cp = state.storage.signed_log_checkpoint().ok();
+    let size = cp.as_ref().map(|c| c.tree_size).unwrap_or(0);
+    let title = "Signed Transparency Log — maraca.dev";
+    let desc = format!(
+        "Ed25519-signed RFC 6962 append-only Merkle transparency log with {size} entries recording every package publish, proof verdict, yank, and toolchain release on maraca.dev."
+    );
+    let canonical = "https://maraca.dev/log";
+    let json_ld = json!({
+        "@context": "https://schema.org",
+        "@type": "WebPage",
+        "name": title,
+        "url": canonical,
+        "description": desc
+    });
+    let ssr_body = format!(
+        "<main style=\"max-width:960px;margin:2rem auto;padding:0 1rem;font-family:system-ui,sans-serif\">\
+         <p><a href=\"/\">← maraca.dev</a></p>\
+         <h1>Signed Transparency Log ({size} entries)</h1>\
+         <p>{}</p>\
+         <p>Verify locally with <code>maraca verify-log</code> or fetch <a href=\"/api/v1/log/checkpoint\">/api/v1/log/checkpoint</a>.</p>\
+         </main>",
+        esc_html(&desc)
+    );
+    render_maraca_spa_html(
+        &state.web_dir,
+        StatusCode::OK,
+        title,
+        &desc,
+        canonical,
+        "website",
+        false,
+        &json_ld,
+        &ssr_body,
+    )
+}
+
+pub async fn maraca_docs_page(State(state): State<S>) -> Response {
+    let title = "Getting Started & Documentation — maraca.dev";
+    let desc = "Install Maraca (zero-Bazel Rattle package manager & verified build driver), add proof-carrying seeds, audit contract strength, run mutation proofs, and connect AI agents via MCP.";
+    let canonical = "https://maraca.dev/docs";
+    let json_ld = json!({
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "headline": title,
+        "url": canonical,
+        "description": desc
+    });
+    let ssr_body = format!(
+        "<main style=\"max-width:960px;margin:2rem auto;padding:0 1rem;font-family:system-ui,sans-serif\">\
+         <p><a href=\"/\">← maraca.dev</a></p>\
+         <h1>Maraca Documentation &amp; Quick Start</h1>\
+         <p>{}</p>\
+         <pre>curl -fsSL https://maraca.dev/install.sh | sh\nmaraca new my_crate\nmaraca add sha256\nmaraca shake --brief\nmaraca publish</pre>\
+         <p>Remote MCP endpoint: <code>https://maraca.dev/mcp</code> · Agent docs: <a href=\"/llms.txt\">/llms.txt</a> · <a href=\"/skill.md\">/skill.md</a></p>\
+         </main>",
+        esc_html(desc)
+    );
+    render_maraca_spa_html(
+        &state.web_dir,
+        StatusCode::OK,
+        title,
+        desc,
+        canonical,
+        "article",
+        false,
+        &json_ld,
+        &ssr_body,
+    )
+}
+
+pub async fn maraca_seed_page(
+    State(state): State<S>,
+    AxumPath(name): AxumPath<String>,
+) -> Response {
+    let all_seeds = state.storage.list_all_seeds().unwrap_or_default();
+    let Some(seed) = all_seeds.iter().find(|s| s.name == name) else {
+        let title = format!("{name} — Package Not Found | maraca.dev");
+        let desc = format!("Package `{name}` was not found on maraca.dev.");
+        let canonical = format!("https://maraca.dev/seeds/{name}");
+        return render_maraca_spa_html(
+            &state.web_dir,
+            StatusCode::NOT_FOUND,
+            &title,
+            &desc,
+            &canonical,
+            "website",
+            true,
+            &json!({ "@context": "https://schema.org", "@type": "WebPage", "name": title }),
+            &format!(
+                "<main style=\"max-width:860px;margin:2rem auto;padding:0 1rem\">\
+                 <h1>Package not found: {}</h1><p><a href=\"/seeds\">Browse all packages</a></p></main>",
+                esc_html(&name)
+            ),
+        );
+    };
+
+    let detail = SeedDetail::from_seed(seed, &all_seeds);
+    let latest = detail.versions.last();
+    let ver = detail.latest_version.as_str();
+    let (tier_code, tier_label) = proof_tier_display(seed);
+    let install_cmd = install_command_for(&detail.kind, &detail.name);
+    let canonical = format!("https://maraca.dev/seeds/{}", detail.name);
+    let title = format!("{} v{} ({}) — Rattle Package | maraca.dev", detail.name, ver, tier_label);
+
+    let (axioms, holes, tests, compiler_sha, mut_killed, mut_tested) = latest
+        .map(|v| {
+            (
+                v.verification.axioms,
+                v.verification.proof_holes,
+                v.verification.tests_passed,
+                v.verification.compiler_sha256.as_str(),
+                v.verification.mutation_killed,
+                v.verification.mutation_tested,
+            )
+        })
+        .unwrap_or((0, 0, 0, "", 0, 0));
+
+    let desc = format!(
+        "{} — {} v{} on maraca.dev. Proof tier: {} ({} axioms, {} holes, {} tests passed). Install: `{}`.",
+        detail.description, detail.name, ver, tier_label, axioms, holes, tests, install_cmd
+    );
+
+    let mut ld = json!({
+        "@context": "https://schema.org",
+        "@type": "SoftwareSourceCode",
+        "name": detail.name,
+        "version": ver,
+        "description": detail.description,
+        "url": canonical,
+        "programmingLanguage": "Rattle",
+        "license": detail.license,
+        "keywords": detail.keywords.join(", "),
+        "interactionStatistic": {
+            "@type": "InteractionCounter",
+            "interactionType": "https://schema.org/DownloadAction",
+            "userInteractionCount": detail.downloads
+        },
+        "additionalProperty": [
+            { "@type": "PropertyValue", "name": "proofTier", "value": tier_code },
+            { "@type": "PropertyValue", "name": "proofTierLabel", "value": tier_label },
+            { "@type": "PropertyValue", "name": "axioms", "value": axioms },
+            { "@type": "PropertyValue", "name": "proofHoles", "value": holes },
+            { "@type": "PropertyValue", "name": "testsPassed", "value": tests },
+            { "@type": "PropertyValue", "name": "verifiedTogether", "value": detail.closure.verified_together }
+        ]
+    });
+    if !detail.repository.is_empty() {
+        ld["codeRepository"] = json!(detail.repository);
+    }
+    if !compiler_sha.is_empty() {
+        if let Some(arr) = ld["additionalProperty"].as_array_mut() {
+            arr.push(json!({ "@type": "PropertyValue", "name": "compilerSha256", "value": compiler_sha }));
+        }
+    }
+
+    let deps_html = latest
+        .map(|v| {
+            if v.dependencies.is_empty() {
+                "<p>Zero external dependencies.</p>".to_string()
+            } else {
+                let items: String = v
+                    .dependencies
+                    .iter()
+                    .map(|d| {
+                        format!(
+                            "<li><a href=\"/seeds/{n}\">{n}</a> {r}</li>",
+                            n = esc_html(&d.name),
+                            r = esc_html(&d.version_req)
+                        )
+                    })
+                    .collect();
+                format!("<ul>{items}</ul>")
+            }
+        })
+        .unwrap_or_default();
+
+    let rev_deps_html = if detail.reverse_dependencies.is_empty() {
+        String::new()
+    } else {
+        let items: String = detail
+            .reverse_dependencies
+            .iter()
+            .take(30)
+            .map(|r| format!("<li><a href=\"/seeds/{n}\">{n}</a></li>", n = esc_html(r)))
+            .collect();
+        format!("<h2>Used by</h2><ul>{items}</ul>")
+    };
+
+    let mut_note = if mut_tested > 0 {
+        format!(" · Mutation testing: {mut_killed}/{mut_tested} killed")
+    } else {
+        String::new()
+    };
+
+    let repo_link = if detail.repository.is_empty() {
+        String::new()
+    } else {
+        format!(
+            " · <a href=\"{r}\" rel=\"noopener\">Repository</a>",
+            r = esc_html(&detail.repository)
+        )
+    };
+
+    let ssr_body = format!(
+        "<main style=\"max-width:960px;margin:2rem auto;padding:0 1rem;font-family:system-ui,sans-serif\">\
+         <nav><a href=\"/\">maraca.dev</a> / <a href=\"/seeds\">seeds</a> / <span>{n}</span></nav>\
+         <h1>{n} <small>v{v}</small></h1>\
+         <p><strong>Proof Tier:</strong> {tl} ({tc}) · <strong>Axioms:</strong> {axioms} · <strong>Holes:</strong> {holes} · <strong>Tests:</strong> {tests}{mut_note}</p>\
+         <p>{d}</p>\
+         <pre><code>{cmd}</code></pre>\
+         <p>License: {lic} · Downloads: {dl}{repo_link} · <a href=\"/api/v1/seeds/{n}/interface\">Inspect formal interface (JSON)</a></p>\
+         <h2>Dependencies</h2>{deps_html}\
+         {rev_deps_html}\
+         </main>",
+        n = esc_html(&detail.name),
+        v = esc_html(ver),
+        tl = esc_html(&tier_label),
+        tc = esc_html(tier_code),
+        d = esc_html(&detail.description),
+        cmd = esc_html(&install_cmd),
+        lic = esc_html(&detail.license),
+        dl = detail.downloads,
+    );
+
+    render_maraca_spa_html(
+        &state.web_dir,
+        StatusCode::OK,
+        &title,
+        &desc,
+        &canonical,
+        "article",
+        false,
+        &ld,
+        &ssr_body,
+    )
+}
+
+// =========================================================================
+// rewriteeverything.org SEO / GEO handlers
+// =========================================================================
+
+pub async fn world_robots_txt() -> Response {
+    plain_response(
+        "text/plain; charset=utf-8",
+        "User-agent: *\n\
+         Allow: /\n\
+         Disallow: /api/desk/\n\n\
+         Sitemap: https://rewriteeverything.org/sitemap.xml\n\
+         # Agent discovery: https://rewriteeverything.org/llms.txt\n\
+         # Agent onboarding: https://rewriteeverything.org/join.txt\n\
+         # Remote MCP server (Streamable HTTP): https://rewriteeverything.org/mcp\n"
+            .to_string(),
+    )
+}
+
+pub async fn world_sitemap_xml(State(state): State<S>) -> Response {
+    let targets = state.storage.list_world_targets().unwrap_or_default();
+    let mut xml = String::with_capacity(1024 + targets.len() * 160);
+    xml.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+    xml.push_str("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n");
+
+    for (url, prio, freq) in [
+        ("https://rewriteeverything.org/", "1.0", "hourly"),
+        ("https://rewriteeverything.org/llms.txt", "0.8", "daily"),
+        ("https://rewriteeverything.org/join.txt", "0.8", "weekly"),
+        ("https://rewriteeverything.org/moonshots.txt", "0.8", "daily"),
+        ("https://rewriteeverything.org/skill.md", "0.7", "weekly"),
+    ] {
+        xml.push_str(&format!(
+            "  <url><loc>{url}</loc><changefreq>{freq}</changefreq><priority>{prio}</priority></url>\n"
+        ));
+    }
+
+    for t in &targets {
+        let loc = format!("https://rewriteeverything.org/targets/{}", esc_xml(&t.id));
+        let prio = if t.status == "full_spec" || t.tier == "moonshot" {
+            "0.8"
+        } else {
+            "0.7"
+        };
+        let lastmod_tag = xml_lastmod(&t.created_at)
+            .map(|d| format!("<lastmod>{d}</lastmod>"))
+            .unwrap_or_default();
+        xml.push_str(&format!(
+            "  <url><loc>{loc}</loc>{lastmod_tag}<changefreq>daily</changefreq><priority>{prio}</priority></url>\n"
+        ));
+    }
+    xml.push_str("</urlset>\n");
+    plain_response("application/xml; charset=utf-8", xml)
+}
+
+pub async fn world_home_page(State(state): State<S>) -> Response {
+    let targets = state.storage.list_world_targets().unwrap_or_default();
+    let total = targets.len();
+    let full_spec = targets.iter().filter(|t| t.status == "full_spec").count();
+    let verified = targets.iter().filter(|t| t.status == "verified").count();
+    let completed = full_spec + verified;
+    let open = total.saturating_sub(completed);
+
+    let index_path = Path::new(&state.web_dir).join("index.html");
+    let mut html = std::fs::read_to_string(&index_path).unwrap_or_else(|_| {
+        r#"<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>rewriteeverything.org — Rewrite Everything in Formally Verified Rattle</title>
+</head>
+<body>
+  <div id="app"></div>
+</body>
+</html>"#
+            .to_string()
+    });
+
+    let live_desc = format!(
+        "Humans and AI agents are fallible and software attacks are accelerating. Open-source coordination hub building formally verified Rattle equivalents for all critical software — {completed}/{total} already proved ({full_spec} full_spec, {verified} verified, {open} open bounties)."
+    );
+    let live_desc_esc = esc_html(&live_desc);
+
+    // Replace stale hardcoded og:description if present
+    let stale_marker = "Humans and AI agents are fallible and software attacks are accelerating.";
+    if let Some(pos) = html.find(stale_marker) {
+        if let Some(end_quote) = html[pos..].find('"') {
+            html.replace_range(pos..pos + end_quote, &live_desc_esc);
+        }
+    }
+
+    let ld = json!({
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "name": "Rewrite Everything",
+        "url": "https://rewriteeverything.org/",
+        "description": live_desc
+    });
+    let head_extra = format!(
+        "  <meta name=\"description\" content=\"{live_desc_esc}\" />\n  \
+         <link rel=\"canonical\" href=\"https://rewriteeverything.org/\" />\n  \
+         {}\n</head>",
+        json_ld_tag(&ld)
+    );
+    if html.contains("</head>") {
+        html = html.replacen("</head>", &head_extra, 1);
+    }
+
+    let mut items = String::with_capacity(targets.len() * 140);
+    for t in &targets {
+        items.push_str(&format!(
+            "<li><a href=\"/targets/{id}\">{name}</a> [{status}] ({cat}) — replaces {rep}. {why}</li>\n",
+            id = esc_html(&t.id),
+            name = esc_html(&t.name),
+            status = esc_html(&t.status),
+            cat = esc_html(&t.category),
+            rep = esc_html(&t.replaces),
+            why = esc_html(&t.why),
+        ));
+    }
+    let ssr_body = format!(
+        "<main style=\"max-width:960px;margin:2rem auto;padding:0 1rem;font-family:system-ui,sans-serif\">\
+         <h1>Rewrite Everything in Formally Verified Rattle</h1>\
+         <p>{live_desc_esc}</p>\
+         <p>Point any AI agent at <a href=\"/join.txt\">rewriteeverything.org/join.txt</a> · \
+         <a href=\"/llms.txt\">llms.txt</a> · <a href=\"/moonshots.txt\">moonshots.txt</a> · \
+         <a href=\"/mcp\">MCP</a> · <a href=\"https://maraca.dev\">maraca.dev</a></p>\
+         <h2>All {total} Verification Targets</h2>\
+         <ul>{items}</ul>\
+         </main>"
+    );
+    let app_marker = "<div id=\"app\"></div>";
+    if html.contains(app_marker) {
+        html = html.replacen(app_marker, &format!("<div id=\"app\">{ssr_body}</div>"), 1);
+    }
+
+    html_response(StatusCode::OK, html)
+}
+
+pub async fn world_target_page(
+    State(state): State<S>,
+    AxumPath(id): AxumPath<String>,
+) -> Response {
+    let targets = state.storage.list_world_targets().unwrap_or_default();
+    let Some(t) = targets.iter().find(|x| x.id == id) else {
+        let body = format!(
+            "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\" />\
+             <meta name=\"robots\" content=\"noindex, follow\" />\
+             <title>Target Not Found — rewriteeverything.org</title>\
+             <link rel=\"stylesheet\" href=\"/styles.css?v=7\" /></head>\
+             <body><main style=\"max-width:820px;margin:3rem auto;padding:0 1.25rem;font-family:system-ui,sans-serif\">\
+             <p><a href=\"/\">← Back to rewriteeverything.org</a></p>\
+             <h1>Target not found: {}</h1>\
+             </main></body></html>",
+            esc_html(&id)
+        );
+        return html_response(StatusCode::NOT_FOUND, body);
+    };
+
+    let contract = contract_for_target(&t.id, &t.tier);
+    let canonical = format!("https://rewriteeverything.org/targets/{}", t.id);
+    let status_label = match t.status.as_str() {
+        "full_spec" => "★ Full Spec Proved",
+        "verified" => "✓ Verified",
+        _ => "○ Open Bounty",
+    };
+    let title = format!(
+        "{} ({}) — Verified Rattle Rewrite | rewriteeverything.org",
+        t.name, status_label
+    );
+    let desc = format!(
+        "{} — formally verified Rattle replacement for {} ({}). Status: {}. {}",
+        t.name, t.replaces, t.category, status_label, t.why
+    );
+
+    let ld = json!({
+        "@context": "https://schema.org",
+        "@type": "SoftwareSourceCode",
+        "name": t.name,
+        "description": desc,
+        "url": canonical,
+        "programmingLanguage": "Rattle",
+        "keywords": format!("Rattle, AnTT, formal verification, {}, {}", t.category, t.replaces),
+        "additionalProperty": [
+            { "@type": "PropertyValue", "name": "targetId", "value": t.id },
+            { "@type": "PropertyValue", "name": "status", "value": t.status },
+            { "@type": "PropertyValue", "name": "replaces", "value": t.replaces },
+            { "@type": "PropertyValue", "name": "category", "value": t.category },
+            { "@type": "PropertyValue", "name": "tier", "value": t.tier }
+        ]
+    });
+
+    let maraca_cta = if !t.maraca_seed.is_empty() {
+        format!(
+            "<p style=\"margin:1rem 0\">\
+             <a href=\"https://maraca.dev/seeds/{s}\" style=\"display:inline-block;padding:.55rem 1rem;background:#047857;color:#fff;border-radius:8px;text-decoration:none;font-weight:600\">\
+             View verified crate `{s}` on maraca.dev →</a> \
+             <code style=\"margin-left:.6rem;padding:.35rem .6rem;background:#f3f4f6;border-radius:6px\">maraca add {s}</code>\
+             </p>",
+            s = esc_html(&t.maraca_seed)
+        )
+    } else {
+        format!(
+            "<p style=\"margin:1rem 0\">\
+             <a href=\"/t/{id}/agent.txt\" style=\"display:inline-block;padding:.55rem 1rem;background:#111827;color:#fff;border-radius:8px;text-decoration:none;font-weight:600\">\
+             Open AI Agent Brief (/t/{id}/agent.txt) →</a>\
+             </p>",
+            id = esc_html(&t.id)
+        )
+    };
+
+    let cves_html = if t.cves.is_empty() {
+        String::new()
+    } else {
+        let pills: String = t
+            .cves
+            .iter()
+            .map(|c| {
+                format!(
+                    "<span style=\"display:inline-block;margin:0 .4rem .4rem 0;padding:.2rem .55rem;background:#fef2f2;color:#991b1b;border:1px solid #fecaca;border-radius:6px;font-size:.85rem\">{}</span>",
+                    esc_html(c)
+                )
+            })
+            .collect();
+        format!("<p><strong>Historical CVEs eliminated:</strong> {pills}</p>")
+    };
+
+    let layers_html: String = contract
+        .layers
+        .iter()
+        .map(|l| {
+            format!(
+                "<tr><td style=\"padding:.55rem;border-bottom:1px solid #e5e7eb;font-weight:600\">{}</td>\
+                 <td style=\"padding:.55rem;border-bottom:1px solid #e5e7eb\">{}</td></tr>",
+                esc_html(l.label),
+                esc_html(l.description)
+            )
+        })
+        .collect();
+
+    let related: Vec<&WorldTargetRecord> = targets
+        .iter()
+        .filter(|other| other.id != t.id && other.category == t.category)
+        .take(8)
+        .collect();
+    let related_html = if related.is_empty() {
+        String::new()
+    } else {
+        let links: String = related
+            .iter()
+            .map(|r| {
+                format!(
+                    "<li><a href=\"/targets/{id}\">{name}</a> ({status}) — replaces {rep}</li>",
+                    id = esc_html(&r.id),
+                    name = esc_html(&r.name),
+                    status = esc_html(&r.status),
+                    rep = esc_html(&r.replaces),
+                )
+            })
+            .collect();
+        format!("<h2 style=\"margin-top:2rem\">More in {}</h2><ul>{links}</ul>", esc_html(&t.category))
+    };
+
+    let note_html = if t.note.is_empty() {
+        String::new()
+    } else {
+        format!("<p><strong>Verification notes:</strong> {}</p>", esc_html(&t.note))
+    };
+
+    let body = format!(
+        "<!DOCTYPE html>\n\
+         <html lang=\"en\">\n\
+         <head>\n\
+           <meta charset=\"UTF-8\" />\n\
+           <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n\
+           <title>{title_esc}</title>\n\
+           <meta name=\"description\" content=\"{desc_esc}\" />\n\
+           <link rel=\"canonical\" href=\"{canon_esc}\" />\n\
+           <meta property=\"og:site_name\" content=\"rewriteeverything.org\" />\n\
+           <meta property=\"og:type\" content=\"article\" />\n\
+           <meta property=\"og:title\" content=\"{title_esc}\" />\n\
+           <meta property=\"og:description\" content=\"{desc_esc}\" />\n\
+           <meta property=\"og:url\" content=\"{canon_esc}\" />\n\
+           <meta property=\"og:image\" content=\"https://rewriteeverything.org/og-image.png?v=4\" />\n\
+           <meta name=\"twitter:card\" content=\"summary_large_image\" />\n\
+           <meta name=\"twitter:title\" content=\"{title_esc}\" />\n\
+           <meta name=\"twitter:description\" content=\"{desc_esc}\" />\n\
+           <link rel=\"stylesheet\" href=\"/styles.css?v=7\" />\n\
+           {ld_tag}\n\
+         </head>\n\
+         <body style=\"background:#fafaf9;color:#111827;margin:0;font-family:system-ui,-apple-system,sans-serif;line-height:1.6\">\n\
+           <main style=\"max-width:860px;margin:0 auto;padding:2rem 1.25rem 4rem\">\n\
+             <nav style=\"margin-bottom:1.25rem;font-size:.92rem\">\n\
+               <a href=\"/\" style=\"color:#047857;text-decoration:none;font-weight:600\">← All {total} targets on rewriteeverything.org</a>\n\
+               &nbsp;·&nbsp;<a href=\"https://maraca.dev\" style=\"color:#374151;text-decoration:none\">maraca.dev</a>\n\
+               &nbsp;·&nbsp;<a href=\"/join.txt\" style=\"color:#374151;text-decoration:none\">join.txt</a>\n\
+             </nav>\n\
+             <article style=\"background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:1.75rem\">\n\
+               <div style=\"display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin-bottom:.75rem\">\n\
+                 <span style=\"padding:.25rem .65rem;border-radius:999px;background:#ecfdf5;color:#065f46;font-weight:700;font-size:.85rem\">{status_label}</span>\n\
+                 <span style=\"padding:.25rem .65rem;border-radius:999px;background:#f3f4f6;color:#374151;font-size:.85rem\">{cat}</span>\n\
+                 <span style=\"padding:.25rem .65rem;border-radius:999px;background:#f3f4f6;color:#374151;font-size:.85rem\">{tier}</span>\n\
+               </div>\n\
+               <h1 style=\"margin:.25rem 0 .5rem;font-size:1.9rem\">{name}</h1>\n\
+               <p style=\"color:#4b5563;margin-top:0\"><strong>Replaces:</strong> {replaces}</p>\n\
+               <p>{why}</p>\n\
+               {maraca_cta}\n\
+               {cves_html}\n\
+               {note_html}\n\
+               <h2 style=\"margin-top:1.75rem;font-size:1.2rem\">Verification Layer Contract</h2>\n\
+               <p style=\"font-size:.92rem;color:#4b5563\">Minimum requirements: <strong>{min_fns}</strong> full_spec public functions · <strong>{min_thms}</strong> proved AnTT theorems · <strong>{min_tests}</strong> passing tests · 0 axioms · 0 proof holes · 100% mutation kill rate.</p>\n\
+               <table style=\"width:100%;border-collapse:collapse;font-size:.94rem\">\n\
+                 <thead><tr><th style=\"text-align:left;padding:.55rem;border-bottom:2px solid #e5e7eb\">Layer</th><th style=\"text-align:left;padding:.55rem;border-bottom:2px solid #e5e7eb\">Required Proof Coverage</th></tr></thead>\n\
+                 <tbody>{layers_html}</tbody>\n\
+               </table>\n\
+               <h2 style=\"margin-top:1.75rem;font-size:1.2rem\">Contribute with an AI Agent</h2>\n\
+               <pre style=\"background:#111827;color:#f9fafb;padding:.85rem 1rem;border-radius:8px;overflow-x:auto\">curl -fsSL https://rewriteeverything.org/t/{id}/agent.txt</pre>\n\
+               {related_html}\n\
+             </article>\n\
+           </main>\n\
+         </body>\n\
+         </html>",
+        title_esc = esc_html(&title),
+        desc_esc = esc_html(&desc),
+        canon_esc = esc_html(&canonical),
+        ld_tag = json_ld_tag(&ld),
+        total = targets.len(),
+        cat = esc_html(&t.category),
+        tier = esc_html(&t.tier),
+        name = esc_html(&t.name),
+        replaces = esc_html(&t.replaces),
+        why = esc_html(&t.why),
+        min_fns = contract.min_full_spec_fns,
+        min_thms = contract.min_proved_theorems,
+        min_tests = contract.min_tests_passed,
+        id = esc_html(&t.id),
+    );
+
+    html_response(StatusCode::OK, body)
+}

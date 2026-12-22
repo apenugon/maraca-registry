@@ -1478,4 +1478,207 @@ async fn oidc_auto_claims_unowned_github_mirror_and_protects_owned_seeds() {
     assert!(entries.iter().any(|e| e.kind == "claim" && e.subject == "qoi_mirror"));
 }
 
+#[tokio::test]
+async fn seo_geo_robots_sitemap_and_ssr_pages() {
+    let dir = tempfile::tempdir().unwrap();
+    let storage = Storage::new(dir.path().to_path_buf());
+    storage.load().await.unwrap();
+    let cfg = Arc::new(AppConfig { auth_token: None });
+    let app = build_app(storage.clone(), cfg.clone(), dir.path().to_str().unwrap());
+    let world_app = maraca_registry::build_world_app(storage, cfg, dir.path().to_str().unwrap());
+
+    let tar = make_lib_tarball(
+        "#[total]\npub fn inc(x: u32) -> u32\n    requires { (x as int) < 1000 }\n    ensures { result ≡ x + 1 }\n{ x + 1 }\n",
+    );
+    let body = publish_body("seo_demo", "0.1.0", &tar, &sha256(&tar));
+    let (st, _) = put_text(app.clone(), "/api/v1/seeds/publish", &body).await;
+    assert_eq!(st, StatusCode::CREATED);
+
+    // 1. maraca.dev /robots.txt & /sitemap.xml return real plain text / XML (not HTML!)
+    let resp = app
+        .clone()
+        .oneshot(Request::get("/robots.txt").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let ct = resp.headers().get("content-type").unwrap().to_str().unwrap().to_string();
+    assert!(ct.starts_with("text/plain"), "robots.txt content-type: {ct}");
+    let robots = body_string(resp).await;
+    assert!(robots.contains("Sitemap: https://maraca.dev/sitemap.xml"));
+
+    let resp = app
+        .clone()
+        .oneshot(Request::get("/sitemap.xml").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let sitemap = body_string(resp).await;
+    assert!(sitemap.contains("<urlset"));
+    assert!(sitemap.contains("https://maraca.dev/seeds/seo_demo"));
+
+    // 2. maraca.dev /seeds/seo_demo serves SSR HTML with canonical + JSON-LD + proof tier
+    let resp = app
+        .clone()
+        .oneshot(Request::get("/seeds/seo_demo").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let html = body_string(resp).await;
+    assert!(html.contains("<title>seo_demo v0.1.0"));
+    assert!(html.contains("rel=\"canonical\" href=\"https://maraca.dev/seeds/seo_demo\""));
+    assert!(html.contains("\"@type\":\"SoftwareSourceCode\""));
+    assert!(html.contains("maraca add seo_demo"));
+
+    // 3. Unknown seed returns 404 + noindex
+    let resp = app
+        .clone()
+        .oneshot(Request::get("/seeds/does_not_exist_xyz").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+    let html_404 = body_string(resp).await;
+    assert!(html_404.contains("noindex"));
+
+    // 4. rewriteeverything.org /robots.txt, /sitemap.xml, and /targets/brotli SSR
+    let resp = world_app
+        .clone()
+        .oneshot(Request::get("/robots.txt").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert!(body_string(resp).await.contains("https://rewriteeverything.org/sitemap.xml"));
+
+    let resp = world_app
+        .clone()
+        .oneshot(Request::get("/sitemap.xml").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let world_sm = body_string(resp).await;
+    assert!(world_sm.contains("https://rewriteeverything.org/targets/brotli"));
+
+    let resp = world_app
+        .clone()
+        .oneshot(Request::get("/targets/brotli").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let t_html = body_string(resp).await;
+    assert!(t_html.contains("rel=\"canonical\" href=\"https://rewriteeverything.org/targets/brotli\""));
+    assert!(t_html.contains("Verification Layer Contract"));
+    assert!(t_html.contains("\"@type\":\"SoftwareSourceCode\""));
+}
+
+#[tokio::test]
+async fn hosted_remote_mcp_streamable_http_endpoint() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = make_app(dir.path());
+
+    let tar = make_lib_tarball(
+        "#[total]\npub fn square(x: u32) -> u32\n    requires { (x as int) < 1000 }\n    ensures { result ≡ x * x }\n{ x * x }\n",
+    );
+    let body = publish_body("mcp_demo", "0.1.0", &tar, &sha256(&tar));
+    let (st, _) = put_text(app.clone(), "/api/v1/seeds/publish", &body).await;
+    assert_eq!(st, StatusCode::CREATED);
+
+    // 1. GET /mcp discovery
+    let (st, info) = get_json(app.clone(), "/mcp").await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(info["transport"], "streamable-http");
+
+    // 2. POST /mcp initialize
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::post("/mcp")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::json!({
+                        "jsonrpc": "2.0",
+                        "id": 1,
+                        "method": "initialize",
+                        "params": { "protocolVersion": "2025-03-26" }
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let init_json: serde_json::Value = serde_json::from_str(&body_string(resp).await).unwrap();
+    assert_eq!(init_json["result"]["serverInfo"]["name"], "maraca-registry");
+
+    // 3. POST /mcp tools/list
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::post("/mcp")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let tools_json: serde_json::Value = serde_json::from_str(&body_string(resp).await).unwrap();
+    assert_eq!(tools_json["result"]["tools"].as_array().unwrap().len(), 7);
+
+    // 4. POST /mcp tools/call maraca_search_seeds & rewrite_get_target
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::post("/mcp")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::json!({
+                        "jsonrpc": "2.0",
+                        "id": 3,
+                        "method": "tools/call",
+                        "params": {
+                            "name": "maraca_search_seeds",
+                            "arguments": { "query": "mcp_demo" }
+                        }
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let call_json: serde_json::Value = serde_json::from_str(&body_string(resp).await).unwrap();
+    assert_eq!(call_json["result"]["isError"], false);
+    assert_eq!(call_json["result"]["structuredContent"]["total_matched"], 1);
+
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::post("/mcp")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::json!({
+                        "jsonrpc": "2.0",
+                        "id": 4,
+                        "method": "tools/call",
+                        "params": {
+                            "name": "rewrite_get_target",
+                            "arguments": { "id": "brotli" }
+                        }
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let rtw_json: serde_json::Value = serde_json::from_str(&body_string(resp).await).unwrap();
+    assert_eq!(rtw_json["result"]["isError"], false);
+    assert_eq!(rtw_json["result"]["structuredContent"]["target"]["id"], "brotli");
+}
+
+
 

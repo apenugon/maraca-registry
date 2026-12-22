@@ -1352,6 +1352,8 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("> Bazel is not verified: maraca replaces Bazel with a zero-dependency native driver whose own build planner, cache invalidation, DAG waves, [policy] audit, and contract diffs are formally proved in Rattle + AnTT (`maraca_core` + whole-program-verified ELF `maraca_planner`, 0 axioms, 0 holes).\n");
     out.push_str("> Research preview (not security audited; do not use in production).\n");
     out.push_str("> Machine-readable agent skill: https://maraca.dev/skill.md\n");
+    out.push_str("> Remote MCP server (HTTP):     https://maraca.dev/mcp (no auth, 7 read-only tools)\n");
+    out.push_str("> Sitemap XML:                  https://maraca.dev/sitemap.xml\n");
     out.push_str("> Health & stats JSON:          https://maraca.dev/api/v1/health\n");
     out.push_str("> Search API JSON:              https://maraca.dev/api/v1/seeds?q=<query>&verified=true\n");
     out.push_str("> Public API + contracts JSON:  https://maraca.dev/api/v1/seeds/<name>/interface\n\n");

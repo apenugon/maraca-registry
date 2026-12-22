@@ -80,31 +80,31 @@ routeToHash : Route -> String
 routeToHash r =
     case r of
         Home ->
-            "#/"
+            "/"
 
         SeedsList ->
-            "#/seeds"
+            "/seeds"
 
         Programs ->
-            "#/programs"
+            "/programs"
 
         Roots ->
-            "#/roots"
+            "/roots"
 
         SeedDetail n ->
-            "#/seeds/" ++ n
+            "/seeds/" ++ n
 
         Toolchains ->
-            "#/toolchains"
+            "/toolchains"
 
         TransparencyLog ->
-            "#/log"
+            "/log"
 
         QuickStart ->
-            "#/quickstart"
+            "/docs"
 
         Account ->
-            "#/tokens"
+            "/tokens"
 
 
 installCmdFor : String -> String -> String
@@ -345,7 +345,7 @@ topHeader : Data -> Html Msg
 topHeader model =
     header [ class "topbar" ]
         [ div [ class "topbar-inner" ]
-            [ a [ class "topbar-brand", href "#/", onClick (NavigateTo Home) ]
+            [ a [ class "topbar-brand", href "/", onClick (NavigateTo Home) ]
                 [ span [ class "brand-mark" ] []
                 , span [ class "brand-word" ] [ text "maraca.dev" ]
                 ]
@@ -373,7 +373,7 @@ topHeader model =
                     Just user ->
                         a
                             [ class ("topbar-account-btn" ++ (if model.route == Account then " topbar-account-active" else ""))
-                            , href "#/tokens"
+                            , href "/tokens"
                             , onClick (NavigateTo Account)
                             ]
                             [ text ("@" ++ user.username) ]
@@ -381,7 +381,7 @@ topHeader model =
                     Nothing ->
                         a
                             [ class ("topbar-account-btn" ++ (if model.route == Account then " topbar-account-active" else ""))
-                            , href "#/tokens"
+                            , href "/tokens"
                             , onClick (NavigateTo Account)
                             ]
                             [ text "Sign In" ]
@@ -491,13 +491,13 @@ homeView model =
                             , a [ class "hero-ext-link", href "https://github.com/jiayaoqijia/rattle-arm", target "_blank" ]
                                 [ text "jiayaoqijia/rattle-arm" ]
                             , text " (zero Homebrew, zero Rust, zero Bazel — "
-                            , a [ class "hero-ext-link", href "#/toolchains", onClick (NavigateTo Toolchains) ]
+                            , a [ class "hero-ext-link", href "/toolchains", onClick (NavigateTo Toolchains) ]
                                 [ text "details" ]
                             , text ")."
                             ]
                         ]
                     , div [ class "hero-links-row" ]
-                        [ a [ class "btn-gold", href "#/toolchains", onClick (NavigateTo Toolchains) ]
+                        [ a [ class "btn-gold", href "/toolchains", onClick (NavigateTo Toolchains) ]
                             [ text "Toolchain Tarball" ]
                         , a [ class "btn-outline-light", href "https://github.com/apenugon/maraca", target "_blank" ]
                             [ text "maraca CLI ↗" ]
@@ -510,7 +510,7 @@ homeView model =
                 , div [ class "hero-quickstart-card" ]
                     [ div [ class "hero-qs-head" ]
                         [ span [ class "hero-qs-title" ] [ text "2. Build & prove your first program" ]
-                        , a [ class "hero-qs-link", href "#/quickstart", onClick (NavigateTo QuickStart) ] [ text "Full guide →" ]
+                        , a [ class "hero-qs-link", href "/quickstart", onClick (NavigateTo QuickStart) ] [ text "Full guide →" ]
                         ]
                     , pre [ class "hero-qs-code" ]
                         [ code []
@@ -531,17 +531,17 @@ homeView model =
             ]
         , div [ class "stats-ribbon" ]
             [ div [ class "stats-ribbon-inner" ]
-                [ a [ class "ribbon-item", href "#/seeds", onClick (NavigateTo SeedsList) ]
+                [ a [ class "ribbon-item", href "/seeds", onClick (NavigateTo SeedsList) ]
                     [ strong [] [ text (String.fromInt h.total_code_seeds) ]
                     , text " Seeds (libraries)"
                     ]
                 , span [ class "ribbon-dot" ] [ text "·" ]
-                , a [ class "ribbon-item", href "#/programs", onClick (NavigateTo Programs) ]
+                , a [ class "ribbon-item", href "/programs", onClick (NavigateTo Programs) ]
                     [ strong [] [ text (String.fromInt h.total_programs) ]
                     , text " Programs (maraca install)"
                     ]
                 , span [ class "ribbon-dot" ] [ text "·" ]
-                , a [ class "ribbon-item", href "#/roots", onClick (NavigateTo Roots) ]
+                , a [ class "ribbon-item", href "/roots", onClick (NavigateTo Roots) ]
                     [ strong [] [ text (String.fromInt h.total_roots) ]
                     , text " AnTT Roots"
                     ]
@@ -561,7 +561,7 @@ homeView model =
             [ div [ class "dir-panel", style "margin-bottom" "1.25rem" ]
                 [ div [ class "dir-panel-head" ]
                     [ h2 [ class "dir-panel-title" ] [ text "Why maraca?" ]
-                    , a [ class "dir-panel-more", href "#/docs", onClick (NavigateTo QuickStart) ]
+                    , a [ class "dir-panel-more", href "/docs", onClick (NavigateTo QuickStart) ]
                         [ text "Architecture, lockfile & policy docs →" ]
                     ]
                 , div [ class "docs-compare-grid", style "padding" "1rem" ]
@@ -667,7 +667,7 @@ homeView model =
             , div [ class "dir-panel", style "margin-bottom" "1.25rem" ]
                 [ div [ class "dir-panel-head" ]
                     [ h2 [ class "dir-panel-title" ] [ text "Zero-Trust Registry Verification — What maraca.dev Checks on Every Publish" ]
-                    , a [ class "dir-panel-more", href "#/docs", onClick (NavigateTo QuickStart) ]
+                    , a [ class "dir-panel-more", href "/docs", onClick (NavigateTo QuickStart) ]
                         [ text "Verification tiers & --mutate →" ]
                     ]
                 , div [ class "docs-compare-grid", style "padding" "1rem" ]
@@ -765,7 +765,7 @@ homeView model =
                 div [ class "dir-panel", style "margin-bottom" "1.25rem" ]
                     [ div [ class "dir-panel-head" ]
                         [ h2 [ class "dir-panel-title" ] [ text "Runnable Rattle Programs (built from source via maraca install)" ]
-                        , a [ class "dir-panel-more", href "#/programs", onClick (NavigateTo Programs) ]
+                        , a [ class "dir-panel-more", href "/programs", onClick (NavigateTo Programs) ]
                             [ text ("View all " ++ String.fromInt (List.length programSeeds) ++ " →") ]
                         ]
                     , div [ class "pkg-list" ]
@@ -775,7 +775,7 @@ homeView model =
                 [ div [ class "dir-panel" ]
                     [ div [ class "dir-panel-head" ]
                         [ h2 [ class "dir-panel-title" ] [ text "Verified Rattle Seeds" ]
-                        , a [ class "dir-panel-more", href "#/seeds", onClick (NavigateTo SeedsList) ]
+                        , a [ class "dir-panel-more", href "/seeds", onClick (NavigateTo SeedsList) ]
                             [ text ("View all " ++ String.fromInt (List.length codeSeeds) ++ " →") ]
                         ]
                     , div [ class "pkg-list" ]
@@ -789,7 +789,7 @@ homeView model =
                 , div [ class "dir-panel" ]
                     [ div [ class "dir-panel-head" ]
                         [ h2 [ class "dir-panel-title" ] [ text "AnTT Mathlib & Logic Roots" ]
-                        , a [ class "dir-panel-more", href "#/roots", onClick (NavigateTo Roots) ]
+                        , a [ class "dir-panel-more", href "/roots", onClick (NavigateTo Roots) ]
                             [ text ("View all " ++ String.fromInt (List.length rootLibs) ++ " →") ]
                         ]
                     , div [ class "pkg-list" ]
@@ -947,7 +947,7 @@ directoryView mode model =
                     , div [ class "filter-links" ]
                         [ a
                             [ class ("filter-link" ++ (if mode == DirSeeds then " filter-link-active" else ""))
-                            , href "#/seeds"
+                            , href "/seeds"
                             , onClick (NavigateTo SeedsList)
                             ]
                             [ span [] [ text "Rattle Seeds" ]
@@ -955,7 +955,7 @@ directoryView mode model =
                             ]
                         , a
                             [ class ("filter-link" ++ (if mode == DirPrograms then " filter-link-active" else ""))
-                            , href "#/programs"
+                            , href "/programs"
                             , onClick (NavigateTo Programs)
                             ]
                             [ span [] [ text "Programs" ]
@@ -963,7 +963,7 @@ directoryView mode model =
                             ]
                         , a
                             [ class ("filter-link" ++ (if mode == DirRoots then " filter-link-active" else ""))
-                            , href "#/roots"
+                            , href "/roots"
                             , onClick (NavigateTo Roots)
                             ]
                             [ span [] [ text "AnTT Roots" ]
@@ -1132,7 +1132,7 @@ detailView model d =
             [ div [ class "pkg-banner-inner" ]
                 [ div [ class "pkg-banner-left" ]
                     [ div [ class "breadcrumb" ]
-                        [ a [ href "#/", onClick (NavigateTo Home) ] [ text "maraca.dev" ]
+                        [ a [ href "/", onClick (NavigateTo Home) ] [ text "maraca.dev" ]
                         , span [] [ text " / " ]
                         , a
                             [ href
@@ -1935,7 +1935,7 @@ benchmarksPanel copiedCmd d runs =
                     [ h3 [ class "panel-h2" ] [ text "Submit Benchmarks from Your Hardware" ]
                     , p [ class "muted-p" ]
                         [ text "Authenticate once via "
-                        , a [ href "#/tokens", onClick (NavigateTo Account) ] [ text "API Tokens" ]
+                        , a [ href "/tokens", onClick (NavigateTo Account) ] [ text "API Tokens" ]
                         , text " ("
                         , code [ class "md-inline-code" ] [ text "maraca login" ]
                         , text "), then publish measured per-function latency, throughput, and baseline comparisons tagged with your CPU, architecture, OS, and compiler SHA-256:"
@@ -2318,11 +2318,11 @@ Building with Rattle should not require a 4-hour Bazel bootstrap or blind trust 
                             ]
                         , li []
                             [ strong [] [ text "Examples: " ]
-                            , a [ href "#/seeds/fin_money", onClick (NavigateTo (SeedDetail "fin_money")) ] [ text "fin_money" ]
+                            , a [ href "/seeds/fin_money", onClick (NavigateTo (SeedDetail "fin_money")) ] [ text "fin_money" ]
                             , text ", "
-                            , a [ href "#/seeds/sha256", onClick (NavigateTo (SeedDetail "sha256")) ] [ text "sha256" ]
+                            , a [ href "/seeds/sha256", onClick (NavigateTo (SeedDetail "sha256")) ] [ text "sha256" ]
                             , text ", "
-                            , a [ href "#/seeds/rattle_async", onClick (NavigateTo (SeedDetail "rattle_async")) ] [ text "rattle_async" ]
+                            , a [ href "/seeds/rattle_async", onClick (NavigateTo (SeedDetail "rattle_async")) ] [ text "rattle_async" ]
                             ]
                         ]
                     ]
@@ -2359,11 +2359,11 @@ Building with Rattle should not require a 4-hour Bazel bootstrap or blind trust 
                             ]
                         , li []
                             [ strong [] [ text "Examples: " ]
-                            , a [ href "#/seeds/rattle_frost", onClick (NavigateTo (SeedDetail "rattle_frost")) ] [ text "rattle_frost" ]
+                            , a [ href "/seeds/rattle_frost", onClick (NavigateTo (SeedDetail "rattle_frost")) ] [ text "rattle_frost" ]
                             , text ", "
-                            , a [ href "#/seeds/rzip", onClick (NavigateTo (SeedDetail "rzip")) ] [ text "rzip" ]
+                            , a [ href "/seeds/rzip", onClick (NavigateTo (SeedDetail "rzip")) ] [ text "rzip" ]
                             , text ", "
-                            , a [ href "#/seeds/andrewframes", onClick (NavigateTo (SeedDetail "andrewframes")) ] [ text "andrewframes" ]
+                            , a [ href "/seeds/andrewframes", onClick (NavigateTo (SeedDetail "andrewframes")) ] [ text "andrewframes" ]
                             ]
                         ]
                     ]
@@ -2397,11 +2397,11 @@ Building with Rattle should not require a 4-hour Bazel bootstrap or blind trust 
                             ]
                         , li []
                             [ strong [] [ text "Examples: " ]
-                            , a [ href "#/seeds/antt_std", onClick (NavigateTo (SeedDetail "antt_std")) ] [ text "antt_std" ]
+                            , a [ href "/seeds/antt_std", onClick (NavigateTo (SeedDetail "antt_std")) ] [ text "antt_std" ]
                             , text ", "
-                            , a [ href "#/seeds/antt_mathlib", onClick (NavigateTo (SeedDetail "antt_mathlib")) ] [ text "antt_mathlib" ]
+                            , a [ href "/seeds/antt_mathlib", onClick (NavigateTo (SeedDetail "antt_mathlib")) ] [ text "antt_mathlib" ]
                             , text ", "
-                            , a [ href "#/seeds/rattle_contracts", onClick (NavigateTo (SeedDetail "rattle_contracts")) ] [ text "rattle_contracts" ]
+                            , a [ href "/seeds/rattle_contracts", onClick (NavigateTo (SeedDetail "rattle_contracts")) ] [ text "rattle_contracts" ]
                             ]
                         ]
                     ]
@@ -3011,11 +3011,11 @@ footerView model =
                     [ text (String.fromInt model.health.verified_seeds ++ "/" ++ String.fromInt model.health.total_seeds ++ " proved") ]
                 ]
             , div [ class "footer-links" ]
-                [ a [ href "#/seeds", onClick (NavigateTo SeedsList) ] [ text "Seeds" ]
-                , a [ href "#/programs", onClick (NavigateTo Programs) ] [ text "Programs" ]
-                , a [ href "#/roots", onClick (NavigateTo Roots) ] [ text "AnTT Roots" ]
-                , a [ href "#/toolchains", onClick (NavigateTo Toolchains) ] [ text "Toolchains" ]
-                , a [ href "#/tokens", onClick (NavigateTo Account) ] [ text "API Tokens" ]
+                [ a [ href "/seeds", onClick (NavigateTo SeedsList) ] [ text "Seeds" ]
+                , a [ href "/programs", onClick (NavigateTo Programs) ] [ text "Programs" ]
+                , a [ href "/roots", onClick (NavigateTo Roots) ] [ text "AnTT Roots" ]
+                , a [ href "/toolchains", onClick (NavigateTo Toolchains) ] [ text "Toolchains" ]
+                , a [ href "/tokens", onClick (NavigateTo Account) ] [ text "API Tokens" ]
                 , a [ href "https://discord.gg/ZqFTvpWVJ", target "_blank" ] [ text "Discord ↗" ]
                 , a [ href "https://github.com/apenugon/maraca", target "_blank" ] [ text "maraca CLI ↗" ]
                 , a [ href "https://github.com/apenugon/maraca-registry", target "_blank" ] [ text "Registry Source ↗" ]
