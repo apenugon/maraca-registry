@@ -21,7 +21,7 @@ argon2 = "0.5"
 rand = "0.8"
 subtle = "2"
 ed25519-dalek = { version = "2", features = ["rand_core"] }
-jsonwebtoken = "9"
+jsonwebtoken = { version = "10.3", features = ["aws_lc_rs"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 flate2 = "1"
 tar = "0.4"
