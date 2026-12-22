@@ -2,6 +2,7 @@
 //! dynamic `/robots.txt`, dynamic `/sitemap.xml`, and JSON-LD structured data
 //! for both `maraca.dev` and `rewriteeverything.org`.
 
+use std::io::Read;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -280,6 +281,10 @@ pub async fn maraca_sitemap_xml(State(state): State<S>) -> Response {
             .unwrap_or_default();
         xml.push_str(&format!(
             "  <url><loc>{loc}</loc>{lastmod_tag}<changefreq>weekly</changefreq><priority>{prio}</priority></url>\n"
+        ));
+        let docs_loc = format!("https://maraca.dev/docs/{}", esc_xml(&seed.name));
+        xml.push_str(&format!(
+            "  <url><loc>{docs_loc}</loc>{lastmod_tag}<changefreq>weekly</changefreq><priority>0.6</priority></url>\n"
         ));
     }
     xml.push_str("</urlset>\n");
@@ -698,7 +703,7 @@ pub async fn maraca_seed_page(
          <p><strong>Proof Tier:</strong> {tl} ({tc}) · <strong>Axioms:</strong> {axioms} · <strong>Holes:</strong> {holes} · <strong>Tests:</strong> {tests}{mut_note}</p>\
          <p>{d}</p>\
          <pre><code>{cmd}</code></pre>\
-         <p>License: {lic} · Downloads: {dl}{repo_link} · <a href=\"/api/v1/seeds/{n}/interface\">Inspect formal interface (JSON)</a></p>\
+         <p>License: {lic} · Downloads: {dl}{repo_link} · <a href=\"/docs/{n}\">Contract &amp; API Docs</a> · <a href=\"/api/v1/seeds/{n}/interface\">Formal interface (JSON)</a></p>\
          {claim_block}\
          <h2>Dependencies</h2>{deps_html}\
          {rev_deps_html}\
@@ -1151,6 +1156,226 @@ pub async fn maraca_why_page(State(state): State<S>) -> Response {
         ld_tag = json_ld_tag(&ld),
     );
     html_response(StatusCode::OK, body)
+}
+
+/// Dedicated `docs.rs`-style Contract & API Explorer (`GET /docs/:name`) rendering
+/// every public Rattle function, its machine-checked `requires`/`ensures` clauses,
+/// per-function contract-strength grade, proved standalone AnTT theorems, and formal specs.
+pub async fn maraca_seed_docs_page(
+    State(state): State<S>,
+    AxumPath(name): AxumPath<String>,
+) -> Response {
+    let all_seeds = state.storage.list_all_seeds().unwrap_or_default();
+    let Some(seed) = all_seeds.iter().find(|s| s.name == name) else {
+        return html_response(
+            StatusCode::NOT_FOUND,
+            format!(
+                "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\" />\
+                 <meta name=\"robots\" content=\"noindex, follow\" />\
+                 <title>{n} Docs Not Found — maraca.dev</title></head>\
+                 <body style=\"font-family:system-ui,sans-serif;max-width:820px;margin:3rem auto;padding:0 1rem\">\
+                 <p><a href=\"/\">← maraca.dev</a></p><h1>Package not found: {n}</h1></body></html>",
+                n = esc_html(&name)
+            ),
+        );
+    };
+    let detail = SeedDetail::from_seed(seed, &all_seeds);
+    let Some(latest) = detail.versions.last() else {
+        return html_response(StatusCode::NOT_FOUND, "No published versions.".to_string());
+    };
+    let (tier_code, tier_label) = proof_tier_display(seed);
+    let install_cmd = install_command_for(&detail.kind, &detail.name);
+    let blob_path = state.storage.seed_blob_path(&detail.name, &latest.version);
+    let tarball = state.storage.read_blob(&blob_path).await.unwrap_or_default();
+
+    let mut raw_src_files: Vec<(String, String)> = Vec::new();
+    let mut raw_antt_files: Vec<(String, String)> = Vec::new();
+    let mut raw_spec_texts: Vec<String> = Vec::new();
+
+    if !tarball.is_empty() {
+        let gz = flate2::read::GzDecoder::new(std::io::Cursor::new(&tarball));
+        let mut archive = tar::Archive::new(gz);
+        if let Ok(entries) = archive.entries() {
+            for entry_res in entries {
+                let Ok(mut entry) = entry_res else { continue };
+                if !entry.header().entry_type().is_file() {
+                    continue;
+                }
+                let Ok(p) = entry.path() else { continue };
+                let rel = p.to_string_lossy().to_string();
+                let mut text = String::new();
+                if entry.read_to_string(&mut text).is_err() {
+                    continue;
+                }
+                if rel.ends_with(".rt") {
+                    raw_src_files.push((rel, text));
+                } else if rel.ends_with(".antt") {
+                    if rel.contains("spec") || detail.kind == "root" {
+                        raw_spec_texts.push(text.clone());
+                    }
+                    raw_antt_files.push((rel, text));
+                }
+            }
+        }
+    }
+
+    let shape_only = crate::spec_strength::collect_shape_only_specs(&raw_spec_texts);
+    let proved_theorems = crate::spec_strength::extract_standalone_theorems(&raw_antt_files);
+
+    let mut fn_cards = String::new();
+    let mut fn_count = 0usize;
+    let mut full_spec_count = 0usize;
+    for (file_path, src_text) in &raw_src_files {
+        for (fn_name, decl) in crate::spec_strength::extract_pub_fn_decls(src_text) {
+            let rep = crate::spec_strength::grade_pub_fn_decl(file_path, &fn_name, &decl, &shape_only);
+            fn_count += 1;
+            let (badge_bg, badge_fg, badge_txt) = match rep.strength {
+                crate::spec_strength::ContractStrength::FullSpec => {
+                    full_spec_count += 1;
+                    ("#ecfdf5", "#065f46", "★ full_spec")
+                }
+                crate::spec_strength::ContractStrength::BoundsOnly => ("#fef3c7", "#92400e", "◐ bounds_only"),
+                crate::spec_strength::ContractStrength::Vacuous => ("#fef2f2", "#991b1b", "⚠ vacuous"),
+                _ => ("#f3f4f6", "#374151", "○ unannotated"),
+            };
+            fn_cards.push_str(&format!(
+                "<section id=\"fn-{id}\" style=\"border:1px solid #e5e2dc;border-radius:10px;padding:1rem 1.15rem;margin-bottom:.9rem;background:#fff\">\
+                 <div style=\"display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem;margin-bottom:.5rem\">\
+                   <strong style=\"font-family:ui-monospace,SFMono-Regular,monospace;font-size:1rem\">{name}</strong>\
+                   <span>\
+                     <span style=\"padding:.18rem .55rem;border-radius:999px;background:{badge_bg};color:{badge_fg};font-size:.8rem;font-weight:700\">{badge_txt}</span>\
+                     <span style=\"margin-left:.45rem;color:#6b7280;font-size:.8rem\">{file}</span>\
+                   </span>\
+                 </div>\
+                 <pre style=\"margin:0;padding:.75rem;background:#faf8f4;border:1px solid #ece9e3;border-radius:8px;overflow-x:auto;font-size:.87rem;line-height:1.45\"><code>{decl_esc}</code></pre>\
+                 </section>\n",
+                id = esc_html(&fn_name),
+                name = esc_html(&fn_name),
+                file = esc_html(file_path),
+                decl_esc = esc_html(decl.trim()),
+            ));
+        }
+    }
+
+    let theorems_html = if proved_theorems.is_empty() {
+        String::new()
+    } else {
+        let mut rows = String::new();
+        for t in &proved_theorems {
+            rows.push_str(&format!(
+                "<div style=\"border:1px solid #d1fae5;background:#f0fdf4;border-radius:10px;padding:.85rem 1rem;margin-bottom:.75rem\">\
+                 <div style=\"font-weight:700;color:#065f46;font-family:ui-monospace,monospace\">⊢ {n} <span style=\"font-weight:400;font-size:.8rem;color:#047857\">({cat} · {f})</span></div>\
+                 <pre style=\"margin:.45rem 0 0;white-space:pre-wrap;font-size:.85rem;color:#1f2937\"><code>{st}</code></pre>\
+                 </div>",
+                n = esc_html(&t.name),
+                cat = esc_html(&t.category),
+                f = esc_html(&t.file),
+                st = esc_html(&t.statement),
+            ));
+        }
+        format!("<h2 style=\"margin-top:2rem\">Proved Standalone AnTT Theorems ({})</h2>{rows}", proved_theorems.len())
+    };
+
+    let mut antt_blocks = String::new();
+    for (file_path, text) in raw_antt_files.iter().take(6) {
+        if file_path.contains("spec") || detail.kind == "root" {
+            let preview: String = text.chars().take(12000).collect();
+            antt_blocks.push_str(&format!(
+                "<details open style=\"margin-bottom:1rem;border:1px solid #e5e2dc;border-radius:10px;background:#fff;padding:.85rem 1rem\">\
+                 <summary style=\"cursor:pointer;font-weight:700;font-family:ui-monospace,monospace\">{f}</summary>\
+                 <pre style=\"margin:.75rem 0 0;padding:.85rem;background:#181816;color:#faf8f4;border-radius:8px;overflow-x:auto;font-size:.84rem;line-height:1.45\"><code>{code}</code></pre>\
+                 </details>",
+                f = esc_html(file_path),
+                code = esc_html(&preview),
+            ));
+        }
+    }
+    let specs_section = if antt_blocks.is_empty() {
+        String::new()
+    } else {
+        format!("<h2 style=\"margin-top:2rem\">Formal AnTT Specifications &amp; Proof Library</h2>{antt_blocks}")
+    };
+
+    let fns_section = if fn_count == 0 {
+        String::new()
+    } else {
+        format!(
+            "<h2 style=\"margin-top:1.75rem\">Public API &amp; Machine-Checked Contracts ({full_spec_count}/{fn_count} full_spec)</h2>{fn_cards}"
+        )
+    };
+
+    let canonical = format!("https://maraca.dev/docs/{}", detail.name);
+    let title = format!("{} v{} — Formal Contract & API Docs | maraca.dev", detail.name, latest.version);
+    let desc = format!(
+        "Formal API & AnTT contract documentation for {} v{} ({}, {}/{} full_spec functions, {} axioms, {} proof holes). {}",
+        detail.name, latest.version, tier_label, full_spec_count, fn_count,
+        latest.verification.axioms, latest.verification.proof_holes, detail.description
+    );
+    let ld = json!({
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "headline": title,
+        "url": canonical,
+        "description": desc,
+        "programmingLanguage": "Rattle"
+    });
+
+    let html = format!(
+        "<!DOCTYPE html>\n\
+         <html lang=\"en\">\n\
+         <head>\n\
+           <meta charset=\"UTF-8\" />\n\
+           <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n\
+           <title>{title_esc}</title>\n\
+           <meta name=\"description\" content=\"{desc_esc}\" />\n\
+           <link rel=\"canonical\" href=\"{canon_esc}\" />\n\
+           <meta property=\"og:site_name\" content=\"maraca.dev\" />\n\
+           <meta property=\"og:type\" content=\"article\" />\n\
+           <meta property=\"og:title\" content=\"{title_esc}\" />\n\
+           <meta property=\"og:description\" content=\"{desc_esc}\" />\n\
+           <meta property=\"og:url\" content=\"{canon_esc}\" />\n\
+           <link rel=\"stylesheet\" href=\"/styles.css?v=24\" />\n\
+           {ld_tag}\n\
+         </head>\n\
+         <body style=\"background:#faf8f4;color:#181816;margin:0;font-family:system-ui,-apple-system,sans-serif;line-height:1.55\">\n\
+           <main style=\"max-width:980px;margin:0 auto;padding:1.75rem 1.25rem 4rem\">\n\
+             <nav style=\"margin-bottom:1.15rem;font-size:.92rem;display:flex;flex-wrap:wrap;gap:.75rem\">\n\
+               <a href=\"/\" style=\"color:#1d3c27;font-weight:700;text-decoration:none\">← maraca.dev</a>\n\
+               <a href=\"/seeds/{n}\" style=\"color:#374151;text-decoration:none\">Package Page</a>\n\
+               <a href=\"/api/v1/seeds/{n}/interface\" style=\"color:#374151;text-decoration:none\">Interface JSON</a>\n\
+               <a href=\"/why\" style=\"color:#374151;text-decoration:none\">Why Maraca</a>\n\
+             </nav>\n\
+             <header style=\"background:#1d3c27;color:#faf8f4;border-radius:14px;padding:1.5rem 1.75rem;margin-bottom:1.5rem\">\n\
+               <div style=\"display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin-bottom:.4rem\">\n\
+                 <span style=\"padding:.2rem .6rem;border-radius:999px;background:#065f46;color:#ecfdf5;font-size:.82rem;font-weight:700\">{tl} ({tc})</span>\n\
+                 <span style=\"font-size:.85rem;opacity:.85\">v{v} · {kind} · {axioms} axioms · {holes} holes · {tests} tests</span>\n\
+               </div>\n\
+               <h1 style=\"margin:.15rem 0 .4rem;font-size:1.95rem\">{n} <span style=\"font-weight:400;opacity:.8\">API &amp; Formal Contracts</span></h1>\n\
+               <p style=\"margin:0 0 .9rem;opacity:.92\">{d}</p>\n\
+               <code style=\"display:inline-block;background:rgba(0,0,0,.35);padding:.4rem .75rem;border-radius:8px;font-size:.9rem\">{cmd}</code>\n\
+             </header>\n\
+             {fns_section}\n\
+             {theorems_html}\n\
+             {specs_section}\n\
+           </main>\n\
+         </body>\n\
+         </html>",
+        title_esc = esc_html(&title),
+        desc_esc = esc_html(&desc),
+        canon_esc = esc_html(&canonical),
+        ld_tag = json_ld_tag(&ld),
+        n = esc_html(&detail.name),
+        v = esc_html(&latest.version),
+        tl = esc_html(&tier_label),
+        tc = esc_html(tier_code),
+        kind = esc_html(&detail.kind),
+        axioms = latest.verification.axioms,
+        holes = latest.verification.proof_holes,
+        tests = latest.verification.tests_passed,
+        d = esc_html(&detail.description),
+        cmd = esc_html(&install_cmd),
+    );
+    html_response(StatusCode::OK, html)
 }
 
 /// Non-blocking IndexNow notification fired after a seed publish or target completion

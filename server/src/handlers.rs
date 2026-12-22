@@ -3339,6 +3339,64 @@ pub async fn complete_world_target(
     }
 }
 
+/// `GET /api/v1/catalog.json` — Open bulk JSON catalog for community indexers,
+/// search engines, and ecosystem tools (`rattle-index`, `rattle-pkg`, IDE plugins).
+pub async fn catalog_json(State(state): State<S>) -> Response {
+    let all = match state.storage.list_all_seeds() {
+        Ok(s) => s,
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
+    };
+    let packages: Vec<serde_json::Value> = all
+        .iter()
+        .map(|s| {
+            let latest = s.versions.last();
+            let v = latest.map(|x| &x.verification);
+            serde_json::json!({
+                "name": s.name,
+                "version": latest.map(|x| x.version.as_str()).unwrap_or(""),
+                "kind": s.kind,
+                "description": s.description,
+                "license": s.license,
+                "repository": s.repository,
+                "owner": s.owner,
+                "keywords": s.keywords,
+                "downloads": s.downloads,
+                "updated_at": s.updated_at,
+                "tarball_sha256": latest.map(|x| x.tarball_sha256.as_str()).unwrap_or(""),
+                "proved": v.map(|x| x.proved).unwrap_or(false),
+                "proof_tier": v.map(|x| x.proof_tier.as_str()).unwrap_or(""),
+                "proof_tier_label": v.map(|x| x.proof_tier_label.as_str()).unwrap_or(""),
+                "axioms": v.map(|x| x.axioms).unwrap_or(0),
+                "proof_holes": v.map(|x| x.proof_holes).unwrap_or(0),
+                "tests_passed": v.map(|x| x.tests_passed).unwrap_or(0),
+                "mutation_killed": v.map(|x| x.mutation_killed).unwrap_or(0),
+                "mutation_tested": v.map(|x| x.mutation_tested).unwrap_or(0),
+                "compiler_sha256": v.map(|x| x.compiler_sha256.as_str()).unwrap_or(""),
+                "url": format!("https://maraca.dev/seeds/{}", s.name),
+                "docs_url": format!("https://maraca.dev/docs/{}", s.name),
+                "interface_url": format!("https://maraca.dev/api/v1/seeds/{}/interface", s.name),
+            })
+        })
+        .collect();
+    let body = serde_json::json!({
+        "schema_version": 1,
+        "registry": "https://maraca.dev",
+        "mcp_endpoint": "https://maraca.dev/mcp",
+        "generated_at": chrono::Utc::now().to_rfc3339(),
+        "total_packages": packages.len(),
+        "packages": packages,
+    });
+    (
+        StatusCode::OK,
+        [
+            (axum::http::header::CONTENT_TYPE, "application/json; charset=utf-8"),
+            (axum::http::header::CACHE_CONTROL, "public, max-age=120"),
+        ],
+        serde_json::to_string(&body).unwrap_or_else(|_| "{}".to_string()),
+    )
+        .into_response()
+}
+
 /// Redirect `/discord` -> community Discord invite.
 pub async fn discord_redirect() -> Response {
     (

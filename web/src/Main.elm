@@ -333,6 +333,9 @@ readyUpdate key msg data =
                 Browser.Internal url ->
                     if
                         String.startsWith "/api/" url.path
+                            || String.startsWith "/docs/" url.path
+                            || url.path == "/why"
+                            || url.path == "/compare"
                             || url.path == "/llms.txt"
                             || url.path == "/skill.md"
                             || url.path == "/robots.txt"

@@ -154,11 +154,13 @@ pub fn build_app_with_verifier(
         .route("/toolchains", get(seo::maraca_toolchains_page))
         .route("/log", get(seo::maraca_log_page))
         .route("/docs", get(seo::maraca_docs_page))
+        .route("/docs/:name", get(seo::maraca_seed_docs_page))
         .route("/quickstart", get(seo::maraca_docs_page))
         .route("/why", get(seo::maraca_why_page))
         .route("/compare", get(seo::maraca_why_page))
         .route("/mcp", get(mcp::mcp_info).post(mcp::mcp_rpc))
         .route("/api/v1/health", get(handlers::health))
+        .route("/api/v1/catalog.json", get(handlers::catalog_json))
         .route("/api/v1/cli/latest", get(handlers::cli_latest))
         // Agent-first discovery & skill endpoints
         .route("/llms.txt", get(handlers::llms_txt))

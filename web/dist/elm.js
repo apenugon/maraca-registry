@@ -5075,7 +5075,7 @@ var $elm$url$Url$Http = 0;
 var $elm$url$Url$Https = 1;
 var $elm$url$Url$Url = F6(
 	function (protocol, host, port_, path, query, fragment) {
-		return {bV: fragment, aP: host, u: path, aY: port_, a0: protocol, h: query};
+		return {bV: fragment, aP: host, l: path, aY: port_, a0: protocol, h: query};
 	});
 var $elm$core$String$contains = _String_contains;
 var $elm$core$String$length = _String_length;
@@ -5411,7 +5411,7 @@ var $author$project$Main$emptyData = function (route) {
 		ag: $elm$core$Maybe$Nothing,
 		ah: 0,
 		aN: $author$project$Main$placeholderHealth,
-		r: $elm$core$Maybe$Nothing,
+		s: $elm$core$Maybe$Nothing,
 		V: '',
 		h: '',
 		i: route,
@@ -5421,11 +5421,11 @@ var $author$project$Main$emptyData = function (route) {
 		x: 0,
 		aj: _List_Nil,
 		ba: 0,
-		p: $elm$core$Maybe$Nothing,
+		q: $elm$core$Maybe$Nothing,
 		ak: false,
-		l: 0,
+		m: 0,
 		v: false,
-		m: $elm$core$Maybe$Nothing,
+		n: $elm$core$Maybe$Nothing,
 		aA: _List_Nil,
 		bi: $elm$core$Maybe$Nothing,
 		j: false,
@@ -7653,9 +7653,9 @@ var $author$project$Main$parseRoute = function (url) {
 		var _v3 = url.bV;
 		if (!_v3.$) {
 			var frag = _v3.a;
-			return $elm$core$String$isEmpty(frag) ? url.u : frag;
+			return $elm$core$String$isEmpty(frag) ? url.l : frag;
 		} else {
-			return url.u;
+			return url.l;
 		}
 	}();
 	var cleaned = A2(
@@ -7731,7 +7731,7 @@ var $author$project$Main$init = F3(
 			var d = $author$project$Main$emptyData(route);
 			return _Utils_update(
 				d,
-				{p: maybeSession});
+				{q: maybeSession});
 		}();
 		var authCmds = function () {
 			if (!maybeSession.$) {
@@ -8093,7 +8093,7 @@ var $elm$url$Url$toString = function (url) {
 					$elm$url$Url$addPort,
 					url.aY,
 					_Utils_ap(http, url.aP)),
-				url.u)));
+				url.l)));
 };
 var $author$project$Main$readyUpdate = F3(
 	function (key, msg, data) {
@@ -8125,11 +8125,11 @@ var $author$project$Main$readyUpdate = F3(
 								function () {
 								switch (route.$) {
 									case 1:
-										return A5($author$project$Main$fetchForRoute, $author$project$Types$SeedsList, data.h, data.j, data.r, data.l);
+										return A5($author$project$Main$fetchForRoute, $author$project$Types$SeedsList, data.h, data.j, data.s, data.m);
 									case 2:
-										return A5($author$project$Main$fetchForRoute, $author$project$Types$Programs, data.h, data.j, data.r, data.l);
+										return A5($author$project$Main$fetchForRoute, $author$project$Types$Programs, data.h, data.j, data.s, data.m);
 									case 3:
-										return A5($author$project$Main$fetchForRoute, $author$project$Types$Roots, data.h, data.j, data.r, data.l);
+										return A5($author$project$Main$fetchForRoute, $author$project$Types$Roots, data.h, data.j, data.s, data.m);
 									default:
 										return $elm$core$Platform$Cmd$none;
 								}
@@ -8139,7 +8139,7 @@ var $author$project$Main$readyUpdate = F3(
 				var request = msg.a;
 				if (!request.$) {
 					var url = request.a;
-					return (A2($elm$core$String$startsWith, '/api/', url.u) || ((url.u === '/llms.txt') || ((url.u === '/skill.md') || ((url.u === '/robots.txt') || ((url.u === '/sitemap.xml') || ((url.u === '/mcp') || ((url.u === '/install.sh') || (url.u === '/discord')))))))) ? _Utils_Tuple2(
+					return (A2($elm$core$String$startsWith, '/api/', url.l) || (A2($elm$core$String$startsWith, '/docs/', url.l) || ((url.l === '/why') || ((url.l === '/compare') || ((url.l === '/llms.txt') || ((url.l === '/skill.md') || ((url.l === '/robots.txt') || ((url.l === '/sitemap.xml') || ((url.l === '/mcp') || ((url.l === '/install.sh') || (url.l === '/discord'))))))))))) ? _Utils_Tuple2(
 						A2($author$project$Types$Ready, key, data),
 						$elm$browser$Browser$Navigation$load(
 							$elm$url$Url$toString(url))) : _Utils_Tuple2(
@@ -8176,7 +8176,7 @@ var $author$project$Main$readyUpdate = F3(
 							data,
 							{
 								ah: 0,
-								r: $elm$core$Maybe$Nothing,
+								s: $elm$core$Maybe$Nothing,
 								h: keepQuery,
 								i: route,
 								W: _List_Nil,
@@ -8194,11 +8194,11 @@ var $author$project$Main$readyUpdate = F3(
 								function () {
 								switch (route.$) {
 									case 1:
-										return A5($author$project$Main$fetchForRoute, $author$project$Types$SeedsList, keepQuery, data.j, $elm$core$Maybe$Nothing, data.l);
+										return A5($author$project$Main$fetchForRoute, $author$project$Types$SeedsList, keepQuery, data.j, $elm$core$Maybe$Nothing, data.m);
 									case 2:
-										return A5($author$project$Main$fetchForRoute, $author$project$Types$Programs, keepQuery, data.j, $elm$core$Maybe$Nothing, data.l);
+										return A5($author$project$Main$fetchForRoute, $author$project$Types$Programs, keepQuery, data.j, $elm$core$Maybe$Nothing, data.m);
 									case 3:
-										return A5($author$project$Main$fetchForRoute, $author$project$Types$Roots, keepQuery, data.j, $elm$core$Maybe$Nothing, data.l);
+										return A5($author$project$Main$fetchForRoute, $author$project$Types$Roots, keepQuery, data.j, $elm$core$Maybe$Nothing, data.m);
 									default:
 										return $elm$core$Platform$Cmd$none;
 								}
@@ -8214,7 +8214,7 @@ var $author$project$Main$readyUpdate = F3(
 						_Utils_update(
 							data,
 							{
-								r: $elm$core$Maybe$Just(kw),
+								s: $elm$core$Maybe$Just(kw),
 								h: '',
 								i: targetRoute
 							})),
@@ -8231,7 +8231,7 @@ var $author$project$Main$readyUpdate = F3(
 								'',
 								data.j,
 								$elm$core$Maybe$Just(kw),
-								data.l)
+								data.m)
 							])));
 			case 1:
 				if (!msg.a.$) {
@@ -8416,7 +8416,7 @@ var $author$project$Main$readyUpdate = F3(
 								$elm$browser$Browser$Navigation$pushUrl,
 								key,
 								$author$project$Views$routeToHash(targetRoute)) : $elm$core$Platform$Cmd$none,
-								A5($author$project$Main$fetchForRoute, targetRoute, q, data.j, data.r, data.l)
+								A5($author$project$Main$fetchForRoute, targetRoute, q, data.j, data.s, data.m)
 							])));
 			case 10:
 				var targetRoute = function () {
@@ -8444,7 +8444,7 @@ var $author$project$Main$readyUpdate = F3(
 								$elm$browser$Browser$Navigation$pushUrl,
 								key,
 								$author$project$Views$routeToHash(targetRoute)),
-								A5($author$project$Main$fetchForRoute, targetRoute, data.h, data.j, data.r, data.l)
+								A5($author$project$Main$fetchForRoute, targetRoute, data.h, data.j, data.s, data.m)
 							])));
 			case 11:
 				var v = !data.j;
@@ -8455,7 +8455,7 @@ var $author$project$Main$readyUpdate = F3(
 						_Utils_update(
 							data,
 							{x: data.x + 1, j: v})),
-					A5($author$project$Main$fetchForRoute, data.i, data.h, v, data.r, data.l));
+					A5($author$project$Main$fetchForRoute, data.i, data.h, v, data.s, data.m));
 			case 12:
 				return _Utils_Tuple2(
 					A2(
@@ -8473,8 +8473,8 @@ var $author$project$Main$readyUpdate = F3(
 						key,
 						_Utils_update(
 							data,
-							{r: kw, x: data.x + 1})),
-					A5($author$project$Main$fetchForRoute, data.i, data.h, data.j, kw, data.l));
+							{s: kw, x: data.x + 1})),
+					A5($author$project$Main$fetchForRoute, data.i, data.h, data.j, kw, data.m));
 			case 15:
 				var s = msg.a;
 				return _Utils_Tuple2(
@@ -8483,8 +8483,8 @@ var $author$project$Main$readyUpdate = F3(
 						key,
 						_Utils_update(
 							data,
-							{x: data.x + 1, l: s})),
-					A5($author$project$Main$fetchForRoute, data.i, data.h, data.j, data.r, s));
+							{x: data.x + 1, m: s})),
+					A5($author$project$Main$fetchForRoute, data.i, data.h, data.j, data.s, s));
 			case 16:
 				var tab = msg.a;
 				return _Utils_Tuple2(
@@ -8592,7 +8592,7 @@ var $author$project$Main$readyUpdate = F3(
 									Q: $elm$core$Maybe$Nothing,
 									R: '',
 									af: $elm$core$Maybe$Nothing,
-									p: $elm$core$Maybe$Just(tok)
+									q: $elm$core$Maybe$Just(tok)
 								})),
 						$elm$core$Platform$Cmd$batch(
 							_List_fromArray(
@@ -8635,12 +8635,12 @@ var $author$project$Main$readyUpdate = F3(
 							key,
 							_Utils_update(
 								data,
-								{ac: _List_Nil, ag: $elm$core$Maybe$Nothing, p: $elm$core$Maybe$Nothing})),
+								{ac: _List_Nil, ag: $elm$core$Maybe$Nothing, q: $elm$core$Maybe$Nothing})),
 						$author$project$Main$saveSession(''));
 				}
 			case 30:
 				var logoutCmd = function () {
-					var _v8 = data.p;
+					var _v8 = data.q;
 					if (!_v8.$) {
 						var tok = _v8.a;
 						return A2($author$project$Api$logoutUser, tok, $author$project$Types$GotLogout);
@@ -8654,7 +8654,7 @@ var $author$project$Main$readyUpdate = F3(
 						key,
 						_Utils_update(
 							data,
-							{ac: _List_Nil, af: $elm$core$Maybe$Nothing, ag: $elm$core$Maybe$Nothing, p: $elm$core$Maybe$Nothing, m: $elm$core$Maybe$Nothing})),
+							{ac: _List_Nil, af: $elm$core$Maybe$Nothing, ag: $elm$core$Maybe$Nothing, q: $elm$core$Maybe$Nothing, n: $elm$core$Maybe$Nothing})),
 					$elm$core$Platform$Cmd$batch(
 						_List_fromArray(
 							[
@@ -8692,7 +8692,7 @@ var $author$project$Main$readyUpdate = F3(
 							{V: s})),
 					$elm$core$Platform$Cmd$none);
 			case 34:
-				var _v9 = data.p;
+				var _v9 = data.q;
 				if (!_v9.$) {
 					var tok = _v9.a;
 					return $elm$core$String$isEmpty(
@@ -8703,7 +8703,7 @@ var $author$project$Main$readyUpdate = F3(
 							_Utils_update(
 								data,
 								{
-									m: $elm$core$Maybe$Just('Please enter a name for this token (e.g. laptop or ci).')
+									n: $elm$core$Maybe$Just('Please enter a name for this token (e.g. laptop or ci).')
 								})),
 						$elm$core$Platform$Cmd$none) : _Utils_Tuple2(
 						A2(
@@ -8711,7 +8711,7 @@ var $author$project$Main$readyUpdate = F3(
 							key,
 							_Utils_update(
 								data,
-								{v: true, m: $elm$core$Maybe$Nothing})),
+								{v: true, n: $elm$core$Maybe$Nothing})),
 						A3(
 							$author$project$Api$createApiToken,
 							tok,
@@ -8725,7 +8725,7 @@ var $author$project$Main$readyUpdate = F3(
 							_Utils_update(
 								data,
 								{
-									m: $elm$core$Maybe$Just('Please sign in first.')
+									n: $elm$core$Maybe$Just('Please sign in first.')
 								})),
 						$elm$core$Platform$Cmd$none);
 				}
@@ -8733,7 +8733,7 @@ var $author$project$Main$readyUpdate = F3(
 				if (!msg.a.$) {
 					var created = msg.a.a;
 					var refreshCmd = function () {
-						var _v10 = data.p;
+						var _v10 = data.q;
 						if (!_v10.$) {
 							var tok = _v10.a;
 							return $elm$core$Platform$Cmd$batch(
@@ -8756,7 +8756,7 @@ var $author$project$Main$readyUpdate = F3(
 									af: $elm$core$Maybe$Just(created),
 									V: '',
 									v: false,
-									m: $elm$core$Maybe$Nothing
+									n: $elm$core$Maybe$Nothing
 								})),
 						refreshCmd);
 				} else {
@@ -8769,13 +8769,13 @@ var $author$project$Main$readyUpdate = F3(
 								data,
 								{
 									v: false,
-									m: $elm$core$Maybe$Just(err)
+									n: $elm$core$Maybe$Just(err)
 								})),
 						$elm$core$Platform$Cmd$none);
 				}
 			case 36:
 				var id = msg.a;
-				var _v11 = data.p;
+				var _v11 = data.q;
 				if (!_v11.$) {
 					var tok = _v11.a;
 					return _Utils_Tuple2(
@@ -8784,7 +8784,7 @@ var $author$project$Main$readyUpdate = F3(
 							key,
 							_Utils_update(
 								data,
-								{v: true, m: $elm$core$Maybe$Nothing})),
+								{v: true, n: $elm$core$Maybe$Nothing})),
 						A3($author$project$Api$revokeApiToken, tok, id, $author$project$Types$GotRevokeToken));
 				} else {
 					return _Utils_Tuple2(
@@ -8794,7 +8794,7 @@ var $author$project$Main$readyUpdate = F3(
 			case 37:
 				if (!msg.a.$) {
 					var refreshCmd = function () {
-						var _v12 = data.p;
+						var _v12 = data.q;
 						if (!_v12.$) {
 							var tok = _v12.a;
 							return $elm$core$Platform$Cmd$batch(
@@ -8813,7 +8813,7 @@ var $author$project$Main$readyUpdate = F3(
 							key,
 							_Utils_update(
 								data,
-								{v: false, m: $elm$core$Maybe$Nothing})),
+								{v: false, n: $elm$core$Maybe$Nothing})),
 						refreshCmd);
 				} else {
 					var err = msg.a.a;
@@ -8825,13 +8825,13 @@ var $author$project$Main$readyUpdate = F3(
 								data,
 								{
 									v: false,
-									m: $elm$core$Maybe$Just(err)
+									n: $elm$core$Maybe$Just(err)
 								})),
 						$elm$core$Platform$Cmd$none);
 				}
 			case 38:
 				var seedName = msg.a;
-				var _v13 = data.p;
+				var _v13 = data.q;
 				if (!_v13.$) {
 					var tok = _v13.a;
 					return _Utils_Tuple2(
@@ -8840,7 +8840,7 @@ var $author$project$Main$readyUpdate = F3(
 							key,
 							_Utils_update(
 								data,
-								{v: true, m: $elm$core$Maybe$Nothing})),
+								{v: true, n: $elm$core$Maybe$Nothing})),
 						A3($author$project$Api$deleteSeed, tok, seedName, $author$project$Types$GotDeleteSeed));
 				} else {
 					return _Utils_Tuple2(
@@ -8850,7 +8850,7 @@ var $author$project$Main$readyUpdate = F3(
 			default:
 				if (!msg.a.$) {
 					var refreshCmd = function () {
-						var _v14 = data.p;
+						var _v14 = data.q;
 						if (!_v14.$) {
 							var tok = _v14.a;
 							return $elm$core$Platform$Cmd$batch(
@@ -8870,7 +8870,7 @@ var $author$project$Main$readyUpdate = F3(
 							key,
 							_Utils_update(
 								data,
-								{v: false, m: $elm$core$Maybe$Nothing})),
+								{v: false, n: $elm$core$Maybe$Nothing})),
 						refreshCmd);
 				} else {
 					var err = msg.a.a;
@@ -8882,7 +8882,7 @@ var $author$project$Main$readyUpdate = F3(
 								data,
 								{
 									v: false,
-									m: $elm$core$Maybe$Just(err)
+									n: $elm$core$Maybe$Just(err)
 								})),
 						$elm$core$Platform$Cmd$none);
 				}
@@ -9642,7 +9642,7 @@ var $author$project$Views$accountDashboardView = F2(
 											$elm$html$Html$text('.')
 										])),
 									function () {
-									var _v1 = model.m;
+									var _v1 = model.n;
 									if (!_v1.$) {
 										var err = _v1.a;
 										return A2(
@@ -14246,7 +14246,7 @@ var $author$project$Views$directoryView = F2(
 													_List_fromArray(
 														[
 															$elm$html$Html$Attributes$class(
-															'filter-link' + (_Utils_eq(model.r, $elm$core$Maybe$Nothing) ? ' filter-link-active' : '')),
+															'filter-link' + (_Utils_eq(model.s, $elm$core$Maybe$Nothing) ? ' filter-link-active' : '')),
 															$elm$html$Html$Attributes$type_('button'),
 															$elm$html$Html$Events$onClick(
 															$author$project$Types$KeywordChanged($elm$core$Maybe$Nothing))
@@ -14264,13 +14264,13 @@ var $author$project$Views$directoryView = F2(
 																[
 																	$elm$html$Html$Attributes$class(
 																	'filter-link' + (_Utils_eq(
-																		model.r,
+																		model.s,
 																		$elm$core$Maybe$Just(kw)) ? ' filter-link-active' : '')),
 																	$elm$html$Html$Attributes$type_('button'),
 																	$elm$html$Html$Events$onClick(
 																	$author$project$Types$KeywordChanged(
 																		_Utils_eq(
-																			model.r,
+																			model.s,
 																			$elm$core$Maybe$Just(kw)) ? $elm$core$Maybe$Nothing : $elm$core$Maybe$Just(kw)))
 																]),
 															_List_fromArray(
@@ -14308,7 +14308,7 @@ var $author$project$Views$directoryView = F2(
 													$elm$html$Html$text(
 													'Showing ' + ($elm$core$String$fromInt(
 														$elm$core$List$length(filtered)) + (unitLabel + function () {
-														var _v0 = model.r;
+														var _v0 = model.s;
 														if (!_v0.$) {
 															var kw = _v0.a;
 															return ' tagged #' + kw;
@@ -14359,7 +14359,7 @@ var $author$project$Views$directoryView = F2(
 															_List_fromArray(
 																[
 																	$elm$html$Html$Attributes$value('downloads'),
-																	$elm$html$Html$Attributes$selected(!model.l)
+																	$elm$html$Html$Attributes$selected(!model.m)
 																]),
 															_List_fromArray(
 																[
@@ -14370,7 +14370,7 @@ var $author$project$Views$directoryView = F2(
 															_List_fromArray(
 																[
 																	$elm$html$Html$Attributes$value('name'),
-																	$elm$html$Html$Attributes$selected(model.l === 1)
+																	$elm$html$Html$Attributes$selected(model.m === 1)
 																]),
 															_List_fromArray(
 																[
@@ -14381,7 +14381,7 @@ var $author$project$Views$directoryView = F2(
 															_List_fromArray(
 																[
 																	$elm$html$Html$Attributes$value('updated'),
-																	$elm$html$Html$Attributes$selected(model.l === 2)
+																	$elm$html$Html$Attributes$selected(model.m === 2)
 																]),
 															_List_fromArray(
 																[
