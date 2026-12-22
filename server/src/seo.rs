@@ -700,10 +700,21 @@ pub async fn maraca_seed_page(
         "<main style=\"max-width:960px;margin:2rem auto;padding:0 1rem;font-family:system-ui,sans-serif\">\
          <nav><a href=\"/\">maraca.dev</a> / <a href=\"/seeds\">seeds</a> / <span>{n}</span></nav>\
          <h1>{n} <small>v{v}</small></h1>\
+         <p style=\"display:flex;gap:8px;flex-wrap:wrap;align-items:center\">\
+           <img src=\"/badge/{n}.svg\" alt=\"{n} proof tier\" height=\"20\"/>\
+           <img src=\"/badge/{n}.svg?metric=downloads\" alt=\"{n} downloads\" height=\"20\"/>\
+           <img src=\"/badge/{n}.svg?metric=couplet\" alt=\"{n} couplet uniqueness\" height=\"20\"/>\
+         </p>\
          <p><strong>Proof Tier:</strong> {tl} ({tc}) · <strong>Axioms:</strong> {axioms} · <strong>Holes:</strong> {holes} · <strong>Tests:</strong> {tests}{mut_note}</p>\
          <p>{d}</p>\
          <pre><code>{cmd}</code></pre>\
-         <p>License: {lic} · Downloads: {dl}{repo_link} · <a href=\"/docs/{n}\">Contract &amp; API Docs</a> · <a href=\"/api/v1/seeds/{n}/interface\">Formal interface (JSON)</a></p>\
+         <p>License: {lic} · Downloads: {dl}{repo_link} · <a href=\"/docs/{n}\">Contract &amp; API Docs</a> · <a href=\"/api/v1/seeds/{n}/interface\">Formal interface (JSON)</a> · <a href=\"/bcr/modules/{n}/metadata.json\">Bazel BCR</a></p>\
+         <section style=\"margin-top:1rem;padding:.9rem 1rem;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px\">\
+           <h2 style=\"margin:0 0 .4rem;font-size:1rem\">Use with Bazel (<code>bazel_dep</code> via live BCR)</h2>\
+           <pre style=\"margin:0 0 .6rem\"><code># .bazelrc\ncommon --registry=https://maraca.dev/bcr\ncommon --registry=https://bcr.bazel.build\n\n# MODULE.bazel\nbazel_dep(name = \"{n}\", version = \"{v}\")</code></pre>\
+           <h2 style=\"margin:.6rem 0 .4rem;font-size:1rem\">README Badges (Markdown)</h2>\
+           <pre style=\"margin:0\"><code>[![maraca proof](https://maraca.dev/badge/{n}.svg)](https://maraca.dev/seeds/{n}) [![maraca downloads](https://maraca.dev/badge/{n}.svg?metric=downloads)](https://maraca.dev/seeds/{n})</code></pre>\
+         </section>\
          {claim_block}\
          <h2>Dependencies</h2>{deps_html}\
          {rev_deps_html}\

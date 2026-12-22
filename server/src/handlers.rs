@@ -1389,6 +1389,8 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("> Research preview (not security audited; do not use in production).\n");
     out.push_str("> Machine-readable agent skill: https://maraca.dev/skill.md\n");
     out.push_str("> Remote MCP server (HTTP):     https://maraca.dev/mcp (no auth, 7 read-only tools)\n");
+    out.push_str("> Live Bazel Central Registry:  https://maraca.dev/bcr (`common --registry=https://maraca.dev/bcr` for `bazel_dep()`)\n");
+    out.push_str("> SVG Proof & Download Badges:  https://maraca.dev/badge/<name>.svg?metric=proof|downloads|version|couplet\n");
     out.push_str("> Sitemap XML:                  https://maraca.dev/sitemap.xml\n");
     out.push_str("> Health & stats JSON:          https://maraca.dev/api/v1/health\n");
     out.push_str("> Search API JSON:              https://maraca.dev/api/v1/seeds?q=<query>&verified=true\n");
@@ -2453,6 +2455,7 @@ pub async fn seed_badge_svg(
                 .into_response();
         }
     };
+    let name = name.strip_suffix(".svg").unwrap_or(&name).to_string();
     let Some(seed) = all_seeds.into_iter().find(|s| s.name == name) else {
         let svg = render_flat_badge_svg(&left, "not found", "#64748b");
         return (
@@ -2479,6 +2482,34 @@ pub async fn seed_badge_svg(
             format!("{} downloads", seed.downloads),
             "#6366f1",
         ),
+        "couplet" => {
+            if let Some(v) = latest {
+                let ver = &v.verification;
+                if ver.couplet_checked_fns == 0 {
+                    ("not checked".to_string(), "#64748b")
+                } else if ver.couplet_couplets == 0 && ver.couplet_impossible == 0 {
+                    (
+                        format!(
+                            "{}/{} ONE-LINER",
+                            ver.couplet_one_liners, ver.couplet_checked_fns
+                        ),
+                        "#059669",
+                    )
+                } else {
+                    (
+                        format!(
+                            "{}/{} ONE-LINER · {} loose",
+                            ver.couplet_one_liners,
+                            ver.couplet_checked_fns,
+                            ver.couplet_couplets + ver.couplet_impossible
+                        ),
+                        "#d97706",
+                    )
+                }
+            } else {
+                ("no versions".to_string(), "#64748b")
+            }
+        }
         _ => {
             if let Some(v) = latest {
                 let ver = &v.verification;

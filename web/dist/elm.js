@@ -13557,7 +13557,18 @@ var $author$project$Views$detailView = F2(
 													_List_fromArray(
 														[
 															$elm$html$Html$text(d.F + (' = \"' + (d.aT + '\"')))
-														]))
+														])),
+													A2(
+													$elm$html$Html$p,
+													_List_fromArray(
+														[
+															$elm$html$Html$Attributes$class('side-note')
+														]),
+													_List_fromArray(
+														[
+															$elm$html$Html$text('Or via Bazel Bzlmod (live BCR — add common --registry=https://maraca.dev/bcr to .bazelrc):')
+														])),
+													A2($author$project$Views$copySnippet, model.aG, 'bazel_dep(name = \"' + (d.F + ('\", version = \"' + (d.aT + '\")'))))
 												]))
 										])),
 									A2(
@@ -13576,7 +13587,7 @@ var $author$project$Views$detailView = F2(
 												]),
 											_List_fromArray(
 												[
-													$elm$html$Html$text('Verification Badge')
+													$elm$html$Html$text('README Badges')
 												])),
 											A2(
 											$elm$html$Html$p,
@@ -13586,13 +13597,16 @@ var $author$project$Views$detailView = F2(
 												]),
 											_List_fromArray(
 												[
-													$elm$html$Html$text('Embed this live verification badge in your GitHub README:')
+													$elm$html$Html$text('Embed live proof, download, and Couplet badges in your README:')
 												])),
 											A2(
 											$elm$html$Html$div,
 											_List_fromArray(
 												[
-													$elm$html$Html$Attributes$class('badge-preview')
+													$elm$html$Html$Attributes$class('badge-preview'),
+													A2($elm$html$Html$Attributes$style, 'display', 'flex'),
+													A2($elm$html$Html$Attributes$style, 'flex-wrap', 'wrap'),
+													A2($elm$html$Html$Attributes$style, 'gap', '6px')
 												]),
 											_List_fromArray(
 												[
@@ -13600,12 +13614,28 @@ var $author$project$Views$detailView = F2(
 													$elm$html$Html$img,
 													_List_fromArray(
 														[
-															$elm$html$Html$Attributes$src('/api/v1/seeds/' + (d.F + '/badge.svg')),
-															$elm$html$Html$Attributes$alt('maraca.dev verification badge for ' + d.F)
+															$elm$html$Html$Attributes$src('/badge/' + (d.F + '.svg')),
+															$elm$html$Html$Attributes$alt('maraca.dev proof tier for ' + d.F)
+														]),
+													_List_Nil),
+													A2(
+													$elm$html$Html$img,
+													_List_fromArray(
+														[
+															$elm$html$Html$Attributes$src('/badge/' + (d.F + '.svg?metric=downloads')),
+															$elm$html$Html$Attributes$alt('maraca.dev downloads for ' + d.F)
+														]),
+													_List_Nil),
+													A2(
+													$elm$html$Html$img,
+													_List_fromArray(
+														[
+															$elm$html$Html$Attributes$src('/badge/' + (d.F + '.svg?metric=couplet')),
+															$elm$html$Html$Attributes$alt('Couplet uniqueness for ' + d.F)
 														]),
 													_List_Nil)
 												])),
-											A2($author$project$Views$copySnippet, model.aG, '[![maraca.dev](https://maraca.dev/api/v1/seeds/' + (d.F + ('/badge.svg)](https://maraca.dev/#/seeds/' + (d.F + ')'))))
+											A2($author$project$Views$copySnippet, model.aG, '[![maraca proof](https://maraca.dev/badge/' + (d.F + ('.svg)](https://maraca.dev/seeds/' + (d.F + (') [![maraca downloads](https://maraca.dev/badge/' + (d.F + ('.svg?metric=downloads)](https://maraca.dev/seeds/' + (d.F + ')'))))))))
 										])),
 									A2(
 									$elm$html$Html$div,

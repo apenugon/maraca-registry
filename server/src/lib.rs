@@ -9,6 +9,7 @@ use axum::Router;
 use tower_http::cors::CorsLayer;
 use tower_http::services::{ServeDir, ServeFile};
 
+pub mod bcr;
 pub mod couplet;
 pub mod handlers;
 pub mod mcp;
@@ -236,7 +237,24 @@ pub fn build_app_with_verifier(
             get(handlers::download_toolchain),
         )
         // Cargo-compatible sparse index
-        .route("/index/*rest", get(handlers::sparse_index));
+        .route("/index/*rest", get(handlers::sparse_index))
+        // Live Bazel Central Registry (Bzlmod BCR) adapter
+        .route("/bcr", get(bcr::bcr_overview))
+        .route("/bcr/bazel_registry.json", get(bcr::bcr_registry_json))
+        .route(
+            "/bcr/modules/:name/metadata.json",
+            get(bcr::bcr_module_metadata),
+        )
+        .route(
+            "/bcr/modules/:name/:version/MODULE.bazel",
+            get(bcr::bcr_module_bazel),
+        )
+        .route(
+            "/bcr/modules/:name/:version/source.json",
+            get(bcr::bcr_source_json),
+        )
+        // Short SVG badge alias (`/badge/<name>.svg[?metric=downloads|version|couplet]`)
+        .route("/badge/:name", get(handlers::seed_badge_svg));
 
     let spa = ServeDir::new(web_dir)
         .fallback(ServeFile::new(std::path::Path::new(web_dir).join("index.html")));
@@ -295,7 +313,10 @@ pub fn build_world_app(
         .route("/api/desk/complete", post(handlers::desk_complete))
         // Target catalog & community board API
         .route("/api/v1/world", get(handlers::world_tracker))
-        .route("/api/v1/world/targets", post(handlers::create_world_target))
+        .route(
+            "/api/v1/world/targets",
+            get(handlers::world_tracker).post(handlers::create_world_target),
+        )
         .route(
             "/api/v1/world/targets/:id/upvote",
             post(handlers::upvote_world_target),

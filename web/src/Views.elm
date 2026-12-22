@@ -1278,22 +1278,39 @@ detailView model d =
                             , p [ class "side-note" ] [ text "Or add the following line to your maraca.toml:" ]
                             , pre [ class "toml-box" ]
                                 [ text (d.name ++ " = \"" ++ d.latest_version ++ "\"") ]
+                            , p [ class "side-note" ] [ text "Or via Bazel Bzlmod (live BCR — add common --registry=https://maraca.dev/bcr to .bazelrc):" ]
+                            , copySnippet model.copiedCmd
+                                ("bazel_dep(name = \"" ++ d.name ++ "\", version = \"" ++ d.latest_version ++ "\")")
                             ]
                     ]
                 , div [ class "side-card" ]
-                    [ h3 [ class "side-title" ] [ text "Verification Badge" ]
-                    , p [ class "side-note" ] [ text "Embed this live verification badge in your GitHub README:" ]
-                    , div [ class "badge-preview" ]
+                    [ h3 [ class "side-title" ] [ text "README Badges" ]
+                    , p [ class "side-note" ] [ text "Embed live proof, download, and Couplet badges in your README:" ]
+                    , div [ class "badge-preview", style "display" "flex", style "flex-wrap" "wrap", style "gap" "6px" ]
                         [ img
-                            [ src ("/api/v1/seeds/" ++ d.name ++ "/badge.svg")
-                            , alt ("maraca.dev verification badge for " ++ d.name)
+                            [ src ("/badge/" ++ d.name ++ ".svg")
+                            , alt ("maraca.dev proof tier for " ++ d.name)
+                            ]
+                            []
+                        , img
+                            [ src ("/badge/" ++ d.name ++ ".svg?metric=downloads")
+                            , alt ("maraca.dev downloads for " ++ d.name)
+                            ]
+                            []
+                        , img
+                            [ src ("/badge/" ++ d.name ++ ".svg?metric=couplet")
+                            , alt ("Couplet uniqueness for " ++ d.name)
                             ]
                             []
                         ]
                     , copySnippet model.copiedCmd
-                        ("[![maraca.dev](https://maraca.dev/api/v1/seeds/"
+                        ("[![maraca proof](https://maraca.dev/badge/"
                             ++ d.name
-                            ++ "/badge.svg)](https://maraca.dev/#/seeds/"
+                            ++ ".svg)](https://maraca.dev/seeds/"
+                            ++ d.name
+                            ++ ") [![maraca downloads](https://maraca.dev/badge/"
+                            ++ d.name
+                            ++ ".svg?metric=downloads)](https://maraca.dev/seeds/"
                             ++ d.name
                             ++ ")"
                         )
