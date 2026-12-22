@@ -1214,7 +1214,19 @@ pub async fn list_toolchains(State(state): State<S>) -> Response {
         .into_iter()
         .map(|t| {
             let is_macos_arm = t.target == "aarch64-darwin";
-            let (build_mode, source_repo, credit, caveat) = if is_macos_arm {
+            let is_rattle_foundation = t.external_url.contains("rattle-foundation/rattle");
+            let (build_mode, source_repo, credit, caveat) = if is_rattle_foundation {
+                (
+                    "prebuilt",
+                    "https://github.com/rattle-foundation/rattle".to_string(),
+                    "Community preview release from Rattle Foundation (rattle-foundation/rattle; independent community project, not affiliated with Anthropic)",
+                    if t.target.contains("windows") {
+                        "Preview build — still contains known security bugs; only use on code you trust. Windows package ships without the proof kit (`prove/`)."
+                    } else {
+                        "Preview build — still contains known security bugs; only use on code you trust. Includes `rattle`, `cargo-rattle`, `std/`, and prebuilt `prove/` kit."
+                    },
+                )
+            } else if is_macos_arm {
                 (
                     if t.archive_sha256.is_empty() { "source" } else { "prebuilt" },
                     "https://github.com/jiayaoqijia/rattle-arm".to_string(),
