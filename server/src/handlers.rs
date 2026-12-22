@@ -2894,26 +2894,31 @@ pub async fn world_tracker(State(state): State<S>) -> Response {
                     }
                 }
                 if let Ok(runs) = state.storage.list_benchmarks(&s.name) {
-                    if let Some(first_run) = runs.first() {
-                        let chosen = first_run
-                            .entries
-                            .iter()
-                            .max_by(|a, b| {
-                                let sa = a.speedup_x.unwrap_or(-1.0);
-                                let sb = b.speedup_x.unwrap_or(-1.0);
-                                sa.total_cmp(&sb)
-                            })
-                            .or_else(|| first_run.entries.first());
-                        if let Some(e) = chosen {
-                            best_bench = Some(WorldBenchSummary {
-                                function: e.function.clone(),
-                                ns_per_op: e.ns_per_op,
-                                throughput_mb_s: e.throughput_mb_s,
-                                baseline_name: e.baseline_name.clone(),
-                                baseline_ns_per_op: e.baseline_ns_per_op,
-                                speedup_x: e.speedup_x,
-                            });
-                        }
+                    // Prefer the most recent run that includes head-to-head external baseline
+                    // comparisons (`speedup_x`), picking its highest speedup entry; fall back
+                    // to the latest run's first entry if no head-to-head baseline exists yet.
+                    let chosen = runs
+                        .iter()
+                        .find_map(|run| {
+                            run.entries
+                                .iter()
+                                .filter(|e| e.speedup_x.is_some())
+                                .max_by(|a, b| {
+                                    a.speedup_x
+                                        .unwrap_or(-1.0)
+                                        .total_cmp(&b.speedup_x.unwrap_or(-1.0))
+                                })
+                        })
+                        .or_else(|| runs.first().and_then(|r| r.entries.first()));
+                    if let Some(e) = chosen {
+                        best_bench = Some(WorldBenchSummary {
+                            function: e.function.clone(),
+                            ns_per_op: e.ns_per_op,
+                            throughput_mb_s: e.throughput_mb_s,
+                            baseline_name: e.baseline_name.clone(),
+                            baseline_ns_per_op: e.baseline_ns_per_op,
+                            speedup_x: e.speedup_x,
+                        });
                     }
                 }
             } else {
