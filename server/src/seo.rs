@@ -1066,8 +1066,8 @@ pub async fn world_target_page(
     html_response(StatusCode::OK, body)
 }
 
-/// Dedicated SEO/GEO landing page (`/why` and `/compare`) objectively comparing Maraca
-/// against Rattlery, Rattlebell, and raw Bazel, plus 1-click MCP setup for AI coding agents.
+/// Dedicated SEO/GEO landing page (`/why` and `/compare`) highlighting Maraca's
+/// verified build system, 8-tier proof grading, and AI-agent MCP workflow.
 pub async fn maraca_why_page(State(state): State<S>) -> Response {
     let seeds = state.storage.list_all_seeds().unwrap_or_default();
     let total_seeds = seeds.len();
@@ -1076,9 +1076,9 @@ pub async fn maraca_why_page(State(state): State<S>) -> Response {
         .filter(|s| proof_tier_display(s).0 == "full_spec")
         .count();
     let total_dl = state.storage.total_downloads().unwrap_or(0);
-    let title = "Why Maraca? — Formally Verified Build System & Rattle Registry Comparison | maraca.dev";
+    let title = "Why Maraca? — Formally Verified Build System & Rattle Registry | maraca.dev";
     let desc = format!(
-        "Compare Maraca ({total_seeds} verified Rattle packages, {full_spec} full_spec, {total_dl} downloads) against Rattlery, Rattlebell, and Bazel: zero-Bazel native build driver, formally verified planner, 8-tier spec grading, proof mutation testing, and remote MCP server."
+        "Why build Rattle software with Maraca ({total_seeds} verified packages, {full_spec} full_spec, {total_dl} downloads): zero-Bazel native driver, formally proved build planner, exact 8-tier spec grading, proof mutation testing, Ed25519 transparency log, and remote MCP server."
     );
     let canonical = "https://maraca.dev/why";
     let ld = json!({
@@ -1119,31 +1119,29 @@ pub async fn maraca_why_page(State(state): State<S>) -> Response {
                <h1 style=\"margin-top:0;font-size:2rem\">Why Maraca for Rattle + AnTT?</h1>\n\
                <p style=\"font-size:1.05rem;color:#3f3f3c\">{desc_esc}</p>\n\
                <pre style=\"background:#181816;color:#faf8f4;padding:1rem;border-radius:8px;overflow-x:auto\">curl -fsSL https://maraca.dev/install.sh | sh\n# or on macOS / Linux via Homebrew:\nbrew install apenugon/tap/maraca</pre>\n\
-               <h2 style=\"margin-top:2rem\">Objective Comparison: Rattle Package Managers &amp; Build Systems</h2>\n\
+               <h2 style=\"margin-top:2rem\">What Sets Maraca Apart</h2>\n\
                <div style=\"overflow-x:auto\">\n\
-               <table style=\"width:100%;border-collapse:collapse;font-size:.92rem\">\n\
+               <table style=\"width:100%;border-collapse:collapse;font-size:.93rem\">\n\
                  <thead><tr style=\"border-bottom:2px solid #d6d3cd;text-align:left\">\n\
-                   <th style=\"padding:.6rem\">Capability</th>\n\
-                   <th style=\"padding:.6rem\">Maraca (maraca.dev)</th>\n\
-                   <th style=\"padding:.6rem\">Rattlery (rtly)</th>\n\
-                   <th style=\"padding:.6rem\">Rattlebell (bell)</th>\n\
-                   <th style=\"padding:.6rem\">Raw Bazel</th>\n\
+                   <th style=\"padding:.65rem\">Capability</th>\n\
+                   <th style=\"padding:.65rem\">Maraca (maraca.dev)</th>\n\
+                   <th style=\"padding:.65rem\">Traditional Unverified Build / Git Pins</th>\n\
                  </tr></thead>\n\
                  <tbody>\n\
-                   <tr style=\"border-bottom:1px solid #ece9e3\"><td style=\"padding:.6rem;font-weight:600\">Build System</td><td style=\"padding:.6rem\">Zero-Bazel native driver + formally proved planner ELF</td><td style=\"padding:.6rem\">Bazel wrapper</td><td style=\"padding:.6rem\">Bazel wrapper</td><td style=\"padding:.6rem\">Unverified Bazel</td></tr>\n\
-                   <tr style=\"border-bottom:1px solid #ece9e3\"><td style=\"padding:.6rem;font-weight:600\">Spec-Strength Grading</td><td style=\"padding:.6rem\">Exact 8-tier grading (Full Spec, Proof Root, Partial, Total, Memory Safe)</td><td style=\"padding:.6rem\">Binary proof re-check</td><td style=\"padding:.6rem\">Basic proof check</td><td style=\"padding:.6rem\">None</td></tr>\n\
-                   <tr style=\"border-bottom:1px solid #ece9e3\"><td style=\"padding:.6rem;font-weight:600\">Proof Mutation Testing</td><td style=\"padding:.6rem\">Built-in CLI + server-side mutant kill checks</td><td style=\"padding:.6rem\">No</td><td style=\"padding:.6rem\">No</td><td style=\"padding:.6rem\">No</td></tr>\n\
-                   <tr style=\"border-bottom:1px solid #ece9e3\"><td style=\"padding:.6rem;font-weight:600\">Transparency Log</td><td style=\"padding:.6rem\">Ed25519-signed RFC 6962 Merkle log (<code>maraca verify-log</code>)</td><td style=\"padding:.6rem\">PQ-signed log + witness</td><td style=\"padding:.6rem\">No</td><td style=\"padding:.6rem\">No</td></tr>\n\
-                   <tr style=\"border-bottom:1px solid #ece9e3\"><td style=\"padding:.6rem;font-weight:600\">Secretless GitHub OIDC</td><td style=\"padding:.6rem\">Yes (<code>uses: apenugon/maraca@main</code>, <code>publish: true</code>)</td><td style=\"padding:.6rem\">Yes (<code>rattlery/action</code>)</td><td style=\"padding:.6rem\">No</td><td style=\"padding:.6rem\">No</td></tr>\n\
-                   <tr style=\"border-bottom:1px solid #ece9e3\"><td style=\"padding:.6rem;font-weight:600\">AI Agent / MCP Native</td><td style=\"padding:.6rem\">Official MCP Registry (<code>dev.maraca/registry</code>), remote <code>https://maraca.dev/mcp</code> + local <code>maraca mcp</code> (12 tools)</td><td style=\"padding:.6rem\">No</td><td style=\"padding:.6rem\">No</td><td style=\"padding:.6rem\">No</td></tr>\n\
-                   <tr><td style=\"padding:.6rem;font-weight:600\">Verified Catalog</td><td style=\"padding:.6rem\"><strong>{total_seeds} packages</strong> ({full_spec} full_spec)</td><td style=\"padding:.6rem\">~65 packages</td><td style=\"padding:.6rem\">~16 packages</td><td style=\"padding:.6rem\">Manual git pins</td></tr>\n\
+                   <tr style=\"border-bottom:1px solid #ece9e3\"><td style=\"padding:.65rem;font-weight:600\">Verified Build Driver</td><td style=\"padding:.65rem\">Zero-Bazel native driver backed by a formally proved Rattle/AnTT build planner ELF (<code>0</code> axioms, <code>0</code> holes)</td><td style=\"padding:.65rem\">Unverified Bazel rules and hand-maintained build graphs</td></tr>\n\
+                   <tr style=\"border-bottom:1px solid #ece9e3\"><td style=\"padding:.65rem;font-weight:600\">Spec-Strength Grading</td><td style=\"padding:.65rem\">Exact 8-tier proof provenance (<code>Full Spec</code>, <code>Proof Root</code>, <code>Partial Spec</code>, <code>Total &amp; Safe</code>, <code>Memory Safe</code>) — never hides weak contracts behind a generic badge</td><td style=\"padding:.65rem\">No visibility into vacuous <code>⊤</code> or bounds-only specs</td></tr>\n\
+                   <tr style=\"border-bottom:1px solid #ece9e3\"><td style=\"padding:.65rem;font-weight:600\">Proof Mutation Testing</td><td style=\"padding:.65rem\">Built-in CLI (<code>maraca audit --mutate</code>) and server-side mutant kill verification to reject tautological specs</td><td style=\"padding:.65rem\">Manual review only</td></tr>\n\
+                   <tr style=\"border-bottom:1px solid #ece9e3\"><td style=\"padding:.65rem;font-weight:600\">Compiler &amp; Closure Pinning</td><td style=\"padding:.65rem\">Proof-pinned <code>maraca.lock</code>, <code>Verified Together</code> transitive compiler SHA-256 checks, and Ed25519 RFC 6962 transparency log (<code>maraca verify-log</code>)</td><td style=\"padding:.65rem\">Ad-hoc commit hashes without transitive proof-closure checks</td></tr>\n\
+                   <tr style=\"border-bottom:1px solid #ece9e3\"><td style=\"padding:.65rem;font-weight:600\">Secretless CI &amp; OIDC</td><td style=\"padding:.65rem\">One-line GitHub Action (<code>uses: apenugon/maraca@main</code>) with <code>shake</code>, <code>audit</code>, mutation testing, and secretless OIDC <code>publish: true</code></td><td style=\"padding:.65rem\">Custom container pipelines and static API keys</td></tr>\n\
+                   <tr style=\"border-bottom:1px solid #ece9e3\"><td style=\"padding:.65rem;font-weight:600\">AI Agent &amp; Swarm Native</td><td style=\"padding:.65rem\">Official MCP Registry (<code>dev.maraca/registry</code>), remote Streamable HTTP <code>https://maraca.dev/mcp</code>, local <code>maraca mcp</code> (12 tools), and <code>maraca lemmas</code> (21,969+ AnTT declarations)</td><td style=\"padding:.65rem\">Raw source scraping and manual grep</td></tr>\n\
+                   <tr><td style=\"padding:.65rem;font-weight:600\">Ecosystem Catalog</td><td style=\"padding:.65rem\"><strong>{total_seeds} verified packages</strong> ({full_spec} <code>full_spec</code>), Linux x86_64 &amp; Apple Silicon macOS support, or point <code>MARACA_RATTLE_DIR</code> at your own source build</td><td style=\"padding:.65rem\">Fragmented repositories with no unified discovery</td></tr>\n\
                  </tbody>\n\
                </table>\n\
                </div>\n\
                <h2 style=\"margin-top:2rem\">Connect Any AI Agent in 10 Seconds (Remote MCP)</h2>\n\
                <p>Listed on the Official MCP Registry as <code>dev.maraca/registry</code>. Zero auth, zero install required:</p>\n\
                <pre style=\"background:#181816;color:#faf8f4;padding:1rem;border-radius:8px;overflow-x:auto\">{{\n  \"mcpServers\": {{\n    \"maraca\": {{\n      \"type\": \"http\",\n      \"url\": \"https://maraca.dev/mcp\"\n    }}\n  }}\n}}</pre>\n\
-               <p style=\"margin-top:1.5rem\">Want to help verify critical open-source libraries in Rattle? Browse open bounties at <a href=\"https://rewriteeverything.org\">rewriteeverything.org</a>.</p>\n\
+               <p style=\"margin-top:1.5rem\">Want to help verify critical open-source libraries in Rattle? Browse open targets at <a href=\"https://rewriteeverything.org\">rewriteeverything.org</a>.</p>\n\
              </article>\n\
            </main>\n\
          </body>\n\
