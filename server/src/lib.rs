@@ -17,6 +17,7 @@ pub mod models;
 pub mod mutate;
 pub mod oidc;
 pub mod oracle;
+pub mod rattle_index;
 pub mod seo;
 pub mod spec_strength;
 pub mod storage;
@@ -257,6 +258,16 @@ pub fn build_app_with_verifier(
         .route(
             "/bcr/modules/:name/:version/source.json",
             get(bcr::bcr_source_json),
+        )
+        // Live `cargo rattle` (rfcs/0000-package-index.md) JSON Lines index + deterministic ZIP adapter
+        .route("/rattle-index", get(rattle_index::index_overview))
+        .route(
+            "/rattle-index/packages/:prefix/:file",
+            get(rattle_index::package_index_file),
+        )
+        .route(
+            "/rattle-index/archives/:name/:version/:filename",
+            get(rattle_index::package_archive_zip),
         )
         // Short SVG badge alias (`/badge/<name>.svg[?metric=downloads|version|couplet]`)
         .route("/badge/:name", get(handlers::seed_badge_svg));
