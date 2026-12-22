@@ -1,4 +1,5 @@
 //! HTTP handlers for the maraca-registry API (SQLite-backed).
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use axum::body::Body;
@@ -404,7 +405,33 @@ pub async fn list_seeds(
         .map(|s| SeedSummary::from_seed(s, &all_seeds))
         .collect();
 
+    if let Ok(all_runs) = state.storage.list_all_benchmarks() {
+        let lb = compute_benchmark_leaderboard(&all_seeds, &all_runs);
+        let mut by_seed: HashMap<&str, &BenchmarkLeaderboardItem> =
+            HashMap::with_capacity(lb.entries.len());
+        for item in &lb.entries {
+            by_seed.insert(item.seed_name.as_str(), item);
+        }
+        for s in &mut summaries {
+            if let Some(item) = by_seed.get(s.name.as_str()) {
+                s.best_speedup_x = item.speedup_x;
+                if !item.baseline_name.is_empty() {
+                    s.best_baseline_name = Some(item.baseline_name.clone());
+                }
+                s.best_ns_per_op = Some(item.ns_per_op);
+            }
+        }
+    }
+
     match query.sort.as_deref() {
+        Some("speed") => summaries.sort_by(|a, b| {
+            let sa = a.best_speedup_x.unwrap_or(-1.0);
+            let sb = b.best_speedup_x.unwrap_or(-1.0);
+            sb.total_cmp(&sa)
+                .then_with(|| b.best_ns_per_op.is_some().cmp(&a.best_ns_per_op.is_some()))
+                .then_with(|| b.downloads.cmp(&a.downloads))
+                .then_with(|| a.name.cmp(&b.name))
+        }),
         Some("downloads") => summaries.sort_by(|a, b| b.downloads.cmp(&a.downloads)),
         Some("updated") => summaries.sort_by(|a, b| b.updated_at.cmp(&a.updated_at)),
         _ => summaries.sort_by(|a, b| a.name.cmp(&b.name)),
@@ -2229,6 +2256,143 @@ pub async fn seed_interface(
 }
 
 // ---------- performance benchmarks ----------
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BenchmarkLeaderboardItem {
+    pub seed_name: String,
+    pub seed_version: String,
+    pub description: String,
+    pub kind: String,
+    pub proof_tier: String,
+    pub proof_tier_label: String,
+    pub proved: bool,
+    pub function: String,
+    pub label: String,
+    pub ns_per_op: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub throughput_mb_s: Option<f64>,
+    pub baseline_name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub baseline_ns_per_op: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub speedup_x: Option<f64>,
+    pub benchmarked_fns: usize,
+    pub hardware_cpu: String,
+    pub hardware_arch: String,
+    pub submitted_by: String,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BenchmarkLeaderboardResponse {
+    pub total_runs: usize,
+    pub benchmarked_seeds: usize,
+    pub head_to_head_seeds: usize,
+    pub faster_or_par_seeds: usize,
+    pub entries: Vec<BenchmarkLeaderboardItem>,
+}
+
+pub fn compute_benchmark_leaderboard(
+    all_seeds: &[Seed],
+    all_runs: &[BenchmarkRun],
+) -> BenchmarkLeaderboardResponse {
+    let seed_map: HashMap<&str, &Seed> = all_seeds.iter().map(|s| (s.name.as_str(), s)).collect();
+
+    // Pick the newest run with head-to-head speedup_x for each seed, falling back to newest overall.
+    let mut chosen: HashMap<&str, (&BenchmarkRun, bool)> = HashMap::new();
+    for run in all_runs {
+        let has_h2h = run.entries.iter().any(|e| e.speedup_x.is_some());
+        match chosen.get(run.seed_name.as_str()) {
+            None => {
+                chosen.insert(run.seed_name.as_str(), (run, has_h2h));
+            }
+            Some((_, prev_has_h2h)) if !*prev_has_h2h && has_h2h => {
+                chosen.insert(run.seed_name.as_str(), (run, true));
+            }
+            _ => {}
+        }
+    }
+
+    let mut entries = Vec::with_capacity(chosen.len());
+    for (seed_name, (run, has_h2h)) in chosen {
+        let best = if has_h2h {
+            run.entries
+                .iter()
+                .filter(|e| e.speedup_x.is_some())
+                .max_by(|a, b| {
+                    a.speedup_x
+                        .unwrap_or(-1.0)
+                        .total_cmp(&b.speedup_x.unwrap_or(-1.0))
+                })
+        } else {
+            run.entries.first()
+        };
+        let Some(e) = best else { continue };
+        let seed_meta = seed_map.get(seed_name).copied();
+        let latest_ver = seed_meta.and_then(|s| s.versions.last());
+        entries.push(BenchmarkLeaderboardItem {
+            seed_name: run.seed_name.clone(),
+            seed_version: run.seed_version.clone(),
+            description: seed_meta.map(|s| s.description.clone()).unwrap_or_default(),
+            kind: seed_meta
+                .map(|s| s.kind.clone())
+                .unwrap_or_else(|| "lib".to_string()),
+            proof_tier: latest_ver
+                .map(|v| v.verification.proof_tier.clone())
+                .unwrap_or_default(),
+            proof_tier_label: latest_ver
+                .map(|v| v.verification.proof_tier_label.clone())
+                .unwrap_or_default(),
+            proved: latest_ver.map(|v| v.verification.proved).unwrap_or(false),
+            function: e.function.clone(),
+            label: e.label.clone(),
+            ns_per_op: e.ns_per_op,
+            throughput_mb_s: e.throughput_mb_s,
+            baseline_name: e.baseline_name.clone(),
+            baseline_ns_per_op: e.baseline_ns_per_op,
+            speedup_x: e.speedup_x,
+            benchmarked_fns: run.entries.len(),
+            hardware_cpu: run.hardware_cpu.clone(),
+            hardware_arch: run.hardware_arch.clone(),
+            submitted_by: run.submitted_by.clone(),
+            created_at: run.created_at.clone(),
+        });
+    }
+
+    entries.sort_by(|a, b| {
+        let sa = a.speedup_x.unwrap_or(-1.0);
+        let sb = b.speedup_x.unwrap_or(-1.0);
+        sb.total_cmp(&sa)
+            .then_with(|| a.ns_per_op.total_cmp(&b.ns_per_op))
+            .then_with(|| a.seed_name.cmp(&b.seed_name))
+    });
+
+    let head_to_head_seeds = entries.iter().filter(|e| e.speedup_x.is_some()).count();
+    let faster_or_par_seeds = entries
+        .iter()
+        .filter(|e| e.speedup_x.map(|s| s >= 1.0).unwrap_or(false))
+        .count();
+
+    BenchmarkLeaderboardResponse {
+        total_runs: all_runs.len(),
+        benchmarked_seeds: entries.len(),
+        head_to_head_seeds,
+        faster_or_par_seeds,
+        entries,
+    }
+}
+
+pub async fn benchmarks_leaderboard(State(state): State<S>) -> Response {
+    let all_seeds = match state.storage.list_all_seeds() {
+        Ok(s) => s,
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
+    };
+    let all_runs = match state.storage.list_all_benchmarks() {
+        Ok(r) => r,
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
+    };
+    Json(compute_benchmark_leaderboard(&all_seeds, &all_runs)).into_response()
+}
 
 #[derive(Debug, Deserialize)]
 pub struct SubmitBenchmarkRequest {

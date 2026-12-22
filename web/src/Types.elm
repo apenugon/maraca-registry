@@ -10,6 +10,7 @@ import Url
 type Route
     = Home
     | SeedsList
+    | Benchmarks
     | Programs
     | Roots
     | SeedDetail String
@@ -34,6 +35,7 @@ type DetailTab
 
 type SortKey
     = ByDownloads
+    | BySpeed
     | ByName
     | ByUpdated
 
@@ -67,6 +69,9 @@ type alias Data =
     , seedBenchmarks : List BenchmarkRun
     , detailTab : DetailTab
     , showClaimPanel : Bool
+    , leaderboard : Maybe BenchmarkLeaderboard
+    , benchQuery : String
+    , benchH2hOnly : Bool
     , toolchains : List Toolchain
     , transparencyLog : Maybe LogEntriesResponse
     , copiedCmd : Maybe String
@@ -130,6 +135,9 @@ type alias SeedSummary =
     , transitive_axioms : Int
     , proof_tier : String
     , proof_tier_label : String
+    , best_speedup_x : Maybe Float
+    , best_baseline_name : Maybe String
+    , best_ns_per_op : Maybe Float
     }
 
 
@@ -200,6 +208,9 @@ type alias Verification =
     , couplet_impossible : Int
     , proof_tier : String
     , proof_tier_label : String
+    , best_speedup_x : Maybe Float
+    , best_baseline_name : Maybe String
+    , best_ns_per_op : Maybe Float
     }
 
 
@@ -346,6 +357,38 @@ type alias BenchmarksResponse =
     }
 
 
+type alias BenchmarkLeaderboardItem =
+    { seed_name : String
+    , seed_version : String
+    , description : String
+    , kind : String
+    , proof_tier : String
+    , proof_tier_label : String
+    , proved : Bool
+    , function : String
+    , label : String
+    , ns_per_op : Float
+    , throughput_mb_s : Maybe Float
+    , baseline_name : String
+    , baseline_ns_per_op : Maybe Float
+    , speedup_x : Maybe Float
+    , benchmarked_fns : Int
+    , hardware_cpu : String
+    , hardware_arch : String
+    , submitted_by : String
+    , created_at : String
+    }
+
+
+type alias BenchmarkLeaderboard =
+    { total_runs : Int
+    , benchmarked_seeds : Int
+    , head_to_head_seeds : Int
+    , faster_or_par_seeds : Int
+    , entries : List BenchmarkLeaderboardItem
+    }
+
+
 type alias SeedInterfaceData =
     { name : String
     , version : String
@@ -393,6 +436,9 @@ type Msg
     | GotSeedDetail (Result Http.Error SeedDetailData)
     | GotSeedInterface (Result Http.Error SeedInterfaceData)
     | GotSeedBenchmarks (Result Http.Error BenchmarksResponse)
+    | GotLeaderboard (Result Http.Error BenchmarkLeaderboard)
+    | BenchQueryChanged String
+    | ToggleBenchH2hOnly
     | GotToolchains (Result Http.Error ToolchainResponse)
     | GotTransparencyLog (Result Http.Error LogEntriesResponse)
     | QueryChanged String
@@ -484,6 +530,9 @@ seedSummaryDecoder =
         |> andMap (Json.oneOf [ Json.field "transitive_axioms" Json.int, Json.field "axioms" Json.int ])
         |> andMap (Json.oneOf [ Json.field "proof_tier" Json.string, Json.succeed "" ])
         |> andMap (Json.oneOf [ Json.field "proof_tier_label" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "best_speedup_x" (Json.nullable Json.float), Json.succeed Nothing ])
+        |> andMap (Json.oneOf [ Json.field "best_baseline_name" (Json.nullable Json.string), Json.succeed Nothing ])
+        |> andMap (Json.oneOf [ Json.field "best_ns_per_op" (Json.nullable Json.float), Json.succeed Nothing ])
 
 
 seedSearchDecoder : Json.Decoder SeedSearchResponse
@@ -528,6 +577,9 @@ verificationDecoder =
         |> andMap (Json.oneOf [ Json.field "couplet_impossible" Json.int, Json.succeed 0 ])
         |> andMap (Json.oneOf [ Json.field "proof_tier" Json.string, Json.succeed "" ])
         |> andMap (Json.oneOf [ Json.field "proof_tier_label" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "best_speedup_x" (Json.nullable Json.float), Json.succeed Nothing ])
+        |> andMap (Json.oneOf [ Json.field "best_baseline_name" (Json.nullable Json.string), Json.succeed Nothing ])
+        |> andMap (Json.oneOf [ Json.field "best_ns_per_op" (Json.nullable Json.float), Json.succeed Nothing ])
 
 
 seedVersionDecoder : Json.Decoder SeedVersion
@@ -717,6 +769,40 @@ benchmarksResponseDecoder =
     Json.map2 BenchmarksResponse
         (Json.field "seed" Json.string)
         (Json.field "benchmarks" (Json.list benchmarkRunDecoder))
+
+
+benchmarkLeaderboardItemDecoder : Json.Decoder BenchmarkLeaderboardItem
+benchmarkLeaderboardItemDecoder =
+    Json.succeed BenchmarkLeaderboardItem
+        |> andMap (Json.field "seed_name" Json.string)
+        |> andMap (Json.field "seed_version" Json.string)
+        |> andMap (Json.oneOf [ Json.field "description" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "kind" Json.string, Json.succeed "lib" ])
+        |> andMap (Json.oneOf [ Json.field "proof_tier" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "proof_tier_label" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "proved" Json.bool, Json.succeed False ])
+        |> andMap (Json.field "function" Json.string)
+        |> andMap (Json.oneOf [ Json.field "label" Json.string, Json.succeed "" ])
+        |> andMap (Json.field "ns_per_op" Json.float)
+        |> andMap (Json.oneOf [ Json.field "throughput_mb_s" (Json.nullable Json.float), Json.succeed Nothing ])
+        |> andMap (Json.oneOf [ Json.field "baseline_name" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "baseline_ns_per_op" (Json.nullable Json.float), Json.succeed Nothing ])
+        |> andMap (Json.oneOf [ Json.field "speedup_x" (Json.nullable Json.float), Json.succeed Nothing ])
+        |> andMap (Json.oneOf [ Json.field "benchmarked_fns" Json.int, Json.succeed 1 ])
+        |> andMap (Json.oneOf [ Json.field "hardware_cpu" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "hardware_arch" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "submitted_by" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "created_at" Json.string, Json.succeed "" ])
+
+
+benchmarkLeaderboardDecoder : Json.Decoder BenchmarkLeaderboard
+benchmarkLeaderboardDecoder =
+    Json.succeed BenchmarkLeaderboard
+        |> andMap (Json.field "total_runs" Json.int)
+        |> andMap (Json.field "benchmarked_seeds" Json.int)
+        |> andMap (Json.field "head_to_head_seeds" Json.int)
+        |> andMap (Json.field "faster_or_par_seeds" Json.int)
+        |> andMap (Json.field "entries" (Json.list benchmarkLeaderboardItemDecoder))
 
 
 seedInterfaceDecoder : Json.Decoder SeedInterfaceData

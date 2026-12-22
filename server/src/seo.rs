@@ -254,6 +254,7 @@ pub async fn maraca_sitemap_xml(State(state): State<S>) -> Response {
         ("https://maraca.dev/", "1.0", "hourly"),
         ("https://maraca.dev/why", "0.9", "weekly"),
         ("https://maraca.dev/seeds", "0.9", "hourly"),
+        ("https://maraca.dev/benchmarks", "0.9", "hourly"),
         ("https://maraca.dev/programs", "0.8", "daily"),
         ("https://maraca.dev/roots", "0.8", "daily"),
         ("https://maraca.dev/toolchains", "0.8", "weekly"),
@@ -472,6 +473,68 @@ pub async fn maraca_toolchains_page(State(state): State<S>) -> Response {
         StatusCode::OK,
         title,
         desc,
+        canonical,
+        "website",
+        false,
+        &json_ld,
+        &ssr_body,
+    )
+}
+
+pub async fn maraca_benchmarks_page(State(state): State<S>) -> Response {
+    let seeds = state.storage.list_all_seeds().unwrap_or_default();
+    let runs = state.storage.list_all_benchmarks().unwrap_or_default();
+    let lb = crate::handlers::compute_benchmark_leaderboard(&seeds, &runs);
+
+    let title = "Speed Benchmarks — Formally Verified Rattle vs Rust & C — maraca.dev";
+    let desc = format!(
+        "Live hardware-tagged performance leaderboard for {} formally verified Rattle seeds ({} head-to-head vs fastest Rust/C libraries, {} beating or matching baseline) on maraca.dev.",
+        lb.benchmarked_seeds, lb.head_to_head_seeds, lb.faster_or_par_seeds
+    );
+    let canonical = "https://maraca.dev/benchmarks";
+    let json_ld = json!({
+        "@context": "https://schema.org",
+        "@type": "Dataset",
+        "name": title,
+        "url": canonical,
+        "description": desc
+    });
+
+    let mut rows_html = String::new();
+    for item in lb.entries.iter().take(60) {
+        let speedup_cell = match item.speedup_x {
+            Some(sx) if !item.baseline_name.is_empty() => {
+                format!("{sx:.2}x vs {}", esc_html(&item.baseline_name))
+            }
+            Some(sx) => format!("{sx:.2}x"),
+            None => "—".to_string(),
+        };
+        rows_html.push_str(&format!(
+            "<tr><td><a href=\"/seeds/{}\">{}</a> v{}</td><td><code>{}</code></td><td>{:.2} ns/op</td><td>{}</td></tr>",
+            esc_html(&item.seed_name),
+            esc_html(&item.seed_name),
+            esc_html(&item.seed_version),
+            esc_html(&item.function),
+            item.ns_per_op,
+            speedup_cell
+        ));
+    }
+
+    let ssr_body = format!(
+        "<main style=\"max-width:1040px;margin:2rem auto;padding:0 1rem;font-family:system-ui,sans-serif\">\
+         <p><a href=\"/\">← maraca.dev</a></p>\
+         <h1>Formally Verified Speed Benchmarks</h1>\
+         <p>{}</p>\
+         <table><thead><tr><th>Seed</th><th>Function</th><th>Rattle Latency</th><th>vs External Baseline</th></tr></thead><tbody>{rows_html}</tbody></table>\
+         <p>JSON API: <a href=\"/api/v1/benchmarks/leaderboard\">/api/v1/benchmarks/leaderboard</a></p>\
+         </main>",
+        esc_html(&desc)
+    );
+    render_maraca_spa_html(
+        &state.web_dir,
+        StatusCode::OK,
+        title,
+        &desc,
         canonical,
         "website",
         false,

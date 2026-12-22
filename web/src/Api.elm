@@ -1,6 +1,7 @@
 module Api exposing
     ( createApiToken
     , deleteSeed
+    , fetchBenchmarkLeaderboard
     , fetchHealth
     , fetchMe
     , fetchSeedBenchmarks
@@ -71,6 +72,9 @@ searchQuery q verifiedOnly keyword kind sort =
             case sort of
                 ByDownloads ->
                     "downloads"
+
+                BySpeed ->
+                    "speed"
 
                 ByName ->
                     "name"
@@ -148,6 +152,14 @@ fetchSeedBenchmarks name toMsg =
     Http.get
         { url = apiUrl [ "seeds", name, "benchmarks" ] []
         , expect = Http.expectJson toMsg benchmarksResponseDecoder
+        }
+
+
+fetchBenchmarkLeaderboard : (Result Http.Error BenchmarkLeaderboard -> msg) -> Cmd msg
+fetchBenchmarkLeaderboard toMsg =
+    Http.get
+        { url = apiUrl [ "benchmarks", "leaderboard" ] []
+        , expect = Http.expectJson toMsg benchmarkLeaderboardDecoder
         }
 
 

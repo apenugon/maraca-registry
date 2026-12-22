@@ -149,6 +149,7 @@ pub fn build_app_with_verifier(
         .route("/robots.txt", get(seo::maraca_robots_txt))
         .route("/sitemap.xml", get(seo::maraca_sitemap_xml))
         .route("/seeds", get(seo::maraca_seeds_list_page))
+        .route("/benchmarks", get(seo::maraca_benchmarks_page))
         .route("/seeds/:name", get(seo::maraca_seed_page))
         .route("/seed/:name", get(seo::maraca_seed_page))
         .route("/programs", get(seo::maraca_programs_page))
@@ -204,6 +205,10 @@ pub fn build_app_with_verifier(
         .route(
             "/api/v1/seeds/:name/badge.svg",
             get(handlers::seed_badge_svg),
+        )
+        .route(
+            "/api/v1/benchmarks/leaderboard",
+            get(handlers::benchmarks_leaderboard),
         )
         .route(
             "/api/v1/seeds/:name/benchmarks",

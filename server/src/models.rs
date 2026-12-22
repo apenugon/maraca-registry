@@ -257,6 +257,12 @@ pub struct SeedSummary {
     pub proof_tier: String,
     #[serde(default)]
     pub proof_tier_label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub best_speedup_x: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub best_baseline_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub best_ns_per_op: Option<f64>,
 }
 
 impl SeedSummary {
@@ -284,6 +290,9 @@ impl SeedSummary {
             owner: seed.owner.clone(),
             proof_tier: v.map(|v| v.proof_tier.clone()).unwrap_or_default(),
             proof_tier_label: v.map(|v| v.proof_tier_label.clone()).unwrap_or_default(),
+            best_speedup_x: None,
+            best_baseline_name: None,
+            best_ns_per_op: None,
         }
     }
 }

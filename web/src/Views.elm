@@ -85,6 +85,9 @@ routeToHash r =
         SeedsList ->
             "/seeds"
 
+        Benchmarks ->
+            "/benchmarks"
+
         Programs ->
             "/programs"
 
@@ -362,6 +365,7 @@ topHeader model =
                 ]
             , nav [ class "topbar-nav" ]
                 [ topLink model.route SeedsList "Seeds"
+                , topLink model.route Benchmarks "Benchmarks"
                 , topLink model.route Programs "Programs"
                 , topLink model.route Roots "Roots"
                 , topLink model.route Toolchains "Toolchains"
@@ -408,6 +412,9 @@ pageView model =
 
         SeedsList ->
             directoryView DirSeeds model
+
+        Benchmarks ->
+            benchmarksLeaderboardView model
 
         Programs ->
             directoryView DirPrograms model
@@ -558,7 +565,48 @@ homeView model =
                 ]
             ]
         , div [ class "container home-body" ]
-            [ div [ class "dir-panel", style "margin-bottom" "1.25rem" ]
+            [ case model.leaderboard of
+                Just lb ->
+                    let
+                        topFast =
+                            lb.entries
+                                |> List.filter (\e -> e.speedup_x /= Nothing)
+                                |> List.take 6
+                    in
+                    if List.isEmpty topFast then
+                        text ""
+
+                    else
+                        div [ class "dir-panel", style "margin-bottom" "1.25rem" ]
+                            [ div [ class "dir-panel-head" ]
+                                [ h2 [ class "dir-panel-title" ]
+                                    [ text
+                                        ("⚡ Speed Benchmarks — "
+                                            ++ String.fromInt lb.faster_or_par_seeds
+                                            ++ " Formally Verified Seeds Faster Than or Matching Rust & C"
+                                        )
+                                    ]
+                                , a [ class "dir-panel-more", href "/benchmarks", onClick (NavigateTo Benchmarks) ]
+                                    [ text ("Full leaderboard (" ++ String.fromInt lb.benchmarked_seeds ++ " seeds) →") ]
+                                ]
+                            , div [ class "table-wrap" ]
+                                [ table [ class "data-table" ]
+                                    [ thead []
+                                        [ tr []
+                                            [ th [] [ text "Seed" ]
+                                            , th [] [ text "Function" ]
+                                            , th [] [ text "Rattle" ]
+                                            , th [] [ text "vs External Library" ]
+                                            ]
+                                        ]
+                                    , tbody [] (List.map homeSpeedRow topFast)
+                                    ]
+                                ]
+                            ]
+
+                Nothing ->
+                    text ""
+            , div [ class "dir-panel", style "margin-bottom" "1.25rem" ]
                 [ div [ class "dir-panel-head" ]
                     [ h2 [ class "dir-panel-title" ] [ text "Why maraca?" ]
                     , a [ class "dir-panel-more", href "/docs", onClick (NavigateTo QuickStart) ]
@@ -839,6 +887,7 @@ compactRow s =
                 [ span [ class "pkg-name" ] [ text s.name ]
                 , span [ class "pkg-ver" ] [ text ("v" ++ s.latest_version) ]
                 , proofInlineSummary s
+                , speedPillSummary s
                 ]
             , p [ class "compact-row-desc" ] [ text s.description ]
             ]
@@ -1027,6 +1076,7 @@ directoryView mode model =
                             , on "change" (Decode.map sortFromString (Decode.at [ "target", "value" ] Decode.string))
                             ]
                             [ option [ value "downloads", selected (model.sort == ByDownloads) ] [ text "Most Downloaded" ]
+                            , option [ value "speed", selected (model.sort == BySpeed) ] [ text "Fastest vs Rust/C" ]
                             , option [ value "name", selected (model.sort == ByName) ] [ text "Alphabetical" ]
                             , option [ value "updated", selected (model.sort == ByUpdated) ] [ text "Recently Updated" ]
                             ]
@@ -1057,6 +1107,7 @@ fullListRow copiedCmd s =
                 , span [ class "pkg-ver" ] [ text ("v" ++ s.latest_version) ]
                 , kindPill s.kind
                 , proofInlineSummary s
+                , speedPillSummary s
                 ]
             , p [ class "list-row-desc" ] [ text s.description ]
             , div [ class "list-row-meta" ]
@@ -1098,6 +1149,9 @@ fullListRow copiedCmd s =
 sortFromString : String -> Msg
 sortFromString v =
     case v of
+        "speed" ->
+            SortChanged BySpeed
+
         "name" ->
             SortChanged ByName
 
@@ -1106,6 +1160,258 @@ sortFromString v =
 
         _ ->
             SortChanged ByDownloads
+
+
+speedPillSummary : SeedSummary -> Html msg
+speedPillSummary s =
+    case s.best_speedup_x of
+        Just sx ->
+            let
+                cls =
+                    if sx >= 1.0 then
+                        "proof-inline proof-ok"
+
+                    else
+                        "proof-inline proof-warn"
+
+                baseSuffix =
+                    case s.best_baseline_name of
+                        Just b ->
+                            if String.isEmpty b then
+                                ""
+
+                            else
+                                " vs " ++ b
+
+                        Nothing ->
+                            ""
+            in
+            span
+                [ class cls
+                , title ("Hardware-tagged head-to-head benchmark: " ++ format2 sx ++ "×" ++ baseSuffix)
+                ]
+                [ text ("⚡ " ++ format2 sx ++ "×" ++ baseSuffix) ]
+
+        Nothing ->
+            text ""
+
+
+homeSpeedRow : BenchmarkLeaderboardItem -> Html Msg
+homeSpeedRow item =
+    tr []
+        [ td []
+            [ a [ class "pkg-name", href (routeToHash (SeedDetail item.seed_name)), onClick (NavigateTo (SeedDetail item.seed_name)) ]
+                [ text item.seed_name ]
+            , span [ class "pkg-ver", style "margin-left" "0.4rem" ] [ text ("v" ++ item.seed_version) ]
+            ]
+        , td [ class "mono" ] [ text item.function ]
+        , td [ class "mono" ]
+            [ text
+                (formatLatency item.ns_per_op
+                    ++ (case item.throughput_mb_s of
+                            Just mb ->
+                                " · " ++ formatThroughput mb
+
+                            Nothing ->
+                                ""
+                       )
+                )
+            ]
+        , td []
+            [ case item.speedup_x of
+                Just sx ->
+                    span
+                        [ class
+                            (if sx >= 1.0 then
+                                "proof-inline proof-ok"
+
+                             else
+                                "proof-inline proof-warn"
+                            )
+                        ]
+                        [ text
+                            ("⚡ "
+                                ++ format2 sx
+                                ++ "×"
+                                ++ (if String.isEmpty item.baseline_name then
+                                        ""
+
+                                    else
+                                        " vs " ++ item.baseline_name
+                                   )
+                            )
+                        ]
+
+                Nothing ->
+                    span [ class "muted-cell" ] [ text "—" ]
+            ]
+        ]
+
+
+benchmarksLeaderboardView : Data -> Html Msg
+benchmarksLeaderboardView model =
+    div [ class "container dir-page" ]
+        [ div [ class "dir-header" ]
+            [ div []
+                [ h1 [ class "dir-title" ] [ text "⚡ Speed Benchmarks — Formally Verified Rattle vs Rust & C" ]
+                , p [ class "dir-sub" ]
+                    [ text "Every benchmark is hardware-tagged (CPU, arch, compiler SHA-256) and compared head-to-head against native -O3 Rust/C baselines with anti-DCE black_box wrapping. Proved bounds-check elimination + zero runtime panics let Rattle match or beat unverified native code." ]
+                ]
+            ]
+        , case model.leaderboard of
+            Nothing ->
+                div [ class "state-box" ] [ text "Loading hardware-tagged benchmark leaderboard…" ]
+
+            Just lb ->
+                let
+                    q =
+                        String.toLower (String.trim model.benchQuery)
+
+                    filtered =
+                        lb.entries
+                            |> List.filter
+                                (\item ->
+                                    (not model.benchH2hOnly || item.speedup_x /= Nothing)
+                                        && (String.isEmpty q
+                                                || String.contains q (String.toLower item.seed_name)
+                                                || String.contains q (String.toLower item.function)
+                                                || String.contains q (String.toLower item.baseline_name)
+                                                || String.contains q (String.toLower item.description)
+                                           )
+                                )
+                in
+                div []
+                    [ div [ class "hero-stats", style "margin-bottom" "1.25rem", style "grid-template-columns" "repeat(4, minmax(0, 1fr))" ]
+                        [ heroStat (String.fromInt lb.benchmarked_seeds) "Benchmarked Seeds" "hardware-tagged runs"
+                        , heroStat (String.fromInt lb.head_to_head_seeds) "Head-to-Head vs Rust/C" "identical workload comparisons"
+                        , heroStat (String.fromInt lb.faster_or_par_seeds) "Faster / On-Par (≥1.0×)" "beating or matching -O3 native"
+                        , heroStat (String.fromInt lb.total_runs) "Total Runs Logged" "across CPUs & versions"
+                        ]
+                    , div [ class "panel", style "padding" "1rem 1.25rem", style "margin-bottom" "1.25rem" ]
+                        [ div [ style "display" "flex", style "flex-wrap" "wrap", style "gap" "1rem", style "align-items" "center", style "justify-content" "space-between" ]
+                            [ input
+                                [ class "topbar-search-input"
+                                , style "max-width" "360px"
+                                , style "background" "#fff"
+                                , style "color" "#111827"
+                                , style "border" "1px solid #d1d5db"
+                                , type_ "search"
+                                , placeholder "Filter by seed, function, or baseline (e.g. lz4, sha256, serde_json)…"
+                                , value model.benchQuery
+                                , onInput BenchQueryChanged
+                                ]
+                                []
+                            , label [ class "check-row", style "margin" "0" ]
+                                [ input [ type_ "checkbox", checked model.benchH2hOnly, onClick ToggleBenchH2hOnly ] []
+                                , span [] [ text "Head-to-head vs Rust/C only" ]
+                                ]
+                            , span [ class "muted-cell" ]
+                                [ text ("Showing " ++ String.fromInt (List.length filtered) ++ " of " ++ String.fromInt lb.benchmarked_seeds ++ " benchmarked seeds") ]
+                            ]
+                        ]
+                    , div [ class "dir-panel" ]
+                        [ div [ class "table-wrap" ]
+                            [ table [ class "data-table" ]
+                                [ thead []
+                                    [ tr []
+                                        [ th [] [ text "Seed & Proof Tier" ]
+                                        , th [] [ text "Peak Function" ]
+                                        , th [] [ text "Rattle" ]
+                                        , th [] [ text "Baseline" ]
+                                        , th [] [ text "Speedup vs External" ]
+                                        , th [] [ text "Hardware" ]
+                                        ]
+                                    ]
+                                , tbody [] (List.map leaderboardRow filtered)
+                                ]
+                            ]
+                        ]
+                    , div [ class "panel", style "padding" "1rem 1.25rem", style "margin-top" "1.25rem" ]
+                        [ h3 [ class "filter-title", style "margin-bottom" "0.5rem" ] [ text "Submit your own hardware-tagged head-to-head benchmarks" ]
+                        , copySnippet model.copiedCmd "maraca bench --from-json bench-results.json --publish"
+                        ]
+                    ]
+        ]
+
+
+leaderboardRow : BenchmarkLeaderboardItem -> Html Msg
+leaderboardRow item =
+    let
+        ( tierCls, tierLabel, tierTip ) =
+            tierInlineMeta item.proved item.proof_tier item.proof_tier_label
+    in
+    tr []
+        [ td []
+            [ div [ style "display" "flex", style "flex-wrap" "wrap", style "align-items" "center", style "gap" "0.4rem" ]
+                [ a [ class "pkg-name", href (routeToHash (SeedDetail item.seed_name)), onClick (NavigateTo (SeedDetail item.seed_name)) ]
+                    [ text item.seed_name ]
+                , span [ class "pkg-ver" ] [ text ("v" ++ item.seed_version) ]
+                , span [ class tierCls, title tierTip ] [ text tierLabel ]
+                ]
+            , if item.benchmarked_fns > 1 then
+                div [ class "muted-cell", style "font-size" "0.78rem", style "margin-top" "0.2rem" ]
+                    [ text (String.fromInt item.benchmarked_fns ++ " pub fns benchmarked") ]
+
+              else
+                text ""
+            ]
+        , td [ class "mono" ]
+            [ div [] [ text item.function ]
+            , if String.isEmpty item.label then
+                text ""
+
+              else
+                div [ class "muted-cell", style "font-size" "0.78rem" ] [ text item.label ]
+            ]
+        , td [ class "mono", style "white-space" "nowrap" ]
+            [ div [] [ text (formatLatency item.ns_per_op) ]
+            , case item.throughput_mb_s of
+                Just mb ->
+                    div [ class "muted-cell", style "font-size" "0.78rem" ] [ text (formatThroughput mb) ]
+
+                Nothing ->
+                    text ""
+            ]
+        , td [ class "mono", style "white-space" "nowrap" ]
+            [ case item.baseline_ns_per_op of
+                Just bns ->
+                    text (formatLatency bns)
+
+                Nothing ->
+                    span [ class "muted-cell" ] [ text "—" ]
+            ]
+        , td []
+            [ case item.speedup_x of
+                Just sx ->
+                    span
+                        [ class
+                            (if sx >= 1.0 then
+                                "proof-inline proof-ok"
+
+                             else
+                                "proof-inline proof-warn"
+                            )
+                        ]
+                        [ text
+                            ("⚡ "
+                                ++ format2 sx
+                                ++ "×"
+                                ++ (if String.isEmpty item.baseline_name then
+                                        ""
+
+                                    else
+                                        " vs " ++ item.baseline_name
+                                   )
+                            )
+                        ]
+
+                Nothing ->
+                    span [ class "muted-cell" ]
+                        [ text (if String.isEmpty item.baseline_name then "Rattle latency only" else item.baseline_name) ]
+            ]
+        , td [ class "muted-cell", style "font-size" "0.82rem" ]
+            [ text (item.hardware_cpu ++ (if String.isEmpty item.hardware_arch then "" else " · " ++ item.hardware_arch)) ]
+        ]
 
 
 

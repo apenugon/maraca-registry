@@ -1288,6 +1288,39 @@ impl Storage {
         })
     }
 
+    pub fn list_all_benchmarks(&self) -> Result<Vec<BenchmarkRun>> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT id, seed_name, seed_version, submitted_by, hardware_cpu, hardware_arch,
+                        hardware_cores, hardware_os, compiler_sha256, notes, entries_json, created_at
+                 FROM benchmarks
+                 ORDER BY id DESC",
+            )?;
+            let rows = stmt
+                .query_map([], |r| {
+                    let entries_str: String = r.get(10)?;
+                    let entries: Vec<BenchmarkEntry> =
+                        serde_json::from_str(&entries_str).unwrap_or_default();
+                    Ok(BenchmarkRun {
+                        id: r.get(0)?,
+                        seed_name: r.get(1)?,
+                        seed_version: r.get(2)?,
+                        submitted_by: r.get(3)?,
+                        hardware_cpu: r.get(4)?,
+                        hardware_arch: r.get(5)?,
+                        hardware_cores: r.get::<_, i64>(6)? as u32,
+                        hardware_os: r.get(7)?,
+                        compiler_sha256: r.get(8)?,
+                        notes: r.get(9)?,
+                        entries,
+                        created_at: r.get(11)?,
+                    })
+                })?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            Ok(rows)
+        })
+    }
+
     pub fn insert_benchmark(&self, run: &BenchmarkRun) -> Result<i64> {
         let entries_json = serde_json::to_string(&run.entries)?;
         self.with_conn(|conn| {

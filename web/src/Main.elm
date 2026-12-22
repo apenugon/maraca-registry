@@ -52,6 +52,9 @@ viewDocument model =
                     SeedsList ->
                         "Seeds — maraca.dev"
 
+                    Benchmarks ->
+                        "Speed Benchmarks — maraca.dev"
+
                     Programs ->
                         "Programs — maraca.dev"
 
@@ -117,6 +120,7 @@ init savedSession url key =
          , fetchForRoute route "" False Nothing ByDownloads
          , Api.fetchToolchains GotToolchains
          , Api.fetchTransparencyLog GotTransparencyLog
+         , Api.fetchBenchmarkLeaderboard GotLeaderboard
          , loadDetail route
          ]
             ++ authCmds
@@ -173,6 +177,9 @@ parseRoute url =
         [ "seeds" ] ->
             SeedsList
 
+        [ "benchmarks" ] ->
+            Benchmarks
+
         [ "programs" ] ->
             Programs
 
@@ -226,6 +233,9 @@ loadDetail route =
         TransparencyLog ->
             Api.fetchTransparencyLog GotTransparencyLog
 
+        Benchmarks ->
+            Api.fetchBenchmarkLeaderboard GotLeaderboard
+
         _ ->
             Cmd.none
 
@@ -264,6 +274,9 @@ emptyData route =
     , seedBenchmarks = []
     , detailTab = TabReadme
     , showClaimPanel = False
+    , leaderboard = Nothing
+    , benchQuery = ""
+    , benchH2hOnly = False
     , toolchains = []
     , transparencyLog = Nothing
     , copiedCmd = Nothing
@@ -444,6 +457,18 @@ readyUpdate key msg data =
 
         GotSeedBenchmarks (Err _) ->
             ( Ready key { data | seedBenchmarks = [] }, Cmd.none )
+
+        GotLeaderboard (Ok lb) ->
+            ( Ready key { data | leaderboard = Just lb }, Cmd.none )
+
+        GotLeaderboard (Err _) ->
+            ( Ready key data, Cmd.none )
+
+        BenchQueryChanged q ->
+            ( Ready key { data | benchQuery = q }, Cmd.none )
+
+        ToggleBenchH2hOnly ->
+            ( Ready key { data | benchH2hOnly = not data.benchH2hOnly }, Cmd.none )
 
         GotToolchains (Ok resp) ->
             ( Ready key { data | toolchains = resp.toolchains }, Cmd.none )
