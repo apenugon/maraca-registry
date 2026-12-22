@@ -261,6 +261,7 @@ pub fn build_app_with_verifier(
         )
         // Live `cargo rattle` (rfcs/0000-package-index.md) JSON Lines index + deterministic ZIP adapter
         .route("/rattle-index", get(rattle_index::index_overview))
+        .route("/rattle-index/", get(rattle_index::index_overview))
         .route(
             "/rattle-index/packages/:prefix/:file",
             get(rattle_index::package_index_file),
@@ -269,6 +270,7 @@ pub fn build_app_with_verifier(
             "/rattle-index/archives/:name/:version/:filename",
             get(rattle_index::package_archive_zip),
         )
+        .route("/rattle-index/*rest", get(rattle_index::not_found))
         // Short SVG badge alias (`/badge/<name>.svg[?metric=downloads|version|couplet]`)
         .route("/badge/:name", get(handlers::seed_badge_svg));
 

@@ -448,6 +448,17 @@ fn expected_prefix(name: &str) -> String {
     name.chars().take(2).collect()
 }
 
+/// Catch-all 404 for unknown paths under `/rattle-index/*` (e.g. `config.json`,
+/// `hosts.txt`, `search.json`) so CLI tools receive HTTP 404 rather than the SPA HTML.
+pub async fn not_found() -> Response {
+    (
+        StatusCode::NOT_FOUND,
+        [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],
+        "not found\n",
+    )
+        .into_response()
+}
+
 /// `GET /rattle-index` — Discovery metadata for `cargo rattle` / RFC 0000 clients.
 pub async fn index_overview(State(state): State<S>) -> Response {
     let seeds = state.storage.list_all_seeds().unwrap_or_default();
