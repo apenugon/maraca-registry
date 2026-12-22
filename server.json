@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "dev.maraca/registry",
   "title": "Maraca Rattle Package Registry & Rewrite Everything MCP",
-  "description": "Search formally verified Rattle packages, inspect AnTT proofs and formal interfaces, verify the Ed25519 transparency log on maraca.dev, and browse Rewrite Everything targets.",
+  "description": "Search verified Rattle packages, AnTT proofs, formal interfaces, and Rewrite Everything bounties.",
   "version": "0.1.1",
   "websiteUrl": "https://maraca.dev",
   "repository": {
