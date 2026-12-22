@@ -1222,6 +1222,8 @@ pub async fn maraca_seed_docs_page(
 
     let shape_only = crate::spec_strength::collect_shape_only_specs(&raw_spec_texts);
     let proved_theorems = crate::spec_strength::extract_standalone_theorems(&raw_antt_files);
+    let couplet_findings: Vec<crate::couplet::CoupletFinding> =
+        serde_json::from_str(&latest.verification.couplet_findings_json).unwrap_or_default();
 
     let mut fn_cards = String::new();
     let mut fn_count = 0usize;
@@ -1239,12 +1241,29 @@ pub async fn maraca_seed_docs_page(
                 crate::spec_strength::ContractStrength::Vacuous => ("#fef2f2", "#991b1b", "⚠ vacuous"),
                 _ => ("#f3f4f6", "#374151", "○ unannotated"),
             };
+            let couplet_badge = couplet_findings
+                .iter()
+                .find(|cf| cf.function == fn_name || cf.function.ends_with(&format!("::{fn_name}")))
+                .map(|cf| match cf.verdict.as_str() {
+                    "tight" => format!(
+                        "<a href=\"https://github.com/notrabbits/rattle-couplet\" target=\"_blank\" rel=\"noopener\" title=\"Couplet uniqueness proof: {strat}\" style=\"margin-left:.35rem;padding:.18rem .55rem;border-radius:999px;background:#e0f2fe;color:#075985;font-size:.78rem;font-weight:700;text-decoration:none\">✓ ONE-LINER</a>",
+                        strat = esc_html(&cf.strategy)
+                    ),
+                    "loose" | "changed" => format!(
+                        "<span title=\"{cx}\" style=\"margin-left:.35rem;padding:.18rem .55rem;border-radius:999px;background:#fef2f2;color:#991b1b;font-size:.78rem;font-weight:700\">⚠ COUPLET (loose)</span>",
+                        cx = esc_html(&cf.counterexample)
+                    ),
+                    "impossible" => "<span style=\"margin-left:.35rem;padding:.18rem .55rem;border-radius:999px;background:#fef2f2;color:#991b1b;font-size:.78rem;font-weight:700\">✘ WRITER'S BLOCK</span>".to_string(),
+                    _ => String::new(),
+                })
+                .unwrap_or_default();
             fn_cards.push_str(&format!(
                 "<section id=\"fn-{id}\" style=\"border:1px solid #e5e2dc;border-radius:10px;padding:1rem 1.15rem;margin-bottom:.9rem;background:#fff\">\
                  <div style=\"display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem;margin-bottom:.5rem\">\
                    <strong style=\"font-family:ui-monospace,SFMono-Regular,monospace;font-size:1rem\">{name}</strong>\
                    <span>\
                      <span style=\"padding:.18rem .55rem;border-radius:999px;background:{badge_bg};color:{badge_fg};font-size:.8rem;font-weight:700\">{badge_txt}</span>\
+                     {couplet_badge}\
                      <span style=\"margin-left:.45rem;color:#6b7280;font-size:.8rem\">{file}</span>\
                    </span>\
                  </div>\
@@ -1321,6 +1340,18 @@ pub async fn maraca_seed_docs_page(
         "programmingLanguage": "Rattle"
     });
 
+    let couplet_hdr_pill = if latest.verification.couplet_one_liners > 0
+        && latest.verification.couplet_couplets == 0
+        && latest.verification.couplet_impossible == 0
+    {
+        format!(
+            "<a href=\"https://github.com/notrabbits/rattle-couplet\" target=\"_blank\" rel=\"noopener\" style=\"padding:.2rem .6rem;border-radius:999px;background:#0284c7;color:#f0f9ff;font-size:.8rem;font-weight:700;text-decoration:none\">Couplet: {}/{} ONE-LINER ✓</a>",
+            latest.verification.couplet_one_liners, latest.verification.couplet_checked_fns
+        )
+    } else {
+        String::new()
+    };
+
     let html = format!(
         "<!DOCTYPE html>\n\
          <html lang=\"en\">\n\
@@ -1349,6 +1380,7 @@ pub async fn maraca_seed_docs_page(
              <header style=\"background:#1d3c27;color:#faf8f4;border-radius:14px;padding:1.5rem 1.75rem;margin-bottom:1.5rem\">\n\
                <div style=\"display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin-bottom:.4rem\">\n\
                  <span style=\"padding:.2rem .6rem;border-radius:999px;background:#065f46;color:#ecfdf5;font-size:.82rem;font-weight:700\">{tl} ({tc})</span>\n\
+                 {couplet_hdr_pill}\n\
                  <span style=\"font-size:.85rem;opacity:.85\">v{v} · {kind} · {axioms} axioms · {holes} holes · {tests} tests</span>\n\
                </div>\n\
                <h1 style=\"margin:.15rem 0 .4rem;font-size:1.95rem\">{n} <span style=\"font-weight:400;opacity:.8\">API &amp; Formal Contracts</span></h1>\n\
