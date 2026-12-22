@@ -13,6 +13,8 @@
 [![Backend](https://img.shields.io/badge/backend-Rust%20%2F%20Axum%20%2B%20SQLite-orange)](server/)
 [![Frontend](https://img.shields.io/badge/frontend-Elm%200.19.1-1293d8)](web/)
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-apenugon-maraca-registry-1f5f2d81/badge.svg)](https://www.tensorblock.co/mcp/servers/github-apenugon-maraca-registry-1f5f2d81)
+
 <p>
   <strong>The open-source package registry, sandboxed Rattle/AnTT proof verifier, and Elm web UI powering <a href="https://maraca.dev">maraca.dev</a>.</strong>
 </p>
