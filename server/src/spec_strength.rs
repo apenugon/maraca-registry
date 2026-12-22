@@ -1351,6 +1351,8 @@ pub fn compute_tarball_proof_tier(
     tarball: &[u8],
     proved: bool,
     mutation_survived: u64,
+    couplet_couplets: u64,
+    couplet_impossible: u64,
 ) -> (String, String) {
     if !proved {
         return ("unproved_bin".to_string(), "Compiled (Unproved)".to_string());
@@ -1431,6 +1433,16 @@ pub fn compute_tarball_proof_tier(
 
     if kind == "bin" && pub_fn_count == 0 {
         ("verified_bin".to_string(), "Verified Binary".to_string())
+    } else if couplet_impossible > 0 {
+        (
+            "partial_spec".to_string(),
+            "Partial (Couplet: Impossible Contract)".to_string(),
+        )
+    } else if couplet_couplets > 0 {
+        (
+            "partial_spec".to_string(),
+            "Partial (Couplet: Non-Unique Spec)".to_string(),
+        )
     } else if pub_fn_count > 0
         && full_spec_fn_count == pub_fn_count
         && vacuous_fn_count == 0

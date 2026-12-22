@@ -976,12 +976,55 @@ impl ServerVerifier {
             mutation_survived = mrep.survived;
         }
 
+        // Upgrade 4: Formal contract-uniqueness verification via Couplet
+        // (`https://github.com/notrabbits/rattle-couplet`, Apache-2.0, by @notrabbits).
+        // Required for highest-tier (`full_spec`): zero `COUPLET` (loose) and zero
+        // `WRITER'S BLOCK` (impossible / contradictory requires) verdicts allowed.
+        let direct_dep_names: Vec<String> = deps
+            .iter()
+            .filter(|d| !d.optional)
+            .map(|d| d.name.clone())
+            .collect();
+        let couplet_rep = if build_opts.proved && kind != "root" {
+            crate::couplet::run_server_couplet(
+                &self.rattle_dir,
+                &workspace,
+                name,
+                kind,
+                &direct_dep_names,
+                &resolved_deps,
+                build_opts.const_eval,
+                build_opts.no_std,
+                Duration::from_secs(90),
+            )
+            .await
+        } else {
+            crate::couplet::CoupletReport::default()
+        };
+        if build_opts.proved && couplet_rep.impossible > 0 {
+            let details: Vec<String> = couplet_rep
+                .findings
+                .iter()
+                .filter(|f| f.verdict == "impossible")
+                .map(|f| format!("{} (WRITER'S BLOCK): {}", f.function, f.why))
+                .collect();
+            return Err(ValidationError::with_details(
+                format!(
+                    "verification rejected by Couplet (notrabbits/rattle-couplet): {} function(s) have impossible / contradictory contracts (WRITER'S BLOCK)",
+                    couplet_rep.impossible
+                ),
+                details.join("\n"),
+            ));
+        }
+
         let now = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
         let (proof_tier, proof_tier_label) = crate::spec_strength::compute_tarball_proof_tier(
             kind,
             tarball,
             build_opts.proved,
             mutation_survived,
+            couplet_rep.couplets + couplet_rep.revised,
+            couplet_rep.impossible,
         );
 
         Ok(Verification {
@@ -1005,6 +1048,13 @@ impl ServerVerifier {
             mutation_tested,
             mutation_killed,
             mutation_survived,
+            couplet_version: couplet_rep.version.clone(),
+            couplet_checked_fns: couplet_rep.checked_fns,
+            couplet_one_liners: couplet_rep.one_liners,
+            couplet_couplets: couplet_rep.couplets + couplet_rep.revised,
+            couplet_impossible: couplet_rep.impossible,
+            couplet_draft: couplet_rep.draft_undecided,
+            couplet_findings_json: couplet_rep.findings_json(),
             oracle_suite: String::new(),
             oracle_cases_passed: 0,
             oracle_cases_total: 0,
@@ -1113,8 +1163,11 @@ impl ServerVerifier {
         include_tests: bool,
         build_opts: &SeedBuildOpts,
     ) -> std::result::Result<(), ValidationError> {
+        // Prefix the root Bazel module name (`maraca_seed_<name>`) so seeds named after
+        // built-in Bazel modules (e.g. `protobuf`, `rules_cc`, `platforms`) never shadow
+        // upstream Bazel transitive deps while keeping the Rattle crate target name exact.
         let mut module = format!(
-            "module(\n    name = \"{}\",\n    version = \"{}\",\n)\n\nbazel_dep(name = \"rattle\")\nlocal_path_override(\n    module_name = \"rattle\",\n    path = \"{}\",\n)\n",
+            "module(\n    name = \"maraca_seed_{}\",\n    version = \"{}\",\n)\n\nbazel_dep(name = \"rattle\")\nlocal_path_override(\n    module_name = \"rattle\",\n    path = \"{}\",\n)\n",
             name,
             version,
             self.rattle_dir.display()

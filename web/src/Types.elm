@@ -193,6 +193,11 @@ type alias Verification =
     , mutation_tested : Int
     , mutation_killed : Int
     , mutation_survived : Int
+    , couplet_version : String
+    , couplet_checked_fns : Int
+    , couplet_one_liners : Int
+    , couplet_couplets : Int
+    , couplet_impossible : Int
     , proof_tier : String
     , proof_tier_label : String
     }
@@ -516,6 +521,11 @@ verificationDecoder =
         |> andMap (Json.oneOf [ Json.field "mutation_tested" Json.int, Json.succeed 0 ])
         |> andMap (Json.oneOf [ Json.field "mutation_killed" Json.int, Json.succeed 0 ])
         |> andMap (Json.oneOf [ Json.field "mutation_survived" Json.int, Json.succeed 0 ])
+        |> andMap (Json.oneOf [ Json.field "couplet_version" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "couplet_checked_fns" Json.int, Json.succeed 0 ])
+        |> andMap (Json.oneOf [ Json.field "couplet_one_liners" Json.int, Json.succeed 0 ])
+        |> andMap (Json.oneOf [ Json.field "couplet_couplets" Json.int, Json.succeed 0 ])
+        |> andMap (Json.oneOf [ Json.field "couplet_impossible" Json.int, Json.succeed 0 ])
         |> andMap (Json.oneOf [ Json.field "proof_tier" Json.string, Json.succeed "" ])
         |> andMap (Json.oneOf [ Json.field "proof_tier_label" Json.string, Json.succeed "" ])
 

@@ -1695,6 +1695,41 @@ fullCertificatePanel isRoot closure v maybeIface =
                      else
                         "Static + AnTT"
                     )
+                , div [ class "cert-kv" ]
+                    [ span [ class "cert-k" ]
+                        [ text "Contract Uniqueness ("
+                        , a
+                            [ href "https://github.com/notrabbits/rattle-couplet"
+                            , target "_blank"
+                            , rel "noopener"
+                            , style "color" "inherit"
+                            , style "text-decoration" "underline"
+                            ]
+                            [ text "Couplet" ]
+                        , text ")"
+                        ]
+                    , span [ class "cert-v" ]
+                        [ text
+                            (if ver.couplet_impossible > 0 then
+                                "✘ " ++ String.fromInt ver.couplet_impossible ++ " WRITER'S BLOCK (impossible)"
+
+                             else if ver.couplet_couplets > 0 then
+                                "⚠ " ++ String.fromInt ver.couplet_couplets ++ " COUPLET (loose — blocks full_spec)"
+
+                             else if ver.couplet_one_liners > 0 then
+                                String.fromInt ver.couplet_one_liners
+                                    ++ "/"
+                                    ++ String.fromInt ver.couplet_checked_fns
+                                    ++ " ONE-LINER ✓"
+
+                             else if not (String.isEmpty ver.couplet_version) then
+                                "Checked (v" ++ ver.couplet_version ++ ", 0 loose) ✓"
+
+                             else
+                                "Required on next publish"
+                            )
+                        ]
+                    ]
                 , certCell "antt-core Proved Kernel" (if ver.core_kernel_verified then "Rechecked ✓" else if isRoot then "Pending" else "Rattle AnTT")
                 , certCell (if isRoot then "Declarations Admitted" else "Unit Tests Passed") (String.fromInt ver.tests_passed)
                 , certCell (if isRoot then "AnTT Modules" else "Spec Files") (String.fromInt ver.spec_files)

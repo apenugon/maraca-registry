@@ -51,6 +51,21 @@ pub struct Verification {
     pub mutation_killed: u64,
     #[serde(default)]
     pub mutation_survived: u64,
+    // --- Couplet formal contract-uniqueness verification (notrabbits/rattle-couplet, Apache-2.0) ---
+    #[serde(default)]
+    pub couplet_version: String,
+    #[serde(default)]
+    pub couplet_checked_fns: u64,
+    #[serde(default)]
+    pub couplet_one_liners: u64,
+    #[serde(default)]
+    pub couplet_couplets: u64,
+    #[serde(default)]
+    pub couplet_impossible: u64,
+    #[serde(default)]
+    pub couplet_draft: u64,
+    #[serde(default)]
+    pub couplet_findings_json: String,
     #[serde(default)]
     pub oracle_suite: String,
     #[serde(default)]

@@ -630,6 +630,8 @@ pub async fn publish_seed(
                 &tarball,
                 v.proved,
                 v.mutation_survived,
+                v.couplet_couplets,
+                v.couplet_impossible,
             );
             v.proof_tier = tier;
             v.proof_tier_label = label;
@@ -860,6 +862,24 @@ fn grade_tarball_publish_report(
             "Verified Binary",
             "Executable formally proved by Rattle + AnTT down to x86-64 machine code with 0 axioms and 0 proof holes.".to_string(),
         )
+    } else if v.couplet_impossible > 0 {
+        (
+            "partial_spec",
+            "Partial (Couplet: Impossible Contract)",
+            format!(
+                "Downgraded from full_spec: Couplet (notrabbits/rattle-couplet) proved {} function(s) have contradictory requires or impossible ensures (WRITER'S BLOCK).",
+                v.couplet_impossible
+            ),
+        )
+    } else if v.couplet_couplets > 0 {
+        (
+            "partial_spec",
+            "Partial (Couplet: Non-Unique Spec)",
+            format!(
+                "Downgraded from full_spec: Couplet (notrabbits/rattle-couplet) found {} loose function(s) where two distinct outputs both satisfy ensures (COUPLET). Tighten contracts until AnTT proves uniqueness (ONE-LINER).",
+                v.couplet_couplets
+            ),
+        )
     } else if pub_fn_count > 0
         && full_spec_fn_count == pub_fn_count
         && vacuous_fn_count == 0
@@ -869,11 +889,16 @@ fn grade_tarball_publish_report(
             "full_spec",
             "Fully Spec-Verified",
             format!(
-                "Highest verification tier: all {}/{} public functions carry machine-checked, value-level AnTT specs (0 axioms, 0 proof holes{}).",
+                "Highest verification tier: all {}/{} public functions carry machine-checked, value-level AnTT specs (0 axioms, 0 proof holes{}{}).",
                 full_spec_fn_count,
                 pub_fn_count,
                 if v.mutation_tested > 0 {
                     format!(", {}/{} proof mutants killed", v.mutation_killed, v.mutation_tested)
+                } else {
+                    String::new()
+                },
+                if v.couplet_one_liners > 0 {
+                    format!(", {} Couplet ONE-LINER uniqueness proof(s)", v.couplet_one_liners)
                 } else {
                     String::new()
                 }
@@ -954,6 +979,12 @@ fn grade_tarball_publish_report(
             );
         }
         _ => {
+            if v.couplet_couplets > 0 {
+                upgrade_hints.push(format!(
+                    "Couplet (github.com/notrabbits/rattle-couplet) proved {} function(s) allow two distinct outputs for the same input (COUPLET). Tighten their `ensures` contracts so only one output passes (`ONE-LINER`), or run `maraca shake --couplet` locally.",
+                    v.couplet_couplets
+                ));
+            }
             if vacuous_fn_count > 0 {
                 upgrade_hints.push(format!(
                     "Replace vacuous `ensures {{ ⊤ }}` / `true` clauses on {} function(s) with exact output-value equations.",
@@ -1935,6 +1966,32 @@ pub async fn seed_interface(
             "Verified Binary",
             "Executable binary seed formally proved by Rattle + AnTT down to x86-64 Linux machine code with zero proof holes, built on verified seed dependencies.".to_string(),
         )
+    } else if latest.verification.couplet_impossible > 0 {
+        not_proven.push(format!(
+            "Couplet (notrabbits/rattle-couplet) proved {} function(s) have contradictory requires or impossible ensures (WRITER'S BLOCK).",
+            latest.verification.couplet_impossible
+        ));
+        (
+            "partial_spec",
+            "Partial (Couplet: Impossible Contract)",
+            format!(
+                "Downgraded from full_spec: Couplet found {} WRITER'S BLOCK (impossible/vacuous) contract(s).",
+                latest.verification.couplet_impossible
+            ),
+        )
+    } else if latest.verification.couplet_couplets > 0 {
+        not_proven.push(format!(
+            "Couplet (notrabbits/rattle-couplet) found {} loose function(s) where two distinct outputs satisfy ensures (COUPLET). Highest tier requires 0 COUPLET verdicts (all checkable functions proved ONE-LINER).",
+            latest.verification.couplet_couplets
+        ));
+        (
+            "partial_spec",
+            "Partial (Couplet: Non-Unique Spec)",
+            format!(
+                "Downgraded from full_spec: Couplet found {} loose contract(s) (COUPLET) allowing multiple distinct outputs for the same input.",
+                latest.verification.couplet_couplets
+            ),
+        )
     } else if pub_fn_count > 0
         && full_spec_fn_count == pub_fn_count
         && vacuous_fn_count == 0
@@ -2420,6 +2477,8 @@ pub async fn seed_badge_svg(
                             &tarball,
                             ver.proved,
                             ver.mutation_survived,
+                            ver.couplet_couplets,
+                            ver.couplet_impossible,
                         )
                         .0
                     } else if ver.proved {
@@ -3232,18 +3291,22 @@ pub async fn complete_world_target(
         || v.unproved_fns > 0
         || v.vacuous_preconditions > 0
         || v.mutation_survived > 0
+        || v.couplet_couplets > 0
+        || v.couplet_impossible > 0
     {
         return err_json(
             StatusCode::BAD_REQUEST,
             format!(
-                "seed `{seed_name}` v{} does not pass zero-trust anti-gaming verification (proved={}, axioms={}, holes={}, unproved_fns={}, vacuous_requires={}, mutation_survived={})",
+                "seed `{seed_name}` v{} does not pass zero-trust anti-gaming verification (proved={}, axioms={}, holes={}, unproved_fns={}, vacuous_requires={}, mutation_survived={}, couplet_loose={}, couplet_impossible={})",
                 latest.version,
                 v.proved,
                 v.axioms,
                 v.proof_holes,
                 v.unproved_fns,
                 v.vacuous_preconditions,
-                v.mutation_survived
+                v.mutation_survived,
+                v.couplet_couplets,
+                v.couplet_impossible
             ),
         );
     }

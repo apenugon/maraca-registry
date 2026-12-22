@@ -9,6 +9,7 @@ use axum::Router;
 use tower_http::cors::CorsLayer;
 use tower_http::services::{ServeDir, ServeFile};
 
+pub mod couplet;
 pub mod handlers;
 pub mod mcp;
 pub mod models;
