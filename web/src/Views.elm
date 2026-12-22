@@ -2495,8 +2495,13 @@ toolchainsView model =
             div [ class "state-box" ] [ text "Loading toolchains…" ]
 
           else
+            let
+                ordered =
+                    List.filter (\t -> not (String.contains "preview" t.version)) model.toolchains
+                        ++ List.filter (\t -> String.contains "preview" t.version) model.toolchains
+            in
             div [ class "tc-list" ]
-                (List.map (toolchainCard model.copiedCmd) model.toolchains)
+                (List.map (toolchainCard model.copiedCmd) ordered)
         ]
 
 
@@ -2506,18 +2511,34 @@ toolchainCard copiedCmd t =
         isMacArm =
             t.target == "aarch64-darwin"
 
+        isPreview =
+            String.contains "preview" t.version || String.contains "rattle-foundation" t.source_repo
+
         isSource =
             t.build_mode == "source" && String.isEmpty t.archive_sha256
 
+        extLabel =
+            if String.endsWith ".tar.xz" t.external_url then
+                ".tar.xz"
+
+            else if String.endsWith ".tar.gz" t.external_url then
+                ".tar.gz"
+
+            else if String.endsWith ".zip" t.external_url then
+                ".zip"
+
+            else
+                ".tar.zst"
+
         cmd =
-            if isMacArm then
+            if isPreview && not (String.isEmpty t.external_url) then
+                "curl -fsSLO " ++ t.external_url
+
+            else if isMacArm then
                 "maraca toolchain install " ++ t.version ++ " --target aarch64-darwin"
 
             else
                 "maraca toolchain install " ++ t.version
-
-        extLabel =
-            ".tar.zst"
 
         repoUrl =
             if not (String.isEmpty t.source_repo) then
@@ -2534,7 +2555,10 @@ toolchainCard copiedCmd t =
             [ div [ class "tc-title-group" ]
                 [ h2 [ class "tc-title" ] [ text ("rattle " ++ t.version) ]
                 , span [ class (if isMacArm then "kind-pill kind-root" else "kind-pill kind-lib") ] [ text t.target ]
-                , if isMacArm then
+                , if isPreview then
+                    span [ class "kind-pill kind-bin" ] [ text "Community Preview · Rattle Foundation" ]
+
+                  else if isMacArm then
                     span [ class "kind-pill kind-bin" ] [ text "Apple Silicon · Prebuilt · Zero Bazel/Homebrew" ]
 
                   else
@@ -2568,7 +2592,7 @@ toolchainCard copiedCmd t =
         , copySnippet copiedCmd cmd
         , if not (String.isEmpty t.caveat) then
             div [ class "tc-caveat-box" ]
-                [ strong [] [ text "Proof scope & requirements: " ]
+                [ strong [] [ text "Security & proof scope: " ]
                 , text t.caveat
                 ]
 
@@ -2579,14 +2603,22 @@ toolchainCard copiedCmd t =
 
           else
             div [ class "cert-hashes" ]
-                [ div [ class "hash-row" ]
-                    [ span [ class "hash-k" ] [ text (if isMacArm then "Arm64 rattle SHA-256" else "Stage-5 rattle SHA-256") ]
-                    , code [ class "hash-v" ] [ text t.rattle_sha256 ]
-                    ]
-                , div [ class "hash-row" ]
-                    [ span [ class "hash-k" ] [ text "AnTT prover SHA-256" ]
-                    , code [ class "hash-v" ] [ text t.antt_sha256 ]
-                    ]
+                [ if String.isEmpty t.rattle_sha256 then
+                    text ""
+
+                  else
+                    div [ class "hash-row" ]
+                        [ span [ class "hash-k" ] [ text (if isMacArm then "Arm64 rattle SHA-256" else "Stage-5 rattle SHA-256") ]
+                        , code [ class "hash-v" ] [ text t.rattle_sha256 ]
+                        ]
+                , if String.isEmpty t.antt_sha256 then
+                    text ""
+
+                  else
+                    div [ class "hash-row" ]
+                        [ span [ class "hash-k" ] [ text (if isPreview then "AnTT archive SHA-256" else "AnTT prover SHA-256") ]
+                        , code [ class "hash-v" ] [ text t.antt_sha256 ]
+                        ]
                 , div [ class "hash-row" ]
                     [ span [ class "hash-k" ] [ text ("Archive " ++ extLabel ++ " SHA-256") ]
                     , code [ class "hash-v" ] [ text t.archive_sha256 ]

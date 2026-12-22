@@ -18732,9 +18732,10 @@ var $author$project$Views$toolchainCard = F2(
 	function (copiedCmd, t) {
 		var repoUrl = (!$elm$core$String$isEmpty(t.c1)) ? t.c1 : ((!$elm$core$String$isEmpty(t.cf)) ? t.cf : 'https://github.com/anthropics/rattle');
 		var isSource = (t.bS === 'source') && $elm$core$String$isEmpty(t.bM);
+		var isPreview = A2($elm$core$String$contains, 'preview', t.ao) || A2($elm$core$String$contains, 'rattle-foundation', t.c1);
 		var isMacArm = t.dd === 'aarch64-darwin';
-		var extLabel = '.tar.zst';
-		var cmd = isMacArm ? ('maraca toolchain install ' + (t.ao + ' --target aarch64-darwin')) : ('maraca toolchain install ' + t.ao);
+		var extLabel = A2($elm$core$String$endsWith, '.tar.xz', t.cf) ? '.tar.xz' : (A2($elm$core$String$endsWith, '.tar.gz', t.cf) ? '.tar.gz' : (A2($elm$core$String$endsWith, '.zip', t.cf) ? '.zip' : '.tar.zst'));
+		var cmd = (isPreview && (!$elm$core$String$isEmpty(t.cf))) ? ('curl -fsSLO ' + t.cf) : (isMacArm ? ('maraca toolchain install ' + (t.ao + ' --target aarch64-darwin')) : ('maraca toolchain install ' + t.ao));
 		return A2(
 			$elm$html$Html$div,
 			_List_fromArray(
@@ -18780,7 +18781,16 @@ var $author$project$Views$toolchainCard = F2(
 										[
 											$elm$html$Html$text(t.dd)
 										])),
-									isMacArm ? A2(
+									isPreview ? A2(
+									$elm$html$Html$span,
+									_List_fromArray(
+										[
+											$elm$html$Html$Attributes$class('kind-pill kind-bin')
+										]),
+									_List_fromArray(
+										[
+											$elm$html$Html$text('Community Preview · Rattle Foundation')
+										])) : (isMacArm ? A2(
 									$elm$html$Html$span,
 									_List_fromArray(
 										[
@@ -18798,7 +18808,7 @@ var $author$project$Views$toolchainCard = F2(
 									_List_fromArray(
 										[
 											$elm$html$Html$text('Zero External Deps')
-										])),
+										]))),
 									(t.br > 0) ? A2(
 									$elm$html$Html$span,
 									_List_fromArray(
@@ -18901,7 +18911,7 @@ var $author$project$Views$toolchainCard = F2(
 							_List_Nil,
 							_List_fromArray(
 								[
-									$elm$html$Html$text('Proof scope & requirements: ')
+									$elm$html$Html$text('Security & proof scope: ')
 								])),
 							$elm$html$Html$text(t.bT)
 						])) : $elm$html$Html$text(''),
@@ -18913,7 +18923,7 @@ var $author$project$Views$toolchainCard = F2(
 						]),
 					_List_fromArray(
 						[
-							A2(
+							$elm$core$String$isEmpty(t.cM) ? $elm$html$Html$text('') : A2(
 							$elm$html$Html$div,
 							_List_fromArray(
 								[
@@ -18943,7 +18953,7 @@ var $author$project$Views$toolchainCard = F2(
 											$elm$html$Html$text(t.cM)
 										]))
 								])),
-							A2(
+							$elm$core$String$isEmpty(t.bL) ? $elm$html$Html$text('') : A2(
 							$elm$html$Html$div,
 							_List_fromArray(
 								[
@@ -18959,7 +18969,8 @@ var $author$project$Views$toolchainCard = F2(
 										]),
 									_List_fromArray(
 										[
-											$elm$html$Html$text('AnTT prover SHA-256')
+											$elm$html$Html$text(
+											isPreview ? 'AnTT archive SHA-256' : 'AnTT prover SHA-256')
 										])),
 									A2(
 									$elm$html$Html$code,
@@ -19054,25 +19065,44 @@ var $author$project$Views$toolchainsView = function (model) {
 								$elm$html$Html$text('.')
 							]))
 					])),
-				$elm$core$List$isEmpty(model.aE) ? A2(
-				$elm$html$Html$div,
-				_List_fromArray(
-					[
-						$elm$html$Html$Attributes$class('state-box')
-					]),
-				_List_fromArray(
-					[
-						$elm$html$Html$text('Loading toolchains…')
-					])) : A2(
-				$elm$html$Html$div,
-				_List_fromArray(
-					[
-						$elm$html$Html$Attributes$class('tc-list')
-					]),
-				A2(
-					$elm$core$List$map,
-					$author$project$Views$toolchainCard(model.aQ),
-					model.aE))
+				function () {
+				if ($elm$core$List$isEmpty(model.aE)) {
+					return A2(
+						$elm$html$Html$div,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('state-box')
+							]),
+						_List_fromArray(
+							[
+								$elm$html$Html$text('Loading toolchains…')
+							]));
+				} else {
+					var ordered = _Utils_ap(
+						A2(
+							$elm$core$List$filter,
+							function (t) {
+								return !A2($elm$core$String$contains, 'preview', t.ao);
+							},
+							model.aE),
+						A2(
+							$elm$core$List$filter,
+							function (t) {
+								return A2($elm$core$String$contains, 'preview', t.ao);
+							},
+							model.aE));
+					return A2(
+						$elm$html$Html$div,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('tc-list')
+							]),
+						A2(
+							$elm$core$List$map,
+							$author$project$Views$toolchainCard(model.aQ),
+							ordered));
+				}
+			}()
 			]));
 };
 var $author$project$Views$transparencyLogView = function (model) {
