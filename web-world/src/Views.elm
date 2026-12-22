@@ -416,7 +416,7 @@ viewVerifiedShowcase targets provedCount onShowFullSpec =
                                     [ code [ class "showcase__seed" ] [ text ("maraca add " ++ t.maraca_seed) ]
                                     , case t.best_bench of
                                         Just b ->
-                                            span [ class "showcase__bench" ] [ text ("⚡ " ++ String.fromFloat b.ns_per_op ++ " ns/op") ]
+                                            span [ class "showcase__bench" ] [ text (formatBenchBadge b) ]
                                         Nothing ->
                                             span [ class "showcase__bench" ] [ text "0 axioms · 0 holes ↗" ]
                                     ]
@@ -649,9 +649,7 @@ viewBountyCard copiedText claimingId claimHandleInput onUpvote onCopy onStartCla
         , case t.best_bench of
             Just bench ->
                 div [ class "bounty-card__bench" ]
-                    [ text
-                        ("⚡ " ++ bench.function ++ ": " ++ String.fromFloat bench.ns_per_op ++ " ns/op")
-                    ]
+                    [ text (formatBenchLine bench) ]
             Nothing ->
                 text ""
         , if not isVerified then
@@ -966,6 +964,63 @@ viewFooter =
             ]
         ]
 
+
+
+-- BENCHMARK FORMATTERS
+
+
+format2Dec : Float -> String
+format2Dec x =
+    let
+        cents =
+            round (x * 100.0)
+
+        whole =
+            cents // 100
+
+        frac =
+            modBy 100 (abs cents)
+
+        fracStr =
+            if frac < 10 then
+                "0" ++ String.fromInt frac
+
+            else
+                String.fromInt frac
+    in
+    String.fromInt whole ++ "." ++ fracStr
+
+
+formatBenchBadge : BestBench -> String
+formatBenchBadge b =
+    case b.speedup_x of
+        Just sp ->
+            if not (String.isEmpty b.baseline_name) then
+                "⚡ " ++ format2Dec sp ++ "x vs " ++ b.baseline_name
+
+            else
+                "⚡ " ++ format2Dec sp ++ "x · " ++ format2Dec b.ns_per_op ++ " ns/op"
+
+        Nothing ->
+            "⚡ " ++ format2Dec b.ns_per_op ++ " ns/op"
+
+
+formatBenchLine : BestBench -> String
+formatBenchLine b =
+    let
+        base =
+            "⚡ " ++ b.function ++ ": " ++ format2Dec b.ns_per_op ++ " ns/op"
+    in
+    case b.speedup_x of
+        Just sp ->
+            if not (String.isEmpty b.baseline_name) then
+                base ++ " (" ++ format2Dec sp ++ "x vs " ++ b.baseline_name ++ ")"
+
+            else
+                base ++ " (" ++ format2Dec sp ++ "x)"
+
+        Nothing ->
+            base
 
 
 -- ROOT VIEW

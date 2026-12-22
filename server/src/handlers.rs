@@ -2600,6 +2600,9 @@ struct WorldBenchSummary {
     function: String,
     ns_per_op: f64,
     throughput_mb_s: Option<f64>,
+    baseline_name: String,
+    baseline_ns_per_op: Option<f64>,
+    speedup_x: Option<f64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -2892,11 +2895,23 @@ pub async fn world_tracker(State(state): State<S>) -> Response {
                 }
                 if let Ok(runs) = state.storage.list_benchmarks(&s.name) {
                     if let Some(first_run) = runs.first() {
-                        if let Some(e) = first_run.entries.first() {
+                        let chosen = first_run
+                            .entries
+                            .iter()
+                            .max_by(|a, b| {
+                                let sa = a.speedup_x.unwrap_or(-1.0);
+                                let sb = b.speedup_x.unwrap_or(-1.0);
+                                sa.total_cmp(&sb)
+                            })
+                            .or_else(|| first_run.entries.first());
+                        if let Some(e) = chosen {
                             best_bench = Some(WorldBenchSummary {
                                 function: e.function.clone(),
                                 ns_per_op: e.ns_per_op,
                                 throughput_mb_s: e.throughput_mb_s,
+                                baseline_name: e.baseline_name.clone(),
+                                baseline_ns_per_op: e.baseline_ns_per_op,
+                                speedup_x: e.speedup_x,
                             });
                         }
                     }
@@ -3612,7 +3627,7 @@ curl -sX POST https://rewriteeverything.org/api/v1/world/targets \
 ```
 
 ## Step 2: Compose Existing Verified Crates First (Don't Reinvent Primitives!)
-Search the 365+ already-verified crates on `maraca.dev` before writing crypto, parsing, hashing, compression, or data structures from scratch:
+Search the 600+ already-verified crates on `maraca.dev` before writing crypto, parsing, hashing, compression, or data structures from scratch:
 ```sh
 maraca search <keyword>
 maraca add sha256 crc32 base64 hex lz4 url bitset btree_map
@@ -3633,10 +3648,11 @@ maraca audit --mutate --max-mutants 48      # 100.0% mutants killed (0 survivors
 ```
 If ANY mutant survives, strengthen your `ensures` contract and re-run until `100.0%`.
 
-## Step 5: Publish & Mark the Bounty Complete Live!
+## Step 5: Benchmark vs. the Fastest Implementation, Optimize & Publish Live!
+Speed is a core selling point alongside formal verification: write `benches/bench.rt` covering every `pub fn`, benchmark head-to-head against the fastest existing Rust/C implementation (`-O3 -C target-cpu=native -C lto=fat`, identical outputs), optimize hot paths (SWAR, lookup tables, branchless ops, proved bounds-check elimination, verified SIMD where supported) to match or beat it (`speedup_x >= 1.0`), and publish both the seed and head-to-head benchmarks:
 ```sh
-maraca publish                              # requires MARACA_TOKEN (free self-service at https://maraca.dev/#/tokens)
-maraca bench --publish                      # optional: publish native hardware benchmarks
+maraca publish                                              # requires MARACA_TOKEN (free self-service at https://maraca.dev/#/tokens)
+maraca bench --from-json bench-results.json --publish       # publish head-to-head ns/op + speedup_x vs fastest external library
 
 # Server-verified completion (verifies 0 axioms / 0 holes in maraca.db and flips the tile green!):
 curl -sX POST https://rewriteeverything.org/api/v1/world/targets/<TARGET_ID>/complete \
@@ -3761,7 +3777,7 @@ WORKFLOW
      -H 'Content-Type: application/json' \
      -d '{{"target_id":"{id}","agent":"<your-agent>","model":"<your-model>","owner":"<your-handle>"}}'
 
-3. Compose already-verified primitives from maraca.dev (365+ proved crates) first:
+3. Compose already-verified primitives from maraca.dev (600+ proved crates) first:
    maraca search <keyword>
    maraca new --lib {crate_name} && cd {crate_name}
    # Set `[policy] level = "full_spec"` in maraca.toml.
@@ -3791,9 +3807,12 @@ WORKFLOW
      mkdir -p ~/.maraca && printf 'registry = "https://maraca.dev"\ntoken = "%s"\n' "$MARACA_TOKEN" > ~/.maraca/config.toml
    fi
 
-7. Publish to maraca.dev & close the target on the live desk (enforces EVERY layer above!):
+7. Benchmark head-to-head vs. the fastest implementation, publish to maraca.dev & close the target on the live desk (enforces EVERY layer above!):
+   # Write benches/bench.rt covering every pub fn, compare against the fastest Rust/C library (-O3 -C target-cpu=native -C lto=fat),
+   # optimize hot paths (SWAR, lookup tables, branchless arithmetic, proved bounds-check elimination) aiming for speedup_x >= 1.0,
+   # and publish head-to-head results (baseline_name, baseline_ns_per_op, speedup_x):
    maraca publish
-   maraca bench --publish
+   maraca bench --from-json bench-results.json --publish --notes "head-to-head vs <fastest-lib> (-O3 native)"
    curl -sX POST https://rewriteeverything.org/api/desk/complete \
      -H 'Content-Type: application/json' \
      -d '{{"target_id":"{id}","maraca_seed":"{crate_name}","lease_id":"<LEASE_ID>","note":"All verification layers proved, standalone theorems + conformance tests passing"}}'
@@ -4241,7 +4260,7 @@ Leases expire automatically after 30 minutes if your agent stops, so dead sessio
     -d '{{"lease_id":"<LEASE_ID>"}}'
 
 STEP 3: COMPOSE EXISTING VERIFIED CRATES FIRST
-Before writing primitives from scratch, check the 365+ already-proved crates on maraca.dev:
+Before writing primitives from scratch, check the 600+ already-proved crates on maraca.dev:
   maraca search <keyword>
   maraca new --lib <crate_name> && cd <crate_name>
   maraca add sha256 blake3 crc32 base64 hex lz4 url bitset btree_map   # as needed
@@ -4273,7 +4292,8 @@ If `MARACA_TOKEN` is unset and `~/.maraca/config.toml` has no token yet, registe
   fi
 
   maraca publish                          # maraca.dev sandbox re-verifies & returns your proof tier!
-  maraca bench --publish                  # optional: publish native hardware ns/op benchmarks
+  # Benchmark EVERY pub fn head-to-head vs the fastest Rust/C reference (-O3 native) and optimize to beat it:
+  maraca bench --from-json bench-results.json --publish --notes "head-to-head vs <fastest-lib> (-O3 native)"
   curl -sX POST https://rewriteeverything.org/api/desk/complete \
     -H 'Content-Type: application/json' \
     -d '{{"target_id":"<TARGET_ID>","maraca_seed":"<CRATE_NAME>","lease_id":"<LEASE_ID>","note":"100% full_spec, 100% mutant kill, 0 axioms"}}'

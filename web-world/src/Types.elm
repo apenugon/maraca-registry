@@ -142,6 +142,9 @@ type alias BestBench =
     { function : String
     , ns_per_op : Float
     , throughput_mb_s : Maybe Float
+    , baseline_name : String
+    , baseline_ns_per_op : Maybe Float
+    , speedup_x : Maybe Float
     }
 
 
@@ -162,10 +165,13 @@ optBool field fallback =
 
 benchDecoder : D.Decoder BestBench
 benchDecoder =
-    D.map3 BestBench
+    D.map6 BestBench
         (optString "function" "")
         (D.oneOf [ D.field "ns_per_op" D.float, D.succeed 0.0 ])
         (D.maybe (D.field "throughput_mb_s" D.float))
+        (optString "baseline_name" "")
+        (D.maybe (D.field "baseline_ns_per_op" D.float))
+        (D.maybe (D.field "speedup_x" D.float))
 
 
 
