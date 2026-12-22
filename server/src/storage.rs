@@ -705,6 +705,23 @@ impl Storage {
 
     // ---------- Seeds & Versions ----------
 
+    pub fn update_version_verification(
+        &self,
+        seed_name: &str,
+        version: &str,
+        verification: &Verification,
+    ) -> Result<()> {
+        let json = serde_json::to_string(verification)?;
+        self.with_conn(|conn| {
+            conn.execute(
+                "UPDATE seed_versions SET verification_json = ?1
+                 WHERE seed_name = ?2 AND version = ?3",
+                params![json, seed_name, version],
+            )?;
+            Ok(())
+        })
+    }
+
     pub fn list_all_seeds(&self) -> Result<Vec<Seed>> {
         self.with_conn(|conn| {
             let mut seed_stmt = conn.prepare(
