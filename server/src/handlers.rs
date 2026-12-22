@@ -2164,6 +2164,21 @@ pub async fn seed_interface(
             specs_by_file.len()
         ));
     }
+    if latest.verification.couplet_one_liners > 0
+        && latest.verification.couplet_couplets == 0
+        && latest.verification.couplet_impossible == 0
+    {
+        guarantees.push(format!(
+            "Contract uniqueness proved by Couplet (notrabbits/rattle-couplet v{}): {}/{} checkable function(s) verified ONE-LINER in AnTT (0 loose, 0 impossible).",
+            if latest.verification.couplet_version.is_empty() {
+                "0.6.0"
+            } else {
+                &latest.verification.couplet_version
+            },
+            latest.verification.couplet_one_liners,
+            latest.verification.couplet_checked_fns
+        ));
+    }
     if latest.verification.tests_passed > 0 && seed.kind != "root" {
         guarantees.push(format!(
             "{} executable test(s) compiled and passed inside the offline verification sandbox.",
