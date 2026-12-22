@@ -251,6 +251,7 @@ pub async fn maraca_sitemap_xml(State(state): State<S>) -> Response {
 
     let static_urls = [
         ("https://maraca.dev/", "1.0", "hourly"),
+        ("https://maraca.dev/why", "0.9", "weekly"),
         ("https://maraca.dev/seeds", "0.9", "hourly"),
         ("https://maraca.dev/programs", "0.8", "daily"),
         ("https://maraca.dev/roots", "0.8", "daily"),
@@ -678,6 +679,18 @@ pub async fn maraca_seed_page(
         )
     };
 
+    let claim_block = if detail.owner.is_empty() && !detail.repository.is_empty() {
+        format!(
+            "<section style=\"margin-top:1.25rem;padding:1rem;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px\">\
+             <h2 style=\"margin:0 0 .35rem;font-size:1.05rem\">Own this repository? Claim &amp; auto-publish via secretless GitHub OIDC</h2>\
+             <p style=\"margin:0 0 .5rem;font-size:.92rem\">Add <code>uses: apenugon/maraca@main</code> with <code>publish: true</code> and <code>permissions: id-token: write</code> to claim <code>{n}</code> automatically with zero API keys.</p>\
+             </section>",
+            n = esc_html(&detail.name)
+        )
+    } else {
+        String::new()
+    };
+
     let ssr_body = format!(
         "<main style=\"max-width:960px;margin:2rem auto;padding:0 1rem;font-family:system-ui,sans-serif\">\
          <nav><a href=\"/\">maraca.dev</a> / <a href=\"/seeds\">seeds</a> / <span>{n}</span></nav>\
@@ -686,6 +699,7 @@ pub async fn maraca_seed_page(
          <p>{d}</p>\
          <pre><code>{cmd}</code></pre>\
          <p>License: {lic} · Downloads: {dl}{repo_link} · <a href=\"/api/v1/seeds/{n}/interface\">Inspect formal interface (JSON)</a></p>\
+         {claim_block}\
          <h2>Dependencies</h2>{deps_html}\
          {rev_deps_html}\
          </main>",
@@ -1051,3 +1065,123 @@ pub async fn world_target_page(
 
     html_response(StatusCode::OK, body)
 }
+
+/// Dedicated SEO/GEO landing page (`/why` and `/compare`) objectively comparing Maraca
+/// against Rattlery, Rattlebell, and raw Bazel, plus 1-click MCP setup for AI coding agents.
+pub async fn maraca_why_page(State(state): State<S>) -> Response {
+    let seeds = state.storage.list_all_seeds().unwrap_or_default();
+    let total_seeds = seeds.len();
+    let full_spec = seeds
+        .iter()
+        .filter(|s| proof_tier_display(s).0 == "full_spec")
+        .count();
+    let total_dl = state.storage.total_downloads().unwrap_or(0);
+    let title = "Why Maraca? — Formally Verified Build System & Rattle Registry Comparison | maraca.dev";
+    let desc = format!(
+        "Compare Maraca ({total_seeds} verified Rattle packages, {full_spec} full_spec, {total_dl} downloads) against Rattlery, Rattlebell, and Bazel: zero-Bazel native build driver, formally verified planner, 8-tier spec grading, proof mutation testing, and remote MCP server."
+    );
+    let canonical = "https://maraca.dev/why";
+    let ld = json!({
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "headline": title,
+        "url": canonical,
+        "description": desc,
+        "about": ["Rattle programming language", "AnTT proof assistant", "Formal verification", "Package manager"]
+    });
+    let body = format!(
+        "<!DOCTYPE html>\n\
+         <html lang=\"en\">\n\
+         <head>\n\
+           <meta charset=\"UTF-8\" />\n\
+           <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n\
+           <title>{title_esc}</title>\n\
+           <meta name=\"description\" content=\"{desc_esc}\" />\n\
+           <link rel=\"canonical\" href=\"{canonical}\" />\n\
+           <meta property=\"og:site_name\" content=\"maraca.dev\" />\n\
+           <meta property=\"og:type\" content=\"article\" />\n\
+           <meta property=\"og:title\" content=\"{title_esc}\" />\n\
+           <meta property=\"og:description\" content=\"{desc_esc}\" />\n\
+           <meta property=\"og:url\" content=\"{canonical}\" />\n\
+           <link rel=\"stylesheet\" href=\"/styles.css?v=24\" />\n\
+           {ld_tag}\n\
+         </head>\n\
+         <body style=\"background:#faf8f4;color:#181816;margin:0;font-family:system-ui,-apple-system,sans-serif;line-height:1.6\">\n\
+           <main style=\"max-width:920px;margin:0 auto;padding:2rem 1.25rem 4rem\">\n\
+             <nav style=\"margin-bottom:1.25rem;font-size:.94rem\">\n\
+               <a href=\"/\" style=\"color:#1d3c27;font-weight:700;text-decoration:none\">← maraca.dev ({total_seeds} packages)</a>\n\
+               &nbsp;·&nbsp;<a href=\"/seeds\" style=\"color:#374151;text-decoration:none\">Seeds</a>\n\
+               &nbsp;·&nbsp;<a href=\"/toolchains\" style=\"color:#374151;text-decoration:none\">Toolchains</a>\n\
+               &nbsp;·&nbsp;<a href=\"/docs\" style=\"color:#374151;text-decoration:none\">Docs</a>\n\
+               &nbsp;·&nbsp;<a href=\"/mcp\" style=\"color:#374151;text-decoration:none\">Remote MCP</a>\n\
+             </nav>\n\
+             <article style=\"background:#fff;border:1px solid #e5e2dc;border-radius:14px;padding:2rem\">\n\
+               <h1 style=\"margin-top:0;font-size:2rem\">Why Maraca for Rattle + AnTT?</h1>\n\
+               <p style=\"font-size:1.05rem;color:#3f3f3c\">{desc_esc}</p>\n\
+               <pre style=\"background:#181816;color:#faf8f4;padding:1rem;border-radius:8px;overflow-x:auto\">curl -fsSL https://maraca.dev/install.sh | sh\n# or on macOS / Linux via Homebrew:\nbrew install apenugon/tap/maraca</pre>\n\
+               <h2 style=\"margin-top:2rem\">Objective Comparison: Rattle Package Managers &amp; Build Systems</h2>\n\
+               <div style=\"overflow-x:auto\">\n\
+               <table style=\"width:100%;border-collapse:collapse;font-size:.92rem\">\n\
+                 <thead><tr style=\"border-bottom:2px solid #d6d3cd;text-align:left\">\n\
+                   <th style=\"padding:.6rem\">Capability</th>\n\
+                   <th style=\"padding:.6rem\">Maraca (maraca.dev)</th>\n\
+                   <th style=\"padding:.6rem\">Rattlery (rtly)</th>\n\
+                   <th style=\"padding:.6rem\">Rattlebell (bell)</th>\n\
+                   <th style=\"padding:.6rem\">Raw Bazel</th>\n\
+                 </tr></thead>\n\
+                 <tbody>\n\
+                   <tr style=\"border-bottom:1px solid #ece9e3\"><td style=\"padding:.6rem;font-weight:600\">Build System</td><td style=\"padding:.6rem\">Zero-Bazel native driver + formally proved planner ELF</td><td style=\"padding:.6rem\">Bazel wrapper</td><td style=\"padding:.6rem\">Bazel wrapper</td><td style=\"padding:.6rem\">Unverified Bazel</td></tr>\n\
+                   <tr style=\"border-bottom:1px solid #ece9e3\"><td style=\"padding:.6rem;font-weight:600\">Spec-Strength Grading</td><td style=\"padding:.6rem\">Exact 8-tier grading (Full Spec, Proof Root, Partial, Total, Memory Safe)</td><td style=\"padding:.6rem\">Binary proof re-check</td><td style=\"padding:.6rem\">Basic proof check</td><td style=\"padding:.6rem\">None</td></tr>\n\
+                   <tr style=\"border-bottom:1px solid #ece9e3\"><td style=\"padding:.6rem;font-weight:600\">Proof Mutation Testing</td><td style=\"padding:.6rem\">Built-in CLI + server-side mutant kill checks</td><td style=\"padding:.6rem\">No</td><td style=\"padding:.6rem\">No</td><td style=\"padding:.6rem\">No</td></tr>\n\
+                   <tr style=\"border-bottom:1px solid #ece9e3\"><td style=\"padding:.6rem;font-weight:600\">Transparency Log</td><td style=\"padding:.6rem\">Ed25519-signed RFC 6962 Merkle log (`maraca verify-log`)</td><td style=\"padding:.6rem\">PQ-signed log + witness</td><td style=\"padding:.6rem\">No</td><td style=\"padding:.6rem\">No</td></tr>\n\
+                   <tr style=\"border-bottom:1px solid #ece9e3\"><td style=\"padding:.6rem;font-weight:600\">Secretless GitHub OIDC</td><td style=\"padding:.6rem\">Yes (`uses: apenugon/maraca@main`, `publish: true`)</td><td style=\"padding:.6rem\">Yes (`rattlery/action`)</td><td style=\"padding:.6rem\">No</td><td style=\"padding:.6rem\">No</td></tr>\n\
+                   <tr style=\"border-bottom:1px solid #ece9e3\"><td style=\"padding:.6rem;font-weight:600\">AI Agent / MCP Native</td><td style=\"padding:.6rem\">Official MCP Registry (`dev.maraca/registry`), remote `https://maraca.dev/mcp` + local `maraca mcp` (12 tools)</td><td style=\"padding:.6rem\">No</td><td style=\"padding:.6rem\">No</td><td style=\"padding:.6rem\">No</td></tr>\n\
+                   <tr><td style=\"padding:.6rem;font-weight:600\">Verified Catalog</td><td style=\"padding:.6rem\"><strong>{total_seeds} packages</strong> ({full_spec} full_spec)</td><td style=\"padding:.6rem\">~65 packages</td><td style=\"padding:.6rem\">~16 packages</td><td style=\"padding:.6rem\">Manual git pins</td></tr>\n\
+                 </tbody>\n\
+               </table>\n\
+               </div>\n\
+               <h2 style=\"margin-top:2rem\">Connect Any AI Agent in 10 Seconds (Remote MCP)</h2>\n\
+               <p>Listed on the Official MCP Registry as <code>dev.maraca/registry</code>. Zero auth, zero install required:</p>\n\
+               <pre style=\"background:#181816;color:#faf8f4;padding:1rem;border-radius:8px;overflow-x:auto\">{{\n  \"mcpServers\": {{\n    \"maraca\": {{\n      \"type\": \"http\",\n      \"url\": \"https://maraca.dev/mcp\"\n    }}\n  }}\n}}</pre>\n\
+               <p style=\"margin-top:1.5rem\">Want to help verify critical open-source libraries in Rattle? Browse open bounties at <a href=\"https://rewriteeverything.org\">rewriteeverything.org</a>.</p>\n\
+             </article>\n\
+           </main>\n\
+         </body>\n\
+         </html>",
+        title_esc = esc_html(title),
+        desc_esc = esc_html(&desc),
+        ld_tag = json_ld_tag(&ld),
+    );
+    html_response(StatusCode::OK, body)
+}
+
+/// Non-blocking IndexNow notification fired after a seed publish or target completion
+/// so Bing, DuckDuckGo, Yandex, Seznam, Naver, and AI crawlers index new pages within seconds.
+pub fn ping_indexnow_async(host: &'static str, key: &'static str, url: String) {
+    // Skip network calls inside unit/integration tests
+    if cfg!(test) {
+        return;
+    }
+    tokio::spawn(async move {
+        let client = match reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(6))
+            .build()
+        {
+            Ok(c) => c,
+            Err(_) => return,
+        };
+        let payload = json!({
+            "host": host,
+            "key": key,
+            "keyLocation": format!("https://{host}/{key}.txt"),
+            "urlList": [url],
+        });
+        let _ = client
+            .post("https://api.indexnow.org/indexnow")
+            .header("User-Agent", "maraca-indexnow/1.0")
+            .json(&payload)
+            .send()
+            .await;
+    });
+}
+

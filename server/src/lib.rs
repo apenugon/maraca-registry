@@ -155,6 +155,8 @@ pub fn build_app_with_verifier(
         .route("/log", get(seo::maraca_log_page))
         .route("/docs", get(seo::maraca_docs_page))
         .route("/quickstart", get(seo::maraca_docs_page))
+        .route("/why", get(seo::maraca_why_page))
+        .route("/compare", get(seo::maraca_why_page))
         .route("/mcp", get(mcp::mcp_info).post(mcp::mcp_rpc))
         .route("/api/v1/health", get(handlers::health))
         .route("/api/v1/cli/latest", get(handlers::cli_latest))

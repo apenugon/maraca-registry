@@ -697,6 +697,11 @@ pub async fn publish_seed(
         .unwrap_or_else(|| "maraca-official".to_string());
 
     invalidate_world_cache();
+    crate::seo::ping_indexnow_async(
+        "maraca.dev",
+        "maraca2026indexnow8f4c1e9a7b3d5201",
+        format!("https://maraca.dev/seeds/{}", req.name),
+    );
 
     (
         StatusCode::CREATED,
@@ -3311,6 +3316,11 @@ pub async fn complete_world_target(
     match state.storage.complete_world_target(&id, seed_name, status, &note) {
         Ok(true) => {
             invalidate_world_cache();
+            crate::seo::ping_indexnow_async(
+                "rewriteeverything.org",
+                "rewriteeverything2026indexnow7a9d3c",
+                format!("https://rewriteeverything.org/targets/{id}"),
+            );
             Json(serde_json::json!({
                 "ok": true,
                 "id": id,
