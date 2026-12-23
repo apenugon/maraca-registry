@@ -465,6 +465,23 @@ homeView model =
         programSeeds =
             List.filter (\s -> s.kind == "bin") model.allPackages
 
+        featuredNames =
+            [ "vhs_rattle"
+            , "pbr_rattle"
+            , "markitdown_rattle"
+            , "moviepy_rattle"
+            , "merm"
+            , "maraca_planner"
+            , "rattle_mlkem"
+            , "rattle_serve"
+            , "velocity"
+            ]
+
+        featuredPrograms =
+            featuredNames
+                |> List.filterMap (\nm -> List.head (List.filter (\s -> s.name == nm) programSeeds))
+                |> List.take 6
+
         rootLibs =
             List.filter (\s -> s.kind == "root") model.allPackages
     in
@@ -565,7 +582,21 @@ homeView model =
                 ]
             ]
         , div [ class "container home-body" ]
-            [ case model.leaderboard of
+            [ if List.isEmpty featuredPrograms then
+                text ""
+
+              else
+                div [ class "dir-panel", style "margin-bottom" "1.25rem" ]
+                    [ div [ class "dir-panel-head" ]
+                        [ h2 [ class "dir-panel-title" ]
+                            [ text "Featured Verified Programs (Zero-Dependency Static Binaries)" ]
+                        , a [ class "dir-panel-more", href "/programs", onClick (NavigateTo Programs) ]
+                            [ text ("All " ++ String.fromInt (List.length programSeeds) ++ " programs →") ]
+                        ]
+                    , div [ class "docs-compare-grid", style "padding" "1rem" ]
+                        (List.map (featuredProgramCard model.copiedCmd) featuredPrograms)
+                    ]
+            , case model.leaderboard of
                 Just lb ->
                     let
                         topFast =
@@ -865,6 +896,34 @@ homeView model =
                     ]
                 ]
             ]
+        ]
+
+
+featuredProgramCard : Maybe String -> SeedSummary -> Html Msg
+featuredProgramCard copiedCmd s =
+    let
+        shortDesc =
+            if String.length s.description > 118 then
+                String.left 115 s.description ++ "…"
+
+            else
+                s.description
+    in
+    div [ class "panel docs-concept-card", style "display" "flex", style "flex-direction" "column", style "justify-content" "space-between", style "gap" "8px" ]
+        [ div []
+            [ div [ class "docs-concept-head", style "justify-content" "space-between", style "margin-bottom" "6px" ]
+                [ a
+                    [ href ("#/seeds/" ++ s.name)
+                    , onClick (NavigateTo (SeedDetail s.name))
+                    , style "text-decoration" "none"
+                    ]
+                    [ h3 [ class "docs-concept-title" ] [ text s.name ] ]
+                , proofInlineSummary s
+                ]
+            , p [ class "docs-concept-body", style "margin-bottom" "8px", style "font-size" "13px" ]
+                [ text shortDesc ]
+            ]
+        , copySnippet copiedCmd ("maraca install " ++ s.name)
         ]
 
 
@@ -1584,6 +1643,9 @@ detailView model d =
                             , p [ class "side-note" ] [ text "Or add the following line to your maraca.toml:" ]
                             , pre [ class "toml-box" ]
                                 [ text (d.name ++ " = \"" ++ d.latest_version ++ "\"") ]
+                            , p [ class "side-note" ] [ text "Or via cargo-rattle (live RFC 0000 index):" ]
+                            , copySnippet model.copiedCmd
+                                ("cargo-rattle add " ++ d.name ++ " --index https://maraca.dev/rattle-index/")
                             , p [ class "side-note" ] [ text "Or via Bazel Bzlmod (live BCR — add common --registry=https://maraca.dev/bcr to .bazelrc):" ]
                             , copySnippet model.copiedCmd
                                 ("bazel_dep(name = \"" ++ d.name ++ "\", version = \"" ++ d.latest_version ++ "\")")

@@ -14498,6 +14498,17 @@ var $author$project$Views$detailView = F2(
 														]),
 													_List_fromArray(
 														[
+															$elm$html$Html$text('Or via cargo-rattle (live RFC 0000 index):')
+														])),
+													A2($author$project$Views$copySnippet, model.aQ, 'cargo-rattle add ' + (d.F + ' --index https://maraca.dev/rattle-index/')),
+													A2(
+													$elm$html$Html$p,
+													_List_fromArray(
+														[
+															$elm$html$Html$Attributes$class('side-note')
+														]),
+													_List_fromArray(
+														[
 															$elm$html$Html$text('Or via Bazel Bzlmod (live BCR — add common --registry=https://maraca.dev/bcr to .bazelrc):')
 														])),
 													A2($author$project$Views$copySnippet, model.aQ, 'bazel_dep(name = \"' + (d.F + ('\", version = \"' + (d.a3 + '\")'))))
@@ -16744,6 +16755,77 @@ var $author$project$Views$compactRow = function (s) {
 					]))
 			]));
 };
+var $author$project$Views$featuredProgramCard = F2(
+	function (copiedCmd, s) {
+		var shortDesc = ($elm$core$String$length(s.at) > 118) ? (A2($elm$core$String$left, 115, s.at) + '…') : s.at;
+		return A2(
+			$elm$html$Html$div,
+			_List_fromArray(
+				[
+					$elm$html$Html$Attributes$class('panel docs-concept-card'),
+					A2($elm$html$Html$Attributes$style, 'display', 'flex'),
+					A2($elm$html$Html$Attributes$style, 'flex-direction', 'column'),
+					A2($elm$html$Html$Attributes$style, 'justify-content', 'space-between'),
+					A2($elm$html$Html$Attributes$style, 'gap', '8px')
+				]),
+			_List_fromArray(
+				[
+					A2(
+					$elm$html$Html$div,
+					_List_Nil,
+					_List_fromArray(
+						[
+							A2(
+							$elm$html$Html$div,
+							_List_fromArray(
+								[
+									$elm$html$Html$Attributes$class('docs-concept-head'),
+									A2($elm$html$Html$Attributes$style, 'justify-content', 'space-between'),
+									A2($elm$html$Html$Attributes$style, 'margin-bottom', '6px')
+								]),
+							_List_fromArray(
+								[
+									A2(
+									$elm$html$Html$a,
+									_List_fromArray(
+										[
+											$elm$html$Html$Attributes$href('#/seeds/' + s.F),
+											$elm$html$Html$Events$onClick(
+											$author$project$Types$NavigateTo(
+												$author$project$Types$SeedDetail(s.F))),
+											A2($elm$html$Html$Attributes$style, 'text-decoration', 'none')
+										]),
+									_List_fromArray(
+										[
+											A2(
+											$elm$html$Html$h3,
+											_List_fromArray(
+												[
+													$elm$html$Html$Attributes$class('docs-concept-title')
+												]),
+											_List_fromArray(
+												[
+													$elm$html$Html$text(s.F)
+												]))
+										])),
+									$author$project$Views$proofInlineSummary(s)
+								])),
+							A2(
+							$elm$html$Html$p,
+							_List_fromArray(
+								[
+									$elm$html$Html$Attributes$class('docs-concept-body'),
+									A2($elm$html$Html$Attributes$style, 'margin-bottom', '8px'),
+									A2($elm$html$Html$Attributes$style, 'font-size', '13px')
+								]),
+							_List_fromArray(
+								[
+									$elm$html$Html$text(shortDesc)
+								]))
+						])),
+					A2($author$project$Views$copySnippet, copiedCmd, 'maraca install ' + s.F)
+				]));
+	});
 var $author$project$Views$homeSpeedRow = function (item) {
 	return A2(
 		$elm$html$Html$tr,
@@ -16904,6 +16986,23 @@ var $author$project$Views$homeView = function (model) {
 		},
 		model.aH);
 	var h = model.aY;
+	var featuredNames = _List_fromArray(
+		['vhs_rattle', 'pbr_rattle', 'markitdown_rattle', 'moviepy_rattle', 'merm', 'maraca_planner', 'rattle_mlkem', 'rattle_serve', 'velocity']);
+	var featuredPrograms = A2(
+		$elm$core$List$take,
+		6,
+		A2(
+			$elm$core$List$filterMap,
+			function (nm) {
+				return $elm$core$List$head(
+					A2(
+						$elm$core$List$filter,
+						function (s) {
+							return _Utils_eq(s.F, nm);
+						},
+						programSeeds));
+			},
+			featuredNames));
 	var codeSeeds = A2(
 		$elm$core$List$filter,
 		function (s) {
@@ -17375,6 +17474,61 @@ var $author$project$Views$homeView = function (model) {
 					]),
 				_List_fromArray(
 					[
+						$elm$core$List$isEmpty(featuredPrograms) ? $elm$html$Html$text('') : A2(
+						$elm$html$Html$div,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('dir-panel'),
+								A2($elm$html$Html$Attributes$style, 'margin-bottom', '1.25rem')
+							]),
+						_List_fromArray(
+							[
+								A2(
+								$elm$html$Html$div,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('dir-panel-head')
+									]),
+								_List_fromArray(
+									[
+										A2(
+										$elm$html$Html$h2,
+										_List_fromArray(
+											[
+												$elm$html$Html$Attributes$class('dir-panel-title')
+											]),
+										_List_fromArray(
+											[
+												$elm$html$Html$text('Featured Verified Programs (Zero-Dependency Static Binaries)')
+											])),
+										A2(
+										$elm$html$Html$a,
+										_List_fromArray(
+											[
+												$elm$html$Html$Attributes$class('dir-panel-more'),
+												$elm$html$Html$Attributes$href('/programs'),
+												$elm$html$Html$Events$onClick(
+												$author$project$Types$NavigateTo($author$project$Types$Programs))
+											]),
+										_List_fromArray(
+											[
+												$elm$html$Html$text(
+												'All ' + ($elm$core$String$fromInt(
+													$elm$core$List$length(programSeeds)) + ' programs →'))
+											]))
+									])),
+								A2(
+								$elm$html$Html$div,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('docs-compare-grid'),
+										A2($elm$html$Html$Attributes$style, 'padding', '1rem')
+									]),
+								A2(
+									$elm$core$List$map,
+									$author$project$Views$featuredProgramCard(model.aQ),
+									featuredPrograms))
+							])),
 						function () {
 						var _v0 = model.a4;
 						if (!_v0.$) {
