@@ -8,7 +8,10 @@
 //!
 //! Endpoints:
 //! - `GET /rattle-index`                                        — Discovery JSON
-//! - `GET /rattle-index/packages/:prefix/:file`                 — Canonical JSON Lines package file
+//! - `GET /rattle-index/config.json`                            — RFC 0000 schema metadata (`{"schema":1}`)
+//! - `GET /rattle-index/hosts.txt`                              — Allowed archive hosts
+//! - `GET /rattle-index/reserved.txt`                           — Reserved crate names
+//! - `GET /rattle-index/packages/:prefix/:file`                 — Canonical JSON Lines package file (ETag + 304)
 //! - `GET /rattle-index/archives/:name/:version/:filename`      — Deterministic `.zip` archive
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -16,7 +19,7 @@ use std::io::{Read, Write};
 use std::sync::Arc;
 
 use axum::extract::{Path, State};
-use axum::http::{header, StatusCode};
+use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use flate2::read::GzDecoder;
@@ -448,13 +451,103 @@ fn expected_prefix(name: &str) -> String {
     name.chars().take(2).collect()
 }
 
-/// Catch-all 404 for unknown paths under `/rattle-index/*` (e.g. `config.json`,
-/// `hosts.txt`, `search.json`) so CLI tools receive HTTP 404 rather than the SPA HTML.
+/// Check if `If-None-Match` matches a strong quoted ETag (handles `*`, weak `W/`, and comma-separated lists).
+fn etag_matches(headers: &HeaderMap, etag: &str) -> bool {
+    let Some(val) = headers.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()) else {
+        return false;
+    };
+    let target = etag.trim_start_matches("W/");
+    val.split(',').any(|part| {
+        let p = part.trim();
+        p == "*" || p == etag || p.trim_start_matches("W/") == target
+    })
+}
+
+/// Catch-all 404 for unknown paths under `/rattle-index/*` so CLI tools receive
+/// HTTP 404 rather than the SPA HTML.
 pub async fn not_found() -> Response {
     (
         StatusCode::NOT_FOUND,
         [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],
         "not found\n",
+    )
+        .into_response()
+}
+
+/// `GET /rattle-index/config.json` — RFC 0000 schema version (`{"schema":1}`).
+pub async fn index_config(headers: HeaderMap) -> Response {
+    const BODY: &str = "{\"schema\":1}\n";
+    let etag = format!("\"{}\"", sha256_hex(BODY.as_bytes()));
+    if etag_matches(&headers, &etag) {
+        return (
+            StatusCode::NOT_MODIFIED,
+            [
+                (header::ETAG, etag),
+                (header::CACHE_CONTROL, "public, max-age=300".to_string()),
+            ],
+        )
+            .into_response();
+    }
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "application/json; charset=utf-8".to_string()),
+            (header::ETAG, etag),
+            (header::CACHE_CONTROL, "public, max-age=300".to_string()),
+        ],
+        BODY,
+    )
+        .into_response()
+}
+
+/// `GET /rattle-index/hosts.txt` — RFC 0000 allowed download host list.
+pub async fn index_hosts(headers: HeaderMap) -> Response {
+    const BODY: &str = "maraca.dev\n";
+    let etag = format!("\"{}\"", sha256_hex(BODY.as_bytes()));
+    if etag_matches(&headers, &etag) {
+        return (
+            StatusCode::NOT_MODIFIED,
+            [
+                (header::ETAG, etag),
+                (header::CACHE_CONTROL, "public, max-age=300".to_string()),
+            ],
+        )
+            .into_response();
+    }
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "text/plain; charset=utf-8".to_string()),
+            (header::ETAG, etag),
+            (header::CACHE_CONTROL, "public, max-age=300".to_string()),
+        ],
+        BODY,
+    )
+        .into_response()
+}
+
+/// `GET /rattle-index/reserved.txt` — RFC 0000 reserved package names.
+pub async fn index_reserved(headers: HeaderMap) -> Response {
+    const BODY: &str = "rattle\ncargo\nantt\nstd\ncore\nalloc\n";
+    let etag = format!("\"{}\"", sha256_hex(BODY.as_bytes()));
+    if etag_matches(&headers, &etag) {
+        return (
+            StatusCode::NOT_MODIFIED,
+            [
+                (header::ETAG, etag),
+                (header::CACHE_CONTROL, "public, max-age=300".to_string()),
+            ],
+        )
+            .into_response();
+    }
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "text/plain; charset=utf-8".to_string()),
+            (header::ETAG, etag),
+            (header::CACHE_CONTROL, "public, max-age=300".to_string()),
+        ],
+        BODY,
     )
         .into_response()
 }
@@ -465,9 +558,14 @@ pub async fn index_overview(State(state): State<S>) -> Response {
     let lib_count = seeds.iter().filter(|s| s.kind != "root").count();
     Json(json!({
         "format": "rattle-package-index-v1",
+        "schema": 1,
         "rfc": "0000-package-index.md",
         "host": "maraca.dev",
         "packages_served": lib_count,
+        "config_url": "https://maraca.dev/rattle-index/config.json",
+        "hosts_url": "https://maraca.dev/rattle-index/hosts.txt",
+        "reserved_url": "https://maraca.dev/rattle-index/reserved.txt",
+        "etag_304": true,
         "package_url_template": "https://maraca.dev/rattle-index/packages/{first_two_chars}/{name}.json",
         "archive_url_template": "https://maraca.dev/rattle-index/archives/{name}/{version}/{name}-{version}.zip",
         "pilot_packages": [
@@ -475,9 +573,10 @@ pub async fn index_overview(State(state): State<S>) -> Response {
             "https://maraca.dev/rattle-index/packages/hm/hmac.json",
             "https://maraca.dev/rattle-index/packages/ba/base64.json",
             "https://maraca.dev/rattle-index/packages/he/hex.json",
-            "https://maraca.dev/rattle-index/packages/js/json.json"
+            "https://maraca.dev/rattle-index/packages/js/json.json",
+            "https://maraca.dev/rattle-index/packages/me/merm_core.json"
         ],
-        "notes": "Canonical append-only JSON Lines records paired with deterministic ZIP 2.0 archives containing synthesized Rattle.json manifests and zero Bazel files (V1-V6 compliant)."
+        "notes": "Canonical append-only JSON Lines records paired with deterministic ZIP 2.0 archives containing synthesized Rattle.json manifests and zero Bazel files (V1-V6 compliant, sparse ETag/304 support)."
     }))
     .into_response()
 }
@@ -485,6 +584,7 @@ pub async fn index_overview(State(state): State<S>) -> Response {
 /// `GET /rattle-index/packages/:prefix/:file` — Canonical JSON Lines package file.
 pub async fn package_index_file(
     State(state): State<S>,
+    headers: HeaderMap,
     Path((prefix, file)): Path<(String, String)>,
 ) -> Response {
     let Some(name) = file.strip_suffix(".json") else {
@@ -567,11 +667,24 @@ pub async fn package_index_file(
         return (StatusCode::NOT_FOUND, "no compatible versions\n").into_response();
     }
 
+    let etag = format!("\"{}\"", sha256_hex(out.as_bytes()));
+    if etag_matches(&headers, &etag) {
+        return (
+            StatusCode::NOT_MODIFIED,
+            [
+                (header::ETAG, etag),
+                (header::CACHE_CONTROL, "public, max-age=60".to_string()),
+            ],
+        )
+            .into_response();
+    }
+
     (
         StatusCode::OK,
         [
-            (header::CONTENT_TYPE, "application/x-ndjson; charset=utf-8"),
-            (header::CACHE_CONTROL, "public, max-age=60"),
+            (header::CONTENT_TYPE, "application/x-ndjson; charset=utf-8".to_string()),
+            (header::ETAG, etag),
+            (header::CACHE_CONTROL, "public, max-age=60".to_string()),
         ],
         out,
     )

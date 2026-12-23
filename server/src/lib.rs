@@ -262,6 +262,12 @@ pub fn build_app_with_verifier(
         // Live `cargo rattle` (rfcs/0000-package-index.md) JSON Lines index + deterministic ZIP adapter
         .route("/rattle-index", get(rattle_index::index_overview))
         .route("/rattle-index/", get(rattle_index::index_overview))
+        .route("/rattle-index/config.json", get(rattle_index::index_config))
+        .route("/rattle-index/hosts.txt", get(rattle_index::index_hosts))
+        .route(
+            "/rattle-index/reserved.txt",
+            get(rattle_index::index_reserved),
+        )
         .route(
             "/rattle-index/packages/:prefix/:file",
             get(rattle_index::package_index_file),
