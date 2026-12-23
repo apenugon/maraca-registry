@@ -39,7 +39,7 @@ fn main() -> anyhow::Result<()> {
             .join("blobs/seeds")
             .join(format!("{name}-{version}.tar.gz"));
         let (tier, label) = if let Ok(tarball) = fs::read(&blob_path) {
-            compute_tarball_proof_tier(kind, &tarball, v.proved, v.mutation_survived)
+            compute_tarball_proof_tier(kind, &tarball, v.proved, v.mutation_survived, v.couplet_couplets, v.couplet_impossible)
         } else {
             missing_blob += 1;
             if !v.proved {

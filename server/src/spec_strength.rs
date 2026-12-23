@@ -60,6 +60,16 @@ pub struct ProvedTheorem {
     pub statement: String,
 }
 
+/// A semantic contract-review warning (crediting Krshs90/rattle-guard & dhruvildarji/rattle-audit).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReviewWarning {
+    pub rule_id: String,
+    pub file: String,
+    pub fn_name: String,
+    pub message: String,
+    pub credit: String,
+}
+
 /// Aggregate contract-strength report for a crate.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CrateSpecReport {
@@ -73,6 +83,8 @@ pub struct CrateSpecReport {
     pub functions: Vec<FnContractReport>,
     #[serde(default)]
     pub proved_theorems: Vec<ProvedTheorem>,
+    #[serde(default)]
+    pub review_warnings: Vec<ReviewWarning>,
 }
 
 /// Extract standalone proved mathematical theorems from `.antt` proof/spec files
@@ -687,7 +699,67 @@ pub fn detect_vacuous_precondition(requires: &[String]) -> Option<String> {
     None
 }
 
-/// Grade a single `pub fn` declaration (including its `requires`/`ensures` clauses).
+/// Check if an `ensures` clause is a pure type-redundant bound on an unsigned primitive return type
+/// (RG016, credited to Krshs90/rattle-guard).
+pub fn is_type_redundant_unsigned_bound(clause: &str, ret_type: &str) -> bool {
+    let rt = ret_type.trim();
+    let max_val: u128 = match rt {
+        "u8" => u8::MAX as u128,
+        "u16" => u16::MAX as u128,
+        "u32" => u32::MAX as u128,
+        "u64" => u64::MAX as u128,
+        "u128" => u128::MAX,
+        "usize" => u64::MAX as u128,
+        _ => return false,
+    };
+    let norm = normalize_ws(clause);
+    let parts: Vec<&str> = norm
+        .split(|c| c == '×' || c == '∧')
+        .flat_map(|s| s.split("&&"))
+        .map(|s| s.trim().trim_matches(|c| c == '(' || c == ')').trim())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if parts.is_empty() {
+        return false;
+    }
+    parts.iter().all(|part| {
+        for (op, kind) in [
+            (" ≤ ", "le"),
+            (" <= ", "le"),
+            (" ≥ ", "ge"),
+            (" >= ", "ge"),
+            (" < ", "lt"),
+            (" > ", "gt"),
+        ] {
+            if let Some((lhs_raw, rhs_raw)) = part.split_once(op) {
+                let lhs = lhs_raw.trim();
+                let rhs = rhs_raw.trim();
+                if lhs == "result" {
+                    if let Ok(c) = rhs.parse::<u128>() {
+                        return match kind {
+                            "ge" => c == 0,
+                            "le" => c >= max_val,
+                            "lt" => max_val < u128::MAX && c >= max_val + 1,
+                            _ => false,
+                        };
+                    }
+                } else if rhs == "result" {
+                    if let Ok(c) = lhs.parse::<u128>() {
+                        return match kind {
+                            "le" => c == 0,
+                            "ge" => c >= max_val,
+                            "gt" => max_val < u128::MAX && c >= max_val + 1,
+                            _ => false,
+                        };
+                    }
+                }
+            }
+        }
+        false
+    })
+}
+
+/// Grade a single `pub fn` declaration (including its `requires`/`ensures`/`panics_only_if` clauses).
 pub fn grade_pub_fn_decl(
     file: &str,
     fn_name: &str,
@@ -696,6 +768,22 @@ pub fn grade_pub_fn_decl(
 ) -> FnContractReport {
     let ensures = extract_contract_clauses(decl, "ensures");
     let requires = extract_contract_clauses(decl, "requires");
+    let panics_only_if = extract_contract_clauses(decl, "panics_only_if");
+    let ret_type = extract_return_type(decl);
+
+    // RG013 (Krshs90/rattle-guard): vacuous `panics_only_if { true }` / `⊤`.
+    for p in &panics_only_if {
+        if is_vacuous_clause(p) {
+            return FnContractReport {
+                file: file.to_string(),
+                name: fn_name.to_string(),
+                strength: ContractStrength::Vacuous,
+                reason: "vacuous panics_only_if clause (`⊤` / `true`) [RG013]".to_string(),
+                ensures_count: ensures.len(),
+                requires_count: requires.len(),
+            };
+        }
+    }
 
     if let Some(vac_reason) = detect_vacuous_precondition(&requires) {
         return FnContractReport {
@@ -742,6 +830,29 @@ pub fn grade_pub_fn_decl(
         }
     }
 
+    // RG016 (Krshs90/rattle-guard): pure type-redundant unsigned bounds.
+    if ensures
+        .iter()
+        .all(|c| is_type_redundant_unsigned_bound(c, &ret_type))
+    {
+        return FnContractReport {
+            file: file.to_string(),
+            name: fn_name.to_string(),
+            strength: ContractStrength::Vacuous,
+            reason: format!(
+                "type-redundant unsigned bound on `{}` [RG016]",
+                ret_type.trim()
+            ),
+            ensures_count: ensures.len(),
+            requires_count: requires.len(),
+        };
+    }
+
+    // RG014 (Krshs90/rattle-guard) / result-free (dhruvildarji/rattle-audit)
+    let has_non_unit_return = !ret_type.trim().is_empty() && ret_type.trim() != "()";
+    let result_disconnected =
+        has_non_unit_return && !ensures.iter().any(|c| ident_occurs_in(c, "result"));
+
     // Special case: genuine getter functions (`len`, `capacity`, `count`, `prog_len`,
     // `available`, `is_empty`) where `result ≡ length self.now.<field>` or `result ≡ self.now.<field>`
     // IS the complete functional spec of the getter!
@@ -754,10 +865,9 @@ pub fn grade_pub_fn_decl(
 
     let is_empty_init_or_clear = matches!(
         fn_name,
-        "new" | "with_capacity" | "clear" | "reset" | "default"
+        "new" | "with_capacity" | "clear" | "reset" | "default" | "init"
     );
 
-    let ret_type = extract_return_type(decl);
     let has_non_unit_payload = return_type_has_non_unit_payload(&ret_type);
     let takes_mut_self = decl.contains("&mut self");
 
@@ -834,11 +944,11 @@ pub fn grade_pub_fn_decl(
         }
     }
 
-    if has_self_value_eq {
+    if has_self_value_eq && !result_disconnected {
         has_full_spec = true;
     }
 
-    if has_full_spec {
+    if has_full_spec && !result_disconnected {
         FnContractReport {
             file: file.to_string(),
             name: fn_name.to_string(),
@@ -848,6 +958,12 @@ pub fn grade_pub_fn_decl(
             requires_count: requires.len(),
         }
     } else {
+        if result_disconnected {
+            weak_reasons.push(format!(
+                "result-free postcondition (returns `{}` without constraining `result`) [RG014]",
+                ret_type.trim()
+            ));
+        }
         let reason = if weak_reasons.is_empty() {
             "bounds/shape-only contract (does not specify full input-output value relation)"
                 .to_string()
@@ -1324,6 +1440,14 @@ pub fn extract_pub_fn_decls(src: &str) -> Vec<(String, String)> {
                             && rem
                                 .as_bytes()
                                 .get(7)
+                                .map(|b| b.is_ascii_whitespace() || *b == b'{')
+                                .unwrap_or(true)
+                        {
+                            expecting_contract_brace = true;
+                        } else if rem.starts_with("panics_only_if")
+                            && rem
+                                .as_bytes()
+                                .get(14)
                                 .map(|b| b.is_ascii_whitespace() || *b == b'{')
                                 .unwrap_or(true)
                         {
