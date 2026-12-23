@@ -1216,15 +1216,25 @@ pub async fn list_toolchains(State(state): State<S>) -> Response {
             let is_macos_arm = t.target == "aarch64-darwin";
             let is_rattle_foundation = t.external_url.contains("rattle-foundation/rattle");
             let (build_mode, source_repo, credit, caveat) = if is_rattle_foundation {
+                let is_preview1 = t.version == "0.1.0-preview.1";
+                let notice = if is_preview1 {
+                    if t.target.contains("windows") {
+                        "Preview build — still contains known security bugs; only use on code you trust. Windows package ships without the proof kit (prove/)."
+                    } else {
+                        "Preview build — still contains known security bugs; only use on code you trust. Includes rattle, cargo-rattle, std/, and prebuilt prove/ kit."
+                    }
+                } else if t.target.contains("macos") && t.target.contains("antt") {
+                    "Early preview that nobody has audited; only use it on code you trust. Standalone AnTT proof checker for Apple Silicon (without the Rattle compiler)."
+                } else if t.target.contains("windows") {
+                    "Early preview that nobody has audited; only use it on code you trust. Windows package ships without the proof kit (prove/)."
+                } else {
+                    "Early preview that nobody has audited; only use it on code you trust. Includes rattle, cargo-rattle, antt, antt-core, lib/, std/, and prebuilt prove/ kit — installable directly with maraca toolchain install 0.1.0-preview.2."
+                };
                 (
                     "prebuilt",
                     "https://github.com/rattle-foundation/rattle".to_string(),
                     "Community preview release from Rattle Foundation (rattle-foundation/rattle; independent community project, not affiliated with Anthropic)",
-                    if t.target.contains("windows") {
-                        "Preview build — still contains known security bugs; only use on code you trust. Windows package ships without the proof kit (`prove/`)."
-                    } else {
-                        "Preview build — still contains known security bugs; only use on code you trust. Includes `rattle`, `cargo-rattle`, `std/`, and prebuilt `prove/` kit."
-                    },
+                    notice,
                 )
             } else if is_macos_arm {
                 (

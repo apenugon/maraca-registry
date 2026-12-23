@@ -18733,9 +18733,10 @@ var $author$project$Views$toolchainCard = F2(
 		var repoUrl = (!$elm$core$String$isEmpty(t.c1)) ? t.c1 : ((!$elm$core$String$isEmpty(t.cf)) ? t.cf : 'https://github.com/anthropics/rattle');
 		var isSource = (t.bS === 'source') && $elm$core$String$isEmpty(t.bM);
 		var isPreview = A2($elm$core$String$contains, 'preview', t.ao) || A2($elm$core$String$contains, 'rattle-foundation', t.c1);
+		var isMaracaInstallablePreview = isPreview && ((t.dd === 'x86_64-linux') && A2($elm$core$String$endsWith, '.tar.xz', t.cf));
 		var isMacArm = t.dd === 'aarch64-darwin';
 		var extLabel = A2($elm$core$String$endsWith, '.tar.xz', t.cf) ? '.tar.xz' : (A2($elm$core$String$endsWith, '.tar.gz', t.cf) ? '.tar.gz' : (A2($elm$core$String$endsWith, '.zip', t.cf) ? '.zip' : '.tar.zst'));
-		var cmd = (isPreview && (!$elm$core$String$isEmpty(t.cf))) ? ('curl -fsSLO ' + t.cf) : (isMacArm ? ('maraca toolchain install ' + (t.ao + ' --target aarch64-darwin')) : ('maraca toolchain install ' + t.ao));
+		var cmd = isMaracaInstallablePreview ? ('maraca toolchain install ' + t.ao) : ((isPreview && (!$elm$core$String$isEmpty(t.cf))) ? ('curl -fsSLO ' + t.cf) : (isMacArm ? ('maraca toolchain install ' + (t.ao + ' --target aarch64-darwin')) : ('maraca toolchain install ' + t.ao)));
 		return A2(
 			$elm$html$Html$div,
 			_List_fromArray(
@@ -18874,29 +18875,45 @@ var $author$project$Views$toolchainCard = F2(
 						[
 							$elm$html$Html$Attributes$class('tc-credit-box')
 						]),
-					_List_fromArray(
-						[
-							A2(
-							$elm$html$Html$strong,
-							_List_Nil,
-							_List_fromArray(
-								[
-									$elm$html$Html$text('Attribution: ')
-								])),
-							$elm$html$Html$text(t.b6),
-							$elm$html$Html$text(' · '),
-							A2(
-							$elm$html$Html$a,
-							_List_fromArray(
-								[
-									$elm$html$Html$Attributes$href(repoUrl),
-									$elm$html$Html$Attributes$target('_blank')
-								]),
-							_List_fromArray(
-								[
-									$elm$html$Html$text(repoUrl + ' ↗')
-								]))
-						])) : $elm$html$Html$text(''),
+					_Utils_ap(
+						_List_fromArray(
+							[
+								A2(
+								$elm$html$Html$strong,
+								_List_Nil,
+								_List_fromArray(
+									[
+										$elm$html$Html$text('Attribution: ')
+									])),
+								$elm$html$Html$text(t.b6),
+								$elm$html$Html$text(' · '),
+								A2(
+								$elm$html$Html$a,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$href(repoUrl),
+										$elm$html$Html$Attributes$target('_blank')
+									]),
+								_List_fromArray(
+									[
+										$elm$html$Html$text(repoUrl + ' ↗')
+									]))
+							]),
+						(isPreview && (!$elm$core$String$isEmpty(t.cf))) ? _List_fromArray(
+							[
+								$elm$html$Html$text(' · '),
+								A2(
+								$elm$html$Html$a,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$href(t.cf),
+										$elm$html$Html$Attributes$target('_blank')
+									]),
+								_List_fromArray(
+									[
+										$elm$html$Html$text('Direct release file (' + (extLabel + ') ↗'))
+									]))
+							]) : _List_Nil)) : $elm$html$Html$text(''),
 					A2($author$project$Views$copySnippet, copiedCmd, cmd),
 					(!$elm$core$String$isEmpty(t.bT)) ? A2(
 					$elm$html$Html$div,
@@ -18953,7 +18970,7 @@ var $author$project$Views$toolchainCard = F2(
 											$elm$html$Html$text(t.cM)
 										]))
 								])),
-							$elm$core$String$isEmpty(t.bL) ? $elm$html$Html$text('') : A2(
+							($elm$core$String$isEmpty(t.bL) || _Utils_eq(t.bL, t.bM)) ? $elm$html$Html$text('') : A2(
 							$elm$html$Html$div,
 							_List_fromArray(
 								[
@@ -19085,12 +19102,26 @@ var $author$project$Views$toolchainsView = function (model) {
 								return !A2($elm$core$String$contains, 'preview', t.ao);
 							},
 							model.aE),
-						A2(
-							$elm$core$List$filter,
-							function (t) {
-								return A2($elm$core$String$contains, 'preview', t.ao);
-							},
-							model.aE));
+						_Utils_ap(
+							A2(
+								$elm$core$List$filter,
+								function (t) {
+									return A2($elm$core$String$contains, 'preview.2', t.ao) && (t.dd === 'x86_64-linux');
+								},
+								model.aE),
+							_Utils_ap(
+								A2(
+									$elm$core$List$filter,
+									function (t) {
+										return A2($elm$core$String$contains, 'preview.2', t.ao) && (t.dd !== 'x86_64-linux');
+									},
+									model.aE),
+								A2(
+									$elm$core$List$filter,
+									function (t) {
+										return A2($elm$core$String$contains, 'preview', t.ao) && (!A2($elm$core$String$contains, 'preview.2', t.ao));
+									},
+									model.aE))));
 					return A2(
 						$elm$html$Html$div,
 						_List_fromArray(

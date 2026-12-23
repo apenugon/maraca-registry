@@ -2498,7 +2498,9 @@ toolchainsView model =
             let
                 ordered =
                     List.filter (\t -> not (String.contains "preview" t.version)) model.toolchains
-                        ++ List.filter (\t -> String.contains "preview" t.version) model.toolchains
+                        ++ List.filter (\t -> String.contains "preview.2" t.version && t.target == "x86_64-linux") model.toolchains
+                        ++ List.filter (\t -> String.contains "preview.2" t.version && t.target /= "x86_64-linux") model.toolchains
+                        ++ List.filter (\t -> String.contains "preview" t.version && not (String.contains "preview.2" t.version)) model.toolchains
             in
             div [ class "tc-list" ]
                 (List.map (toolchainCard model.copiedCmd) ordered)
@@ -2513,6 +2515,9 @@ toolchainCard copiedCmd t =
 
         isPreview =
             String.contains "preview" t.version || String.contains "rattle-foundation" t.source_repo
+
+        isMaracaInstallablePreview =
+            isPreview && t.target == "x86_64-linux" && String.endsWith ".tar.xz" t.external_url
 
         isSource =
             t.build_mode == "source" && String.isEmpty t.archive_sha256
@@ -2531,7 +2536,10 @@ toolchainCard copiedCmd t =
                 ".tar.zst"
 
         cmd =
-            if isPreview && not (String.isEmpty t.external_url) then
+            if isMaracaInstallablePreview then
+                "maraca toolchain install " ++ t.version
+
+            else if isPreview && not (String.isEmpty t.external_url) then
                 "curl -fsSLO " ++ t.external_url
 
             else if isMacArm then
@@ -2581,11 +2589,20 @@ toolchainCard copiedCmd t =
             ]
         , if not (String.isEmpty t.credit) then
             div [ class "tc-credit-box" ]
-                [ strong [] [ text "Attribution: " ]
-                , text t.credit
-                , text " · "
-                , a [ href repoUrl, target "_blank" ] [ text (repoUrl ++ " ↗") ]
-                ]
+                ([ strong [] [ text "Attribution: " ]
+                 , text t.credit
+                 , text " · "
+                 , a [ href repoUrl, target "_blank" ] [ text (repoUrl ++ " ↗") ]
+                 ]
+                    ++ (if isPreview && not (String.isEmpty t.external_url) then
+                            [ text " · "
+                            , a [ href t.external_url, target "_blank" ] [ text ("Direct release file (" ++ extLabel ++ ") ↗") ]
+                            ]
+
+                        else
+                            []
+                       )
+                )
 
           else
             text ""
@@ -2611,7 +2628,7 @@ toolchainCard copiedCmd t =
                         [ span [ class "hash-k" ] [ text (if isMacArm then "Arm64 rattle SHA-256" else "Stage-5 rattle SHA-256") ]
                         , code [ class "hash-v" ] [ text t.rattle_sha256 ]
                         ]
-                , if String.isEmpty t.antt_sha256 then
+                , if String.isEmpty t.antt_sha256 || t.antt_sha256 == t.archive_sha256 then
                     text ""
 
                   else
