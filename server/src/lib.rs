@@ -263,6 +263,7 @@ pub fn build_app_with_verifier(
         .route("/rattle-index", get(rattle_index::index_overview))
         .route("/rattle-index/", get(rattle_index::index_overview))
         .route("/rattle-index/config.json", get(rattle_index::index_config))
+        .route("/rattle-index/search.json", get(rattle_index::index_search))
         .route("/rattle-index/hosts.txt", get(rattle_index::index_hosts))
         .route(
             "/rattle-index/reserved.txt",

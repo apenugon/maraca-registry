@@ -9,6 +9,7 @@
 //! Endpoints:
 //! - `GET /rattle-index`                                        — Discovery JSON
 //! - `GET /rattle-index/config.json`                            — RFC 0000 schema metadata (`{"schema":1}`)
+//! - `GET /rattle-index/search.json`                            — `cargo-rattle search` catalog JSON array (ETag + 304)
 //! - `GET /rattle-index/hosts.txt`                              — Allowed archive hosts
 //! - `GET /rattle-index/reserved.txt`                           — Reserved crate names
 //! - `GET /rattle-index/packages/:prefix/:file`                 — Canonical JSON Lines package file (ETag + 304)
@@ -552,6 +553,107 @@ pub async fn index_reserved(headers: HeaderMap) -> Response {
         .into_response()
 }
 
+#[derive(Serialize)]
+struct SearchEntry {
+    name: String,
+    version: String,
+    yanked: bool,
+    description: String,
+}
+
+fn parse_semver3(v: &str) -> Option<(u64, u64, u64)> {
+    if !is_valid_semver3(v) {
+        return None;
+    }
+    let mut it = v.split('.');
+    let major = it.next()?.parse().ok()?;
+    let minor = it.next()?.parse().ok()?;
+    let patch = it.next()?.parse().ok()?;
+    Some((major, minor, patch))
+}
+
+/// `GET /rattle-index/search.json` — Catalog array consumed by `cargo-rattle search`.
+///
+/// Each object has the four required fields: `name`, `version` (newest non-yanked),
+/// `yanked`, and `description`. Supports strong SHA-256 `ETag` / `304 Not Modified`.
+pub async fn index_search(State(state): State<S>, headers: HeaderMap) -> Response {
+    let mut all_seeds = match state.storage.list_all_seeds() {
+        Ok(s) => s,
+        Err(e) => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("db error: {e}\n"),
+            )
+                .into_response();
+        }
+    };
+    all_seeds.sort_by(|a, b| a.name.cmp(&b.name));
+
+    let mut entries: Vec<SearchEntry> = Vec::with_capacity(all_seeds.len());
+    for seed in &all_seeds {
+        if seed.kind == "root" {
+            continue;
+        }
+        let newest = seed
+            .versions
+            .iter()
+            .filter_map(|v| {
+                let key = parse_semver3(&v.version)?;
+                let blob = state.storage.seed_blob_path(&seed.name, &v.version);
+                if blob.exists() {
+                    Some((key, v.version.as_str()))
+                } else {
+                    None
+                }
+            })
+            .max_by_key(|(k, _)| *k);
+
+        let Some((_, ver)) = newest else {
+            continue;
+        };
+        entries.push(SearchEntry {
+            name: seed.name.clone(),
+            version: ver.to_string(),
+            yanked: false,
+            description: sanitize_description(&seed.description).unwrap_or_default(),
+        });
+    }
+
+    let body = match serde_json::to_string(&entries) {
+        Ok(s) => s,
+        Err(e) => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("json error: {e}\n"),
+            )
+                .into_response();
+        }
+    };
+
+    let etag = format!("\"{}\"", sha256_hex(body.as_bytes()));
+    if etag_matches(&headers, &etag) {
+        return (
+            StatusCode::NOT_MODIFIED,
+            [
+                (header::ETAG, etag),
+                (header::CACHE_CONTROL, "public, max-age=60".to_string()),
+            ],
+        )
+            .into_response();
+    }
+
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "application/json; charset=utf-8".to_string()),
+            (header::ETAG, etag),
+            (header::CACHE_CONTROL, "public, max-age=60".to_string()),
+        ],
+        body,
+    )
+        .into_response()
+}
+
 /// `GET /rattle-index` — Discovery metadata for `cargo rattle` / RFC 0000 clients.
 pub async fn index_overview(State(state): State<S>) -> Response {
     let seeds = state.storage.list_all_seeds().unwrap_or_default();
@@ -563,6 +665,7 @@ pub async fn index_overview(State(state): State<S>) -> Response {
         "host": "maraca.dev",
         "packages_served": lib_count,
         "config_url": "https://maraca.dev/rattle-index/config.json",
+        "search_url": "https://maraca.dev/rattle-index/search.json",
         "hosts_url": "https://maraca.dev/rattle-index/hosts.txt",
         "reserved_url": "https://maraca.dev/rattle-index/reserved.txt",
         "etag_304": true,
