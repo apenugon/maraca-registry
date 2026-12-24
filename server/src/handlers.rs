@@ -1463,7 +1463,7 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("- `maraca new <name> [--lib | --root]`    — scaffold a verified Rattle project with `maraca.toml`\n");
     out.push_str("- `maraca add <seed> [--git <url> --rev <sha>] [--json]` — download/SHA-256 verify registry or SHA-pinned Git deps\n");
     out.push_str("- `maraca audit [--online] [--workspace] [--level <LVL>] [--json]` — zero-trust `[policy]` dependency audit (default: `used_functional`; levels: `strict`, `full_functional`, `used_functional`, `proved`, `permissive`)\n");
-    out.push_str("- `maraca diff <pkg> <v1> <v2> [--fail-on-weakening] [--json]` — contract-aware SemVer & vacuous-contract diff\n");
+    out.push_str("- `maraca diff <pkg> <v1> <v2> [--prove] [--fail-on-weakening] [--json]` — contract-aware SemVer diff + live AnTT kernel refinement proofs (`--prove`, credit: `Zdgsd/rattle-pm`, `dhruvildarji/rattle-audit`)\n");
     out.push_str("- `maraca update [--dry-run] [--json]`    — proof-checked SemVer upgrade (blocks weakened contracts)\n");
     out.push_str("- `maraca plan [--json]`                  — deterministic topological parallel execution waves for `[workspace]` agent swarms\n");
     out.push_str("- `maraca install <program>`              — build & install a verified Rattle program (e.g. `maraca install vhs_rattle`, `maraca install pbr_rattle`, `maraca install merm`, `maraca install maraca_planner`) into `~/.local/bin`\n");
