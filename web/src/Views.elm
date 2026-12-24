@@ -2909,7 +2909,7 @@ maraca audit --protect-specs origin/main     # contract-freeze gate (credit: mys
 maraca diff --old-dir v1 --new-dir v2 --prove --fail-on-weakening  # live AnTT kernel refinement proofs (~30 ms/obligation)
 ```
 
-- **Planted-bug mutation (`--mutate`)** replaces each `pub fn`'s body in an isolated sandbox (`false`, `None`, `Some(0)`, `0`, `[0; N]`, `Vec::new()`, no-op `{}`, or flipped operators) and re-runs AnTT. If a sabotaged mutant still passes, the contract is provably under-specified and `maraca` exits non-zero.
+- **Planted-bug mutation (`--mutate`)** replaces each `pub fn`'s body in an isolated sandbox (`false`, `None`, `Some(0)`, `0`, `[0; N]`, `Vec::new()`, `{ panic!() }` to catch partial-correctness silent-panic gaps, no-op `{}`, or flipped operators) and re-runs AnTT — automatically scrubbing stale `proofs/*.antt` goal imports so manual proof files never cause false kills, and consuming Preview 3's compiler-authoritative `rattle contract-list` JSON v1 (`CONTRACTS-JSON.md`) automatically when available. If a sabotaged mutant still passes, the contract is provably under-specified and `maraca` exits non-zero.
 - **`requires`-clause ablation ("Is it needed?")** drops each `requires { ... }` clause one at a time inside the same warm sandbox and flags redundant preconditions (`MARACA-REQ-REDUNDANT`) whose removal still lets the proof pass.
 - **Kernel-checked upgrade refinement (`maraca diff --prove`)** synthesizes contravariant precondition (`old_requires → new_requires`) and covariant postcondition (`old_requires ∧ new_ensures → old_ensures`) obligations and checks them directly in `antt` via `omega`, surfacing concrete kernel counterexamples on unsound weakenings (credit: `Zdgsd/rattle-pm` & `dhruvildarji/rattle-audit`).
 

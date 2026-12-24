@@ -1468,7 +1468,7 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("- `maraca plan [--json]`                  — deterministic topological parallel execution waves for `[workspace]` agent swarms\n");
     out.push_str("- `maraca install <program>`              — build & install a verified Rattle program (e.g. `maraca install vhs_rattle`, `maraca install pbr_rattle`, `maraca install merm`, `maraca install maraca_planner`) into `~/.local/bin`\n");
     out.push_str("- `maraca bench --publish`                — measure & publish hardware-tagged function latency/throughput to maraca.dev\n");
-    out.push_str("- `maraca shake [--workspace] [--brief] [--json] [--recheck-core] [--mutate] [--protect-specs <git-ref>] [--sarif]` — zero-Bazel compile + AnTT proof check + Couplet uniqueness (`notrabbits/rattle-couplet`) + proof mutation + contract-freeze gate + SARIF 2.1.0\n");
+    out.push_str("- `maraca shake [--workspace] [--brief] [--json] [--recheck-core] [--mutate] [--protect-specs <git-ref>] [--sarif]` — zero-Bazel compile + AnTT proof check + Couplet 0.7.0 uniqueness (`notrabbits/rattle-couplet`) + proof mutation (`{ 0 }`, `{ None }`, `{ Some(0) }`, `{ panic!() }` + stale-goal-import scrubbing + `requires` ablation, auto-consuming Preview 3 `rattle contract-list` JSON v1 when available) + contract-freeze gate + SARIF 2.1.0\n");
     out.push_str("- `maraca fmt [--check]` / `maraca doc [--html]` — format `.antt` files and generate contract-first API docs\n");
     out.push_str("- `maraca run`                            — execute binary quietly (pass `-v` for verbose logs)\n");
     out.push_str("- `MARACA_TOKEN=mrc_... maraca publish [--workspace] --json` — sandboxed server-side verification & publish (`lib`, `bin`, or `root`)\n");
