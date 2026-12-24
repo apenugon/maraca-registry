@@ -2896,20 +2896,24 @@ Building with Rattle should not require a 4-hour Bazel bootstrap or blind trust 
 | **✓ Verified Together (N)** | The package **and** all N−1 transitive dependencies were independently re-verified server-side with 0 proof holes under the exact same Stage-5 compiler SHA-256. | Same trusted base as Rattle's threat model (compiler, AnTT kernel, Linux syscall model). |
 | **Compiled · Unproved** | Compiles cleanly from Rattle source inside the sandbox (`proved = false`). Clearly badged so unproved programs are never mistaken for verified ones. | No AnTT proof verdict; safety and correctness rely on tests and manual review. |
 
-### Catching Weak Specs: `maraca shake` & Proof-Level Mutation Testing (`--mutate`)
+### Catching Weak Specs: `maraca shake`, Proof-Level Mutation (`--mutate`), `requires` Ablation & Couplet (`--couplet`)
 
-`maraca shake` now runs **static spec-compliance grading and `[policy]` auditing automatically** alongside Rattle compilation, AnTT proof checking, and unit tests. (`maraca audit` remains available as a fast offline/CI supply-chain gate that does not require recompiling your crate.)
+`maraca shake` runs **static spec-compliance grading, `[policy]` auditing, and Couplet uniqueness verification (`notrabbits/rattle-couplet` 0.7.0, including `&[u8]` slices)** automatically alongside Rattle compilation, AnTT proof checking, and unit tests. (`maraca audit` remains available as a fast offline/CI supply-chain gate.)
 
-To test whether your contracts truly specify behavior — not just shapes or bounds — run **AnTT proof-level mutation testing**:
+To test contracts as hard as the code — catching bounds-only promises, `Some N` shadowed-constant patterns, contradictory `requires`, and redundant preconditions — run:
 
 ```sh
-maraca shake --mutate        # verify, grade spec strength, and sabotage-test every pub fn under AnTT
-maraca audit --mutate --json # machine-readable mutation kill score for CI and AI agents
+maraca shake --mutate                        # verify + Couplet + body sabotage + requires ablation
+maraca audit --mutate --couplet --sarif      # GitHub Code Scanning SARIF 2.1.0 (MARACA-MUT-SURVIVED, MARACA-REQ-REDUNDANT, MARACA-COUPLET)
+maraca audit --protect-specs origin/main     # contract-freeze gate (credit: mysticriverx/maracas)
+maraca diff --old-dir v1 --new-dir v2 --prove --fail-on-weakening  # live AnTT kernel refinement proofs (~30 ms/obligation)
 ```
 
-`--mutate` replaces each `pub fn`'s body in an isolated temp sandbox (e.g., returning `false`, `None`, `0`, `[0; N]`, `Vec::new()`, no-op `{}`, or flipping `>=` to `>`) and re-runs the AnTT prover. If a sabotaged mutant **still passes AnTT**, that contract is provably under-specified and `maraca` exits non-zero.
+- **Planted-bug mutation (`--mutate`)** replaces each `pub fn`'s body in an isolated sandbox (`false`, `None`, `Some(0)`, `0`, `[0; N]`, `Vec::new()`, no-op `{}`, or flipped operators) and re-runs AnTT. If a sabotaged mutant still passes, the contract is provably under-specified and `maraca` exits non-zero.
+- **`requires`-clause ablation ("Is it needed?")** drops each `requires { ... }` clause one at a time inside the same warm sandbox and flags redundant preconditions (`MARACA-REQ-REDUNDANT`) whose removal still lets the proof pass.
+- **Kernel-checked upgrade refinement (`maraca diff --prove`)** synthesizes contravariant precondition (`old_requires → new_requires`) and covariant postcondition (`old_requires ∧ new_ensures → old_ensures`) obligations and checks them directly in `antt` via `omega`, surfacing concrete kernel counterexamples on unsound weakenings (credit: `Zdgsd/rattle-pm` & `dhruvildarji/rattle-audit`).
 
-> **Bring Your Own Compiler:** Rattle's compiler is part of what you trust. You never have to rely on prebuilt toolchains — point `MARACA_RATTLE_DIR=/path/to/rattle/rattle` at your own locally bootstrapped checkout of `anthropics/rattle` and `maraca` will use it automatically.
+> **Bring Your Own Compiler:** Rattle's compiler is part of what you trust. You never have to rely on prebuilt toolchains — point `MARACA_RATTLE_DIR=/path/to/rattle/rattle` at your own locally bootstrapped checkout of Rattle and `maraca` will use it automatically.
 """)
             ]
         , div [ class "docs-section" ]
@@ -3099,9 +3103,9 @@ dependencies = []
 | `maraca init` | Initialize `maraca.toml` in the current directory |
 | `maraca add <name>[@ver]` / `--git <url> --rev <sha>` | Add policy-checked registry or SHA-pinned Git dependencies |
 | `maraca build` / `maraca test` / `maraca run` | Native zero-Bazel build, test, and execution (`--workspace` supported) |
-| `maraca shake [--mutate / --workspace / --brief / --recheck-core]` | Full AnTT proof check, spec-strength grade, `[policy]` audit, optional `--mutate` proof-level sabotage testing, and `antt-core` second kernel |
-| `maraca audit [--level <LVL> / --mutate / --online / --workspace]` | Fast offline/CI zero-trust policy & contract-strength gate (`full_spec`, `strict`, `full_functional`, `used_functional`, `proved`, `permissive`) |
-| `maraca diff <pkg> <v1> <v2> [--fail-on-weakening]` | Contract-aware SemVer diff detecting weakened `ensures`, new `requires`, or vacuous clauses |
+| `maraca shake [--mutate / --couplet / --protect-specs <ref> / --sarif / --workspace / --brief / --recheck-core]` | Full AnTT proof check, Couplet 0.7.0 uniqueness, spec-strength grade, `[policy]` audit, `--mutate` sabotage + `requires` ablation, contract-freeze gate, SARIF 2.1.0, and `antt-core` second kernel |
+| `maraca audit [--level <LVL> / --mutate / --couplet / --protect-specs <ref> / --sarif / --online / --workspace]` | Fast offline/CI zero-trust policy & contract-strength gate (`full_spec`, `strict`, `full_functional`, `used_functional`, `proved`, `permissive`) + SARIF 2.1.0 |
+| `maraca diff <pkg> <v1> <v2> [--prove] [--fail-on-weakening]` | Contract-aware SemVer diff + live AnTT kernel refinement proofs (`--prove`, ~30 ms/obligation with concrete counterexamples) |
 | `maraca update [--dry-run / --json]` | Proof-checked SemVer upgrades that automatically block contract weakening |
 | `maraca plan [--json]` | Deterministic topological parallel execution waves for `[workspace]` agent swarms |
 | `maraca impact <member...> [--json]` | Workspace reverse-DAG impact analysis computing transitive downstream dependents in re-verification order |
