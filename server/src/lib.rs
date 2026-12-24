@@ -17,6 +17,7 @@ pub mod models;
 pub mod mutate;
 pub mod oidc;
 pub mod oracle;
+pub mod rattle_guard;
 pub mod rattle_index;
 pub mod seo;
 pub mod spec_strength;

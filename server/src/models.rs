@@ -1,6 +1,10 @@
 //! Wire-format models shared between the API and `db.json`.
 use serde::{Deserialize, Serialize};
 
+fn is_zero_u64(v: &u64) -> bool {
+    *v == 0
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Dependency {
     pub name: String,
@@ -66,6 +70,10 @@ pub struct Verification {
     pub couplet_draft: u64,
     #[serde(default)]
     pub couplet_findings_json: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub rattle_guard_version: String,
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub rattle_guard_blocking: u64,
     #[serde(default)]
     pub oracle_suite: String,
     #[serde(default)]

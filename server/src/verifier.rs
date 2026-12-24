@@ -808,6 +808,25 @@ impl ServerVerifier {
         // Extract untrusted seed tarball while STRIPPING any uploaded Bazel build files.
         safe_extract_tarball(tarball, &workspace, true)?;
 
+        // Upgrade 5: Static TCB & contract threat-model gate via `rattle-guard`
+        // (`https://github.com/Krshs90/rattle-guard`, MIT, by @Krshs90; ~2 ms/crate).
+        // Runs before Bazel so Trojan Source / Bidi / Cyrillic homoglyphs (`RG024`)
+        // fail fast without spending sandbox compute.
+        let guard_rep = crate::rattle_guard::run_server_rattle_guard(
+            &workspace,
+            Duration::from_secs(10),
+        )
+        .await;
+        if !guard_rep.trojan_findings.is_empty() {
+            return Err(ValidationError::with_details(
+                format!(
+                    "verification rejected by rattle-guard (Krshs90/rattle-guard): {} hidden/bidi/homoglyph finding(s) (RG024)",
+                    guard_rep.trojan_findings.len()
+                ),
+                guard_rep.trojan_findings.join("\n"),
+            ));
+        }
+
         // Parse optional safe build flags from Seed.toml (`const_eval`, `o3`, `proved`).
         let mut build_opts = read_seed_build_opts(&workspace);
         // Only `bin` seeds may opt out of AnTT proofs (`proved = false`).
@@ -1034,7 +1053,7 @@ impl ServerVerifier {
         }
 
         let now = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
-        let (proof_tier, proof_tier_label) = crate::spec_strength::compute_tarball_proof_tier(
+        let (mut proof_tier, mut proof_tier_label) = crate::spec_strength::compute_tarball_proof_tier(
             kind,
             tarball,
             build_opts.proved,
@@ -1042,6 +1061,10 @@ impl ServerVerifier {
             couplet_rep.couplets + couplet_rep.revised,
             couplet_rep.impossible + couplet_rep.draft_no_input + couplet_rep.draft_no_answer,
         );
+        if proof_tier == "full_spec" && !guard_rep.blocking_findings.is_empty() {
+            proof_tier = "partial_spec".to_string();
+            proof_tier_label = "Partial (Bounds & Safety)".to_string();
+        }
 
         Ok(Verification {
             proved: build_opts.proved,
@@ -1071,6 +1094,8 @@ impl ServerVerifier {
             couplet_impossible: couplet_rep.impossible,
             couplet_draft: couplet_rep.draft_undecided,
             couplet_findings_json: couplet_rep.findings_json(),
+            rattle_guard_version: guard_rep.version,
+            rattle_guard_blocking: guard_rep.blocking_findings.len() as u64,
             oracle_suite: String::new(),
             oracle_cases_passed: 0,
             oracle_cases_total: 0,
