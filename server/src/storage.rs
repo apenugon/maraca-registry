@@ -237,6 +237,12 @@ CREATE TABLE IF NOT EXISTS oidc_tokens (
     created_at         TEXT NOT NULL,
     expires_at         TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS seed_repo_locks (
+    name       TEXT PRIMARY KEY,
+    repository TEXT NOT NULL,
+    locked_at  TEXT NOT NULL
+);
 "#;
 
 impl Storage {
@@ -288,6 +294,11 @@ impl Storage {
                 "INSERT OR IGNORE INTO meta (key, value) VALUES ('total_downloads', '0')",
                 [],
             )?;
+            let _ = conn.execute(
+                "INSERT OR IGNORE INTO seed_repo_locks (name, repository, locked_at)
+                 SELECT name, repository, updated_at FROM seeds WHERE TRIM(repository) != ''",
+                [],
+            );
             Self::backfill_transparency_log_if_empty(&mut conn)?;
             *guard = Some(conn);
         }
@@ -939,6 +950,14 @@ impl Storage {
             )?;
 
             let actor = publisher.map(|p| p.username()).unwrap_or("registry");
+            if !repository.trim().is_empty() {
+                tx.execute(
+                    "INSERT INTO seed_repo_locks (name, repository, locked_at)
+                     VALUES (?1, ?2, ?3)
+                     ON CONFLICT(name) DO NOTHING",
+                    params![name, repository.trim(), now],
+                )?;
+            }
             let payload_json = serde_json::json!({
                 "proved": version.verification.proved,
                 "proof_tier": version.verification.proof_tier,
@@ -974,8 +993,20 @@ impl Storage {
 
     pub fn get_seed_repository(&self, name: &str) -> Result<Option<String>> {
         self.with_conn(|conn| {
+            let live: Option<String> = conn
+                .query_row(
+                    "SELECT repository FROM seeds WHERE name = ?1",
+                    params![name],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if let Some(repo) = live {
+                if !repo.trim().is_empty() {
+                    return Ok(Some(repo));
+                }
+            }
             conn.query_row(
-                "SELECT repository FROM seeds WHERE name = ?1",
+                "SELECT repository FROM seed_repo_locks WHERE name = ?1",
                 params![name],
                 |r| r.get(0),
             )
@@ -1037,17 +1068,17 @@ impl Storage {
     ) -> Result<std::result::Result<Option<Vec<String>>, PublishOwnerError>> {
         self.with_conn(|conn| {
             let tx = conn.transaction()?;
-            let existing: Option<(Option<i64>, Option<String>)> = tx
+            let existing: Option<(Option<i64>, Option<String>, String)> = tx
                 .query_row(
-                    "SELECT s.owner_user_id, u.username
+                    "SELECT s.owner_user_id, u.username, s.repository
                      FROM seeds s
                      LEFT JOIN users u ON u.id = s.owner_user_id
                      WHERE s.name = ?1",
                     params![name],
-                    |r| Ok((r.get(0)?, r.get(1)?)),
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
                 )
                 .optional()?;
-            let Some((owner_id, owner_name)) = existing else {
+            let Some((owner_id, owner_name, existing_repo)) = existing else {
                 return Ok(Ok(None));
             };
             if !auth.is_admin() {
@@ -1060,6 +1091,15 @@ impl Storage {
                     }
                     None => return Ok(Err(PublishOwnerError::AdminOnlySeed)),
                 }
+            }
+
+            if !existing_repo.trim().is_empty() {
+                tx.execute(
+                    "INSERT INTO seed_repo_locks (name, repository, locked_at)
+                     VALUES (?1, ?2, ?3)
+                     ON CONFLICT(name) DO NOTHING",
+                    params![name, existing_repo.trim(), now_rfc3339()],
+                )?;
             }
 
             let deleted_versions: Vec<String> = match version {
@@ -1101,6 +1141,11 @@ impl Storage {
                 }
             };
 
+            let yank_payload = if existing_repo.trim().is_empty() {
+                "{}".to_string()
+            } else {
+                serde_json::json!({ "repository": existing_repo.trim() }).to_string()
+            };
             for v in &deleted_versions {
                 Self::append_tlog_tx(
                     &tx,
@@ -1110,7 +1155,7 @@ impl Storage {
                     v,
                     "",
                     auth.username(),
-                    "{}",
+                    &yank_payload,
                 )?;
             }
 
@@ -2274,5 +2319,65 @@ impl Storage {
             )?;
             Ok((raw_token, expires))
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn repo_lock_survives_yank_of_last_version() {
+        let dir = std::env::temp_dir().join(format!(
+            "maraca-storage-test-{}-{}",
+            std::process::id(),
+            random_hex(6)
+        ));
+        let storage = Storage::new(dir.clone());
+        let ver = SeedVersion {
+            version: "0.1.0".to_string(),
+            edition: "2026".to_string(),
+            tarball_sha256: "abc123".to_string(),
+            size_bytes: 42,
+            downloads: 0,
+            published_at: now_rfc3339(),
+            dependencies: vec![],
+            verification: Verification::default(),
+        };
+        let admin = AuthIdentity::StaticAdmin;
+        let pub_res = storage
+            .publish_seed_version(
+                "wire",
+                "lib",
+                "original wire",
+                "MIT",
+                "https://github.com/alice/rattle-streaming",
+                &[],
+                "",
+                &ver,
+                Some(&admin),
+            )
+            .expect("db ok");
+        assert!(pub_res.is_ok());
+        assert_eq!(
+            storage.get_seed_repository("wire").unwrap().as_deref(),
+            Some("https://github.com/alice/rattle-streaming")
+        );
+
+        // Yank the only version (which removes the row from `seeds`).
+        let del = storage
+            .delete_seed_or_version("wire", Some("0.1.0"), &admin)
+            .expect("db ok")
+            .expect("auth ok");
+        assert_eq!(del, Some(vec!["0.1.0".to_string()]));
+
+        // Repository lock MUST still resolve to the original repository so a
+        // different repository cannot hijack the name via yank + republish.
+        assert_eq!(
+            storage.get_seed_repository("wire").unwrap().as_deref(),
+            Some("https://github.com/alice/rattle-streaming")
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
