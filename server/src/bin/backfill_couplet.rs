@@ -23,18 +23,35 @@ async fn main() -> anyhow::Result<()> {
     storage.load().await?;
     let all_seeds = storage.list_all_seeds()?;
 
+    let args: Vec<String> = std::env::args().collect();
+    let target_ver = args
+        .iter()
+        .position(|a| a == "--upgrade-to")
+        .and_then(|i| args.get(i + 1))
+        .cloned();
+    let limit: usize = args
+        .iter()
+        .position(|a| a == "--limit")
+        .and_then(|i| args.get(i + 1))
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(usize::MAX);
+
     let targets: Vec<_> = all_seeds
         .iter()
         .filter(|s| s.kind == "lib" && s.owner == "maraca-official")
         .filter_map(|s| {
             let v = s.versions.last()?;
-            if v.verification.proof_tier == "full_spec" && v.verification.couplet_version.is_empty()
-            {
+            let needs_run = match &target_ver {
+                Some(want) => v.verification.couplet_version != *want,
+                None => v.verification.couplet_version.is_empty(),
+            };
+            if v.verification.proof_tier == "full_spec" && needs_run {
                 Some((s.clone(), v.clone()))
             } else {
                 None
             }
         })
+        .take(limit)
         .collect();
 
     println!(
@@ -123,7 +140,7 @@ async fn main() -> anyhow::Result<()> {
         updated.couplet_checked_fns = rep.checked_fns;
         updated.couplet_one_liners = rep.one_liners;
         updated.couplet_couplets = rep.couplets + rep.revised;
-        updated.couplet_impossible = rep.impossible;
+        updated.couplet_impossible = rep.impossible + rep.draft_no_input + rep.draft_no_answer;
         updated.couplet_draft = rep.draft_undecided;
         updated.couplet_findings_json = rep.findings_json();
 
