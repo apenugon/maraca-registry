@@ -444,7 +444,7 @@ fn render_maraca_collection(
 pub async fn maraca_toolchains_page(State(state): State<S>) -> Response {
     let toolchains = state.storage.list_toolchains().unwrap_or_default();
     let title = "Prebuilt Stage-5 Rattle Toolchains — maraca.dev";
-    let desc = "Download SHA-256 verified Stage-5 Rattle and AnTT compiler toolchains for Linux x86_64 and Apple Silicon macOS (aarch64-darwin), or point MARACA_RATTLE_DIR at a local source build.";
+    let desc = "Download SHA-256 verified Stage-5 Rattle and AnTT compiler toolchains for Linux x86_64, Windows x86_64, Apple Silicon macOS (aarch64-darwin), and community WebAssembly (wasm32) backends.";
     let canonical = "https://maraca.dev/toolchains";
     let json_ld = json!({
         "@context": "https://schema.org",

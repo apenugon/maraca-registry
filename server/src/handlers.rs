@@ -1237,6 +1237,10 @@ pub async fn list_toolchains(State(state): State<S>) -> Response {
         .map(|t| {
             let is_macos_arm = t.target == "aarch64-darwin";
             let is_rattle_foundation = t.external_url.contains("rattle-foundation/rattle");
+            let is_wasm_proved = t.target == "wasm32-proved";
+            let is_wasm_sdk = t.target == "wasm32-sdk";
+            let is_wasm_llvm = t.target == "wasm32-llvm";
+            let is_wasm_ygg = t.target == "wasm32-ygg";
             let (build_mode, source_repo, credit, caveat) = if is_rattle_foundation {
                 let is_preview1 = t.version == "0.1.0-preview.1";
                 let notice = if is_preview1 {
@@ -1257,6 +1261,34 @@ pub async fn list_toolchains(State(state): State<S>) -> Response {
                     "https://github.com/rattle-foundation/rattle".to_string(),
                     "Community preview release from Rattle Foundation (rattle-foundation/rattle; independent community project, not affiliated with Anthropic)",
                     notice,
+                )
+            } else if is_wasm_proved {
+                (
+                    "wasm-backend",
+                    "https://github.com/by77er/rattle-wasm".to_string(),
+                    "Proved WebAssembly backend from @by77er (by77er/rattle-wasm v0.1.8, Apache-2.0): lowers Rattle MIR to .wasm with an AnTT soundness theorem & proved Tidy optimizer",
+                    "Requires a Linux x86-64 Rattle 0.1.0 compiler (rattle-0.1.0-x86_64-linux), Node 24, and Python 3. Unaudited personal research project; theorem covers Wasm lowering given a host keeping its contract.",
+                )
+            } else if is_wasm_sdk {
+                (
+                    "wasm-backend",
+                    "https://github.com/RattleNative/rattle-wasm".to_string(),
+                    "Standalone Rattle MIR-to-WebAssembly backend & SDK from RattleNative (RattleNative/rattle-wasm v0.1.0-poc.1, Apache-2.0) with Cloudflare Workers examples",
+                    "Requires a Linux x86-64 Rattle compiler and Node.js. Backend lowering to WebAssembly is tested (native vs Wasm), not covered by Rattle's x86-64 backend proof.",
+                )
+            } else if is_wasm_llvm {
+                (
+                    "wasm-backend",
+                    "https://github.com/midagedev/rattle-wasm-llvm".to_string(),
+                    "Rattle MIR-to-LLVM-to-32-bit-WebAssembly compiler from @midagedev (midagedev/rattle-wasm-llvm, Apache-2.0) for browsers and Node",
+                    "Requires Rattle 0.1.0, LLVM 20+ (wasm64 compiler-rt), and Binaryen 120+. Unofficial, not proved; backend lowering operates outside Rattle's x86-64 proof boundary.",
+                )
+            } else if is_wasm_ygg {
+                (
+                    "wasm-backend",
+                    "https://github.com/mozabes/ygg-rattle-wasm".to_string(),
+                    "Zero-dependency Rattle MIR-to-WebAssembly compiler from @mozabes (mozabes/ygg-rattle-wasm, MIT) with threads, files, sockets, and WebGPU (858/861 Rattle tests passing)",
+                    "Requires Rattle 0.1.0 and Node 22.6+. Rattle's formal backend theorem covers x86-64 output, not Wasm lowering.",
                 )
             } else if is_macos_arm {
                 (

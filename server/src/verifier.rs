@@ -1024,7 +1024,7 @@ impl ServerVerifier {
             build_opts.proved,
             mutation_survived,
             couplet_rep.couplets + couplet_rep.revised,
-            couplet_rep.impossible,
+            couplet_rep.impossible + couplet_rep.draft_no_input + couplet_rep.draft_no_answer,
         );
 
         Ok(Verification {

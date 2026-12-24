@@ -54,15 +54,49 @@ pub struct CoupletReport {
     pub accepted: u64,
     pub draft_undecided: u64,
     pub draft_unsupported: u64,
+    #[serde(default)]
+    pub draft_no_input: u64,
+    #[serde(default)]
+    pub draft_no_answer: u64,
+    #[serde(default)]
+    pub unread_public: u64,
+    #[serde(default)]
+    pub skipped: bool,
     pub findings: Vec<CoupletFinding>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub note: String,
 }
 
 impl CoupletReport {
-    /// Does this crate pass Couplet's highest-tier (`full_spec`) gate?
+    /// Does this crate have zero Couplet refutations / vacuous-or-impossible flags?
+    /// Note: this does NOT claim every function is ONE-LINER when `DRAFT (unsupported)` or
+    /// `unread_public > 0` is present; use [`Self::is_strict_couplet_pass`] for a full Couplet pass.
     pub fn passes_highest_tier(&self) -> bool {
-        self.couplets == 0 && self.impossible == 0 && self.revised == 0
+        self.couplets == 0
+            && self.impossible == 0
+            && self.revised == 0
+            && self.draft_no_input == 0
+            && self.draft_no_answer == 0
+    }
+
+    /// Strict Couplet gate per `notrabbits/rattle-couplet/docs/json.md#as-a-gate-for-other-peoples-crates`:
+    /// Couplet ran without error/skip, read every public function (`unread_public == 0`), checked at
+    /// least one function, and proved 100% of them `ONE-LINER` (zero `DRAFT`, `COUPLET`, `REVISED`,
+    /// `WRITER'S BLOCK`).
+    pub fn is_strict_couplet_pass(&self) -> bool {
+        self.ran
+            && !self.skipped
+            && self.note.is_empty()
+            && self.unread_public == 0
+            && self.checked_fns > 0
+            && self.one_liners == self.checked_fns
+            && self.couplets == 0
+            && self.impossible == 0
+            && self.revised == 0
+            && self.draft_undecided == 0
+            && self.draft_unsupported == 0
+            && self.draft_no_input == 0
+            && self.draft_no_answer == 0
     }
 
     pub fn findings_json(&self) -> String {
@@ -92,7 +126,7 @@ pub fn parse_couplet_json(raw: &str) -> Result<CoupletReport, String> {
         version: v
             .get("version")
             .and_then(|x| x.as_str())
-            .unwrap_or("0.6.0")
+            .unwrap_or("0.7.0")
             .to_string(),
         ..Default::default()
     };
@@ -110,6 +144,7 @@ pub fn parse_couplet_json(raw: &str) -> Result<CoupletReport, String> {
     for cr in crates {
         if let Some(skip) = cr.get("skipped").and_then(|x| x.as_str()) {
             if !skip.is_empty() {
+                rep.skipped = true;
                 rep.note = format!("skipped: {skip}");
             }
         }
@@ -117,6 +152,9 @@ pub fn parse_couplet_json(raw: &str) -> Result<CoupletReport, String> {
             if !err.is_empty() {
                 rep.note = format!("error: {err}");
             }
+        }
+        if let Some(unread) = cr.get("unread_public").and_then(|x| x.as_u64()) {
+            rep.unread_public += unread;
         }
         let Some(fns) = cr.get("functions").and_then(|x| x.as_array()) else {
             continue;
@@ -181,6 +219,14 @@ pub fn parse_couplet_json(raw: &str) -> Result<CoupletReport, String> {
                 _ => {
                     if reason == "unsupported" {
                         rep.draft_unsupported += 1;
+                    } else if reason == "no_input" {
+                        rep.checked_fns += 1;
+                        rep.draft_no_input += 1;
+                        rep.draft_undecided += 1;
+                    } else if reason == "no_answer" {
+                        rep.checked_fns += 1;
+                        rep.draft_no_answer += 1;
+                        rep.draft_undecided += 1;
                     } else {
                         rep.checked_fns += 1;
                         rep.draft_undecided += 1;
@@ -256,7 +302,10 @@ pub async fn run_server_couplet(
         return CoupletReport::default();
     }
 
-    // Copy src/, specs/, proofs/, lemmas/, couplet.ledger.json (if any) from verified workspace.
+    // Copy src/, specs/, proofs/, lemmas/ from verified workspace.
+    // SECURITY: NEVER copy an uploader-supplied `couplet.ledger.json` — per Couplet's
+    // gate rules (`docs/json.md#as-a-gate-for-other-peoples-crates`), `COUPLET_LEDGER`
+    // must always be server-controlled so an author cannot self-accept loose contracts.
     for sub in ["src", "specs", "proofs", "lemmas"] {
         let src_sub = workspace.join(sub);
         if src_sub.is_dir() {
@@ -266,9 +315,6 @@ pub async fn run_server_couplet(
             }
         }
     }
-    let ledger_src = workspace.join("couplet.ledger.json");
-    let has_ledger = ledger_src.is_file()
-        && fs::copy(&ledger_src, stage_root.join("couplet.ledger.json")).is_ok();
 
     // Stage any registry dependencies as sibling subpackages inside stage_root/deps/<dep>.
     let stage_rel_prefix = format!(
@@ -330,19 +376,15 @@ pub async fn run_server_couplet(
         .arg("--no-fail")
         .arg(&stage_root)
         .current_dir(&couplet_dir)
+        .env("COUPLET_LEDGER", stage_root.join(".maraca-server-ledger.json"))
         .kill_on_drop(true);
-    if has_ledger {
-        cmd.env("COUPLET_LEDGER", stage_root.join("couplet.ledger.json"));
-    } else {
-        cmd.env("COUPLET_LEDGER", stage_root.join(".no-ledger.json"));
-    }
 
     let report = match tokio::time::timeout(timeout, cmd.output()).await {
         Ok(Ok(out)) => {
             let stdout = String::from_utf8_lossy(&out.stdout).to_string();
             parse_couplet_json(&stdout).unwrap_or_else(|e| CoupletReport {
                 ran: true,
-                version: "0.6.0".to_string(),
+                version: "0.7.0".to_string(),
                 note: e,
                 ..Default::default()
             })
@@ -354,7 +396,7 @@ pub async fn run_server_couplet(
         },
         Err(_) => CoupletReport {
             ran: true,
-            version: "0.6.0".to_string(),
+            version: "0.7.0".to_string(),
             note: format!("couplet timed out after {}s", timeout.as_secs()),
             ..Default::default()
         },
