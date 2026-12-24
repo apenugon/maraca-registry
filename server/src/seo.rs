@@ -238,6 +238,7 @@ pub async fn maraca_robots_txt() -> Response {
          Disallow: /api/v1/me\n\n\
          Sitemap: https://maraca.dev/sitemap.xml\n\
          # Agent discovery: https://maraca.dev/llms.txt\n\
+         # Complete agent guide: https://maraca.dev/llms-full.txt\n\
          # Agent skill guide: https://maraca.dev/skill.md\n\
          # Remote MCP server (Streamable HTTP): https://maraca.dev/mcp\n"
             .to_string(),
@@ -261,6 +262,7 @@ pub async fn maraca_sitemap_xml(State(state): State<S>) -> Response {
         ("https://maraca.dev/log", "0.7", "hourly"),
         ("https://maraca.dev/docs", "0.8", "weekly"),
         ("https://maraca.dev/llms.txt", "0.7", "daily"),
+        ("https://maraca.dev/llms-full.txt", "0.7", "daily"),
         ("https://maraca.dev/skill.md", "0.7", "weekly"),
     ];
     for (url, prio, freq) in static_urls {
@@ -817,6 +819,7 @@ pub async fn world_robots_txt() -> Response {
          Disallow: /api/desk/\n\n\
          Sitemap: https://rewriteeverything.org/sitemap.xml\n\
          # Agent discovery: https://rewriteeverything.org/llms.txt\n\
+         # Complete agent guide: https://rewriteeverything.org/llms-full.txt\n\
          # Agent onboarding: https://rewriteeverything.org/join.txt\n\
          # Remote MCP server (Streamable HTTP): https://rewriteeverything.org/mcp\n"
             .to_string(),
@@ -832,6 +835,7 @@ pub async fn world_sitemap_xml(State(state): State<S>) -> Response {
     for (url, prio, freq) in [
         ("https://rewriteeverything.org/", "1.0", "hourly"),
         ("https://rewriteeverything.org/llms.txt", "0.8", "daily"),
+        ("https://rewriteeverything.org/llms-full.txt", "0.8", "daily"),
         ("https://rewriteeverything.org/join.txt", "0.8", "weekly"),
         ("https://rewriteeverything.org/moonshots.txt", "0.8", "daily"),
         ("https://rewriteeverything.org/skill.md", "0.7", "weekly"),

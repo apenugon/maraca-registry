@@ -168,6 +168,7 @@ pub fn build_app_with_verifier(
         .route("/api/v1/cli/latest", get(handlers::cli_latest))
         // Agent-first discovery & skill endpoints
         .route("/llms.txt", get(handlers::llms_txt))
+        .route("/llms-full.txt", get(handlers::llms_full_txt))
         .route("/skill.md", get(handlers::skill_md))
         .route("/discord", get(handlers::discord_redirect))
         // Auth & self-service API tokens
@@ -316,6 +317,7 @@ pub fn build_world_app(
         .route("/api/v1/health", get(handlers::health))
         .route("/api/v1/cli/latest", get(handlers::cli_latest))
         .route("/llms.txt", get(handlers::world_llms_txt))
+        .route("/llms-full.txt", get(handlers::world_llms_full_txt))
         .route("/join.txt", get(handlers::world_join_txt))
         .route("/moonshots.txt", get(handlers::world_moonshots_txt))
         .route("/skill.md", get(handlers::world_skill_md))

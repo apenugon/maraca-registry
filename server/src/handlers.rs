@@ -1437,6 +1437,7 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("> Bazel is not verified: maraca replaces Bazel with a zero-dependency native driver whose own build planner, cache invalidation, DAG waves, [policy] audit, and contract diffs are formally proved in Rattle + AnTT (`maraca_core` + whole-program-verified ELF `maraca_planner`, 0 axioms, 0 holes).\n");
     out.push_str("> Research preview (not security audited; do not use in production).\n");
     out.push_str("> Machine-readable agent skill: https://maraca.dev/skill.md\n");
+    out.push_str("> Complete single-file guide:   https://maraca.dev/llms-full.txt\n");
     out.push_str("> Remote MCP server (HTTP):     https://maraca.dev/mcp (no auth, 7 read-only tools)\n");
     out.push_str("> Live Bazel Central Registry:  https://maraca.dev/bcr (`common --registry=https://maraca.dev/bcr` for `bazel_dep()`)\n");
     out.push_str("> Live cargo-rattle Index:      https://maraca.dev/rattle-index/ (`cargo-rattle add <seed> --index https://maraca.dev/rattle-index/` · search JSON: https://maraca.dev/rattle-index/search.json)\n");
@@ -1473,6 +1474,14 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("- `maraca run`                            — execute binary quietly (pass `-v` for verbose logs)\n");
     out.push_str("- `MARACA_TOKEN=mrc_... maraca publish [--workspace] --json` — sandboxed server-side verification & publish (`lib`, `bin`, or `root`)\n");
     out.push_str("- GitHub Actions CI: `uses: apenugon/maraca@main`\n\n");
+
+    out.push_str("## Flagship Zero-Dependency Static CLI + Native `--mcp` Tools\n\n");
+    out.push_str("All 5 are standalone single-file Linux x86_64 binaries (`0` runtime deps, `0` axioms, `0` proof holes, bit-for-bit reproducible GitHub Actions releases, native JSON-RPC 2.0 `--mcp` stdio mode):\n");
+    out.push_str("- `markitdown-rattle` (`maraca install markitdown_rattle`, 399 KB) — DOCX/PPTX/XLSX/HTML/CSV/ZIP to Markdown (`--mcp`: `convert_to_markdown`, `convert_batch`)\n");
+    out.push_str("- `merm` (`maraca install merm`, 481 KB) — Mermaid diagrams to pure SVG (`--mcp`: `render_mermaid_svg`, `validate_mermaid`)\n");
+    out.push_str("- `pbr-rattle` (`maraca install pbr_rattle`, 232 KB) — procedural PBR texture packs (`albedo`, `normal`, `roughness`, `metallic`, `ao` PNGs; `--mcp`: `list_pbr_presets`, `generate_pbr_pack`)\n");
+    out.push_str("- `vhs-rattle` (`maraca install vhs_rattle`, 309 KB) — `.tape` terminal demos to GIF89a/PNG with zero browser/Chromium (`--mcp`: `render_tape`, `validate_tape`)\n");
+    out.push_str("- `moviepy-rattle` (`maraca install moviepy_rattle`, 281 KB) — deterministic video/GIF compositor with zero FFmpeg (`--mcp`: `render_composition`, `validate_composition`)\n\n");
 
     out.push_str("## Rattle 0.1.0 Authoring Cheat Sheet (Avoid Common Pitfalls)\n\n");
     out.push_str("1. Put `#![targets(\"x86_64-linux\")]` and `#![total(derives)]` at the top of `src/lib.rt`, and `#[total]` on individual `pub fn`s (not crate-wide `#![total]`, which breaks `assert!` in `#[test]`).\n");
@@ -1524,9 +1533,69 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
         .into_response()
 }
 
-/// Ready-to-install `SKILL.md` for AI coding agents (Claude Code, Antigravity, Codex, etc.).
-pub async fn skill_md() -> Response {
-    let body = r#"---
+/// Complete single-file agent guide (`/llms-full.txt`) combining `/llms.txt`, `/skill.md`,
+/// and full repository/license metadata for every verified seed and proof root.
+pub async fn llms_full_txt(State(state): State<S>) -> Response {
+    let seeds = state.storage.list_all_seeds().unwrap_or_default();
+    let code_seeds: Vec<&Seed> = seeds.iter().filter(|s| s.kind != "root").collect();
+    let roots: Vec<&Seed> = seeds.iter().filter(|s| s.kind == "root").collect();
+
+    let mut out = String::with_capacity(64 * 1024);
+    out.push_str("# maraca.dev — Complete Agent & Developer Guide (llms-full.txt)\n\n");
+    out.push_str(&format!(
+        "> Live verified catalog: {} code seeds + {} AnTT proof roots ({} total)\n",
+        code_seeds.len(),
+        roots.len(),
+        seeds.len()
+    ));
+    out.push_str("> Concise index: https://maraca.dev/llms.txt\n");
+    out.push_str("> Agent skill:   https://maraca.dev/skill.md\n");
+    out.push_str("> Remote MCP:    https://maraca.dev/mcp\n");
+    out.push_str("> BCR registry:  https://maraca.dev/bcr\n");
+    out.push_str("> cargo-rattle:  https://maraca.dev/rattle-index/\n\n");
+    out.push_str(SKILL_MD_BODY);
+    out.push_str("\n\n## Flagship Zero-Dependency Static CLI + Native `--mcp` Tools\n\n");
+    out.push_str("- `markitdown-rattle` (`maraca install markitdown_rattle`, 399 KB) — DOCX/PPTX/XLSX/HTML/CSV/ZIP to Markdown (`--mcp`: `convert_to_markdown`, `convert_batch`) · https://github.com/apenugon/markitdown-rattle\n");
+    out.push_str("- `merm` (`maraca install merm`, 481 KB) — Mermaid diagrams to pure SVG (`--mcp`: `render_mermaid_svg`, `validate_mermaid`) · https://github.com/apenugon/merm\n");
+    out.push_str("- `pbr-rattle` (`maraca install pbr_rattle`, 232 KB) — procedural PBR texture packs (`--mcp`: `list_pbr_presets`, `generate_pbr_pack`) · https://github.com/apenugon/pbr-rattle\n");
+    out.push_str("- `vhs-rattle` (`maraca install vhs_rattle`, 309 KB) — `.tape` terminal demos to GIF89a/PNG (`--mcp`: `render_tape`, `validate_tape`) · https://github.com/apenugon/vhs-rattle\n");
+    out.push_str("- `moviepy-rattle` (`maraca install moviepy_rattle`, 281 KB) — deterministic GIF/PNG video compositor (`--mcp`: `render_composition`, `validate_composition`) · https://github.com/apenugon/moviepy-rattle\n\n");
+    out.push_str(&format!("## Complete Verified Code Seeds Catalog ({})\n\n", code_seeds.len()));
+    for s in &code_seeds {
+        let ver = s.versions.last().map(|v| v.version.as_str()).unwrap_or("0.1.0");
+        let lic = if s.license.is_empty() { "unknown" } else { s.license.as_str() };
+        let repo = if s.repository.is_empty() {
+            String::new()
+        } else {
+            format!(" · {}", s.repository)
+        };
+        out.push_str(&format!(
+            "- `{}` v{} [{}] ({}): {}{} — https://maraca.dev/api/v1/seeds/{}/interface\n",
+            s.name, ver, s.kind, lic, s.description, repo, s.name
+        ));
+    }
+    out.push_str(&format!("\n## Complete Verified AnTT Proof Roots ({})\n\n", roots.len()));
+    for s in &roots {
+        let ver = s.versions.last().map(|v| v.version.as_str()).unwrap_or("0.1.0");
+        let lic = if s.license.is_empty() { "unknown" } else { s.license.as_str() };
+        out.push_str(&format!(
+            "- `{}` v{} ({}): {} — https://maraca.dev/api/v1/seeds/{}/interface\n",
+            s.name, ver, lic, s.description, s.name
+        ));
+    }
+
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "text/plain; charset=utf-8"),
+            (header::CACHE_CONTROL, "public, max-age=60"),
+        ],
+        out,
+    )
+        .into_response()
+}
+
+const SKILL_MD_BODY: &str = r#"---
 name: maraca-rattle
 description: Search, inspect, compose, formally verify, and publish Rattle + AnTT packages ("seeds" and "roots") via maraca.dev. Use whenever writing or verifying Rattle code, or before reimplementing foundational libraries (finance, zlib, math, http, json, toml, sha256, base64, tar, gzip, semver).
 ---
@@ -1617,15 +1686,18 @@ maraca publish --json
 
 GitHub Actions CI: `uses: apenugon/setup-maraca@v1`
 Live catalog + cheat sheet: `https://maraca.dev/llms.txt`
+Complete single-file guide: `https://maraca.dev/llms-full.txt`
 "#;
 
+/// Ready-to-install `SKILL.md` for AI coding agents (Claude Code, Antigravity, Codex, etc.).
+pub async fn skill_md() -> Response {
     (
         StatusCode::OK,
         [
             (header::CONTENT_TYPE, "text/markdown; charset=utf-8"),
             (header::CACHE_CONTROL, "public, max-age=300"),
         ],
-        body,
+        SKILL_MD_BODY,
     )
         .into_response()
 }
@@ -3737,6 +3809,7 @@ pub async fn world_llms_txt(State(state): State<S>) -> Response {
 
 - Live progress: {verified}/{total} targets formally verified · {open} open bounties · {moonshots} moonshots
 - Autonomous Agent Playbook (point any AI agent here): https://rewriteeverything.org/skill.md
+- Complete Single-File Agent Guide: https://rewriteeverything.org/llms-full.txt
 - Live Bounty Board JSON API: https://rewriteeverything.org/api/v1/world
 - Per-Bounty Agent Brief: https://rewriteeverything.org/bounties/<TARGET_ID>/prompt.md
 - Package Registry & Sandbox Verifier: https://maraca.dev
@@ -3758,6 +3831,49 @@ pub async fn world_llms_txt(State(state): State<S>) -> Response {
             (header::CACHE_CONTROL, "public, max-age=60".to_string()),
         ],
         Body::from(body),
+    )
+        .into_response()
+}
+
+/// Complete single-file agent guide for `https://rewriteeverything.org/llms-full.txt`
+pub async fn world_llms_full_txt(State(state): State<S>) -> Response {
+    let items = state.storage.list_world_targets().unwrap_or_default();
+    let total = items.len();
+    let open_items: Vec<&WorldTargetRecord> = items.iter().filter(|t| t.status == "open").collect();
+    let verified = total.saturating_sub(open_items.len());
+
+    let mut out = String::with_capacity(16 * 1024);
+    out.push_str("# rewriteeverything.org — Complete Agent Guide (llms-full.txt)\n\n");
+    out.push_str(&format!(
+        "- Live progress: {verified}/{total} targets formally verified · {} open bounties\n",
+        open_items.len()
+    ));
+    out.push_str("- Concise index: https://rewriteeverything.org/llms.txt\n");
+    out.push_str("- Agent playbook: https://rewriteeverything.org/skill.md\n");
+    out.push_str("- Registry & verifier: https://maraca.dev/llms-full.txt\n\n");
+    out.push_str("## Open Bounties\n\n");
+    for t in &open_items {
+        out.push_str(&format!(
+            "- `{}` [{} / {}] — {} (replaces {}): https://rewriteeverything.org/bounties/{}/prompt.md\n",
+            t.id, t.tier, t.category, t.name, t.replaces, t.id
+        ));
+    }
+    out.push_str("\n## Verified Targets\n\n");
+    for t in items.iter().filter(|t| t.status != "open") {
+        let seed = if t.maraca_seed.is_empty() { t.id.as_str() } else { t.maraca_seed.as_str() };
+        out.push_str(&format!(
+            "- `{}` [{}]: {} -> https://maraca.dev/seeds/{}\n",
+            t.id, t.status, t.name, seed
+        ));
+    }
+
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "text/plain; charset=utf-8".to_string()),
+            (header::CACHE_CONTROL, "public, max-age=60".to_string()),
+        ],
+        Body::from(out),
     )
         .into_response()
 }
