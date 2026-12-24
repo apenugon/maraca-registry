@@ -112,6 +112,7 @@ async fn main() -> anyhow::Result<()> {
             }
         }
 
+        let empty_dep_crates = BTreeMap::new();
         let rep = run_server_couplet(
             &rattle_dir,
             &ws,
@@ -119,6 +120,7 @@ async fn main() -> anyhow::Result<()> {
             &seed.kind,
             &direct_dep_names,
             &all_deps,
+            &empty_dep_crates,
             false,
             false,
             Duration::from_secs(75),

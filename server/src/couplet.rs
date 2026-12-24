@@ -283,6 +283,7 @@ pub async fn run_server_couplet(
     kind: &str,
     direct_deps: &[String],
     all_deps: &BTreeMap<String, PathBuf>,
+    dep_crate_names: &BTreeMap<String, String>,
     const_eval: bool,
     no_std: bool,
     timeout: Duration,
@@ -332,10 +333,14 @@ pub async fn run_server_couplet(
                 let _ = copy_dir_recursive(&s, &dep_dest.join(sub));
             }
         }
+        let dep_crate = dep_crate_names
+            .get(dep_name)
+            .map(|s| s.as_str())
+            .unwrap_or(dep_name.as_str());
         let dep_build = format!(
             "load(\"//bazel:rules.bzl\", \"rattle_library\")\n\
              package(default_visibility = [\"//visibility:public\"])\n\
-             rattle_library(\n    name = \"{dep_name}\",\n    deps = [\"//library/std\"],\n)\n"
+             rattle_library(\n    name = \"{dep_crate}\",\n    deps = [\"//library/std\"],\n)\n"
         );
         let _ = fs::write(dep_dest.join("BUILD.bazel"), dep_build);
     }
@@ -360,7 +365,11 @@ pub async fn run_server_couplet(
     }
     for d in direct_deps {
         if all_deps.contains_key(d) {
-            build.push_str(&format!("        \"{stage_rel_prefix}/deps/{d}:{d}\",\n"));
+            let dep_crate = dep_crate_names
+                .get(d)
+                .map(|s| s.as_str())
+                .unwrap_or(d.as_str());
+            build.push_str(&format!("        \"{stage_rel_prefix}/deps/{d}:{dep_crate}\",\n"));
         }
     }
     build.push_str("    ],\n)\n");

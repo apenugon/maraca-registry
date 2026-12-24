@@ -838,19 +838,27 @@ impl ServerVerifier {
         let all_seeds = storage
             .list_all_seeds()
             .map_err(|e| ValidationError::new(format!("loading registry deps failed: {e}")))?;
-        let resolved_deps = self
+        let (resolved_deps, dep_crate_names) = self
             .stage_registry_deps(storage, &all_seeds, deps, &deps_root)
             .await?;
+
+        let effective_crate_name = build_opts
+            .crate_name
+            .as_deref()
+            .unwrap_or(name)
+            .to_string();
 
         // Generate clean, strictly controlled Bazel workspace files.
         let include_tests = kind != "root" && has_rattle_tests(&workspace);
         self.write_clean_bazel_files(
             &workspace,
             name,
+            &effective_crate_name,
             version,
             kind,
             deps,
             &resolved_deps,
+            &dep_crate_names,
             include_tests,
             &build_opts,
         )?;
@@ -1001,7 +1009,7 @@ impl ServerVerifier {
                 &output_base,
                 &disk_cache,
                 &workspace,
-                name,
+                &effective_crate_name,
                 3,
                 Duration::from_secs(25),
             )
@@ -1024,10 +1032,11 @@ impl ServerVerifier {
             crate::couplet::run_server_couplet(
                 &self.rattle_dir,
                 &workspace,
-                name,
+                &effective_crate_name,
                 kind,
                 &direct_dep_names,
                 &resolved_deps,
+                &dep_crate_names,
                 build_opts.const_eval,
                 build_opts.no_std,
                 Duration::from_secs(90),
@@ -1110,8 +1119,10 @@ impl ServerVerifier {
         all_seeds: &[Seed],
         root_deps: &[Dependency],
         deps_root: &Path,
-    ) -> std::result::Result<BTreeMap<String, PathBuf>, ValidationError> {
+    ) -> std::result::Result<(BTreeMap<String, PathBuf>, BTreeMap<String, String>), ValidationError> {
         let mut staged: BTreeMap<String, PathBuf> = BTreeMap::new();
+        let mut dep_crate_names: BTreeMap<String, String> = BTreeMap::new();
+        let mut pending_builds: Vec<(String, String, PathBuf, SeedBuildOpts, Vec<String>)> = Vec::new();
         let mut queue: VecDeque<String> = VecDeque::new();
         for d in root_deps {
             if !d.optional {
@@ -1149,7 +1160,7 @@ impl ServerVerifier {
                 .map_err(|e| ValidationError::new(format!("mkdir dep failed: {e}")))?;
             safe_extract_tarball(&blob_bytes, &dep_dir, true)?;
 
-            // Write clean MODULE.bazel + BUILD.bazel for this verified dependency.
+            // Write clean MODULE.bazel for this verified dependency.
             let sub_deps: Vec<String> = latest
                 .dependencies
                 .iter()
@@ -1168,6 +1179,12 @@ impl ServerVerifier {
                 .map_err(|e| ValidationError::new(format!("writing dep MODULE.bazel: {e}")))?;
 
             let dep_opts = read_seed_build_opts(&dep_dir);
+            let dep_crate = dep_opts
+                .crate_name
+                .clone()
+                .unwrap_or_else(|| seed.name.clone());
+            dep_crate_names.insert(seed.name.clone(), dep_crate);
+
             let bazel_sub_deps: Vec<String> = if seed.kind == "root" {
                 sub_deps.clone()
             } else {
@@ -1183,24 +1200,45 @@ impl ServerVerifier {
                     .cloned()
                     .collect()
             };
+            staged.insert(seed.name.clone(), dep_dir.clone());
+            pending_builds.push((seed.name.clone(), seed.kind.clone(), dep_dir, dep_opts, bazel_sub_deps));
+        }
+
+        // Pass 2: render every dependency's BUILD.bazel now that all dep crate_names are known.
+        for (pkg_name, seed_kind, dep_dir, dep_opts, bazel_sub_deps) in pending_builds {
+            let own_crate = dep_crate_names
+                .get(&pkg_name)
+                .map(|s| s.as_str())
+                .unwrap_or(&pkg_name);
+            let sub_targets: Vec<(String, String)> = bazel_sub_deps
+                .into_iter()
+                .map(|sd| {
+                    let cn = dep_crate_names
+                        .get(&sd)
+                        .cloned()
+                        .unwrap_or_else(|| sd.clone());
+                    (sd, cn)
+                })
+                .collect();
             let dep_build =
-                render_clean_build_bazel(&seed.name, &seed.kind, &bazel_sub_deps, false, &dep_opts);
+                render_clean_build_bazel(own_crate, &seed_kind, &sub_targets, false, &dep_opts);
             fs::write(dep_dir.join("BUILD.bazel"), dep_build)
                 .map_err(|e| ValidationError::new(format!("writing dep BUILD.bazel: {e}")))?;
-
-            staged.insert(seed.name.clone(), dep_dir);
         }
-        Ok(staged)
+        Ok((staged, dep_crate_names))
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn write_clean_bazel_files(
         &self,
         workspace: &Path,
         name: &str,
+        crate_name: &str,
         version: &str,
         kind: &str,
         direct_deps: &[Dependency],
         all_deps: &BTreeMap<String, PathBuf>,
+        dep_crate_names: &BTreeMap<String, String>,
         include_tests: bool,
         build_opts: &SeedBuildOpts,
     ) -> std::result::Result<(), ValidationError> {
@@ -1224,7 +1262,7 @@ impl ServerVerifier {
         fs::write(workspace.join("MODULE.bazel"), module)
             .map_err(|e| ValidationError::new(format!("writing MODULE.bazel: {e}")))?;
 
-        let direct_names: Vec<String> = direct_deps
+        let direct_targets: Vec<(String, String)> = direct_deps
             .iter()
             .filter(|d| !d.optional)
             .filter(|d| {
@@ -1234,9 +1272,16 @@ impl ServerVerifier {
                         .map(|p| is_root_seed_dir(p))
                         .unwrap_or(false)
             })
-            .map(|d| d.name.clone())
+            .map(|d| {
+                let cn = dep_crate_names
+                    .get(&d.name)
+                    .cloned()
+                    .unwrap_or_else(|| d.name.clone());
+                (d.name.clone(), cn)
+            })
             .collect();
-        let build = render_clean_build_bazel(name, kind, &direct_names, include_tests, build_opts);
+        let build =
+            render_clean_build_bazel(crate_name, kind, &direct_targets, include_tests, build_opts);
         fs::write(workspace.join("BUILD.bazel"), build)
             .map_err(|e| ValidationError::new(format!("writing BUILD.bazel: {e}")))?;
 
@@ -1294,6 +1339,9 @@ struct SeedBuildOpts {
     o3: bool,
     proved: bool,
     no_std: bool,
+    /// Optional Rattle crate / Bazel target name when distinct from registry package `name`
+    /// (so `myproj_grid` can expose Rattle crate & AnTT namespace `Rattle.grid` unmodified).
+    crate_name: Option<String>,
 }
 
 impl Default for SeedBuildOpts {
@@ -1303,11 +1351,26 @@ impl Default for SeedBuildOpts {
             o3: false,
             proved: true,
             no_std: false,
+            crate_name: None,
         }
     }
 }
 
-/// Read safe boolean build flags (`const_eval`, `o3`, `proved`, `no_std`) from `maraca.toml` (or legacy `Seed.toml`).
+fn is_valid_crate_ident(s: &str) -> bool {
+    if s.is_empty() || s.len() > 64 {
+        return false;
+    }
+    let mut chars = s.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    if !(first.is_ascii_alphabetic() || first == '_') {
+        return false;
+    }
+    chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// Read safe build flags (`const_eval`, `o3`, `proved`, `no_std`, `crate_name`) from `maraca.toml` (or legacy `Seed.toml`).
 fn read_seed_build_opts(dir: &Path) -> SeedBuildOpts {
     let mut opts = SeedBuildOpts::default();
     let text = match fs::read_to_string(dir.join("maraca.toml"))
@@ -1342,6 +1405,12 @@ fn read_seed_build_opts(dir: &Path) -> SeedBuildOpts {
                 ("proved", "true") | ("require_proved", "true") => opts.proved = true,
                 ("no_std", "true") => opts.no_std = true,
                 ("no_std", "false") => opts.no_std = false,
+                ("crate_name", raw_val) => {
+                    let unquoted = raw_val.trim_matches('"').trim_matches('\'');
+                    if is_valid_crate_ident(unquoted) {
+                        opts.crate_name = Some(unquoted.to_string());
+                    }
+                }
                 _ => {}
             }
         }
@@ -1367,7 +1436,7 @@ fn is_root_seed_dir(dir: &Path) -> bool {
 fn render_clean_build_bazel(
     name: &str,
     kind: &str,
-    dep_names: &[String],
+    dep_targets: &[(String, String)],
     include_tests: bool,
     opts: &SeedBuildOpts,
 ) -> String {
@@ -1379,8 +1448,8 @@ fn render_clean_build_bazel(
             "antt_library(\n    name = \"{}\",\n    folder = \"{}\",\n    deps = [\n",
             name, name
         ));
-        for d in dep_names {
-            out.push_str(&format!("        \"@{}//:{}\",\n", d, d));
+        for (pkg, target) in dep_targets {
+            out.push_str(&format!("        \"@{}//:{}\",\n", pkg, target));
         }
         out.push_str("    ],\n)\n");
         out
@@ -1415,8 +1484,8 @@ fn render_clean_build_bazel(
         if !opts.no_std {
             out.push_str("        \"@rattle//library/std\",\n");
         }
-        for d in dep_names {
-            out.push_str(&format!("        \"@{}//:{}\",\n", d, d));
+        for (pkg, target) in dep_targets {
+            out.push_str(&format!("        \"@{}//:{}\",\n", pkg, target));
         }
         out.push_str("    ],\n)\n");
         if include_tests {
@@ -1509,5 +1578,36 @@ axiom real_cheat : Nat
         }
         let err = inspect_seed_tarball("lib", &tar_buf).unwrap_err();
         assert!(err.message.contains("maraca init"));
+    }
+
+    #[test]
+    fn seed_build_opts_reads_valid_crate_name_and_renders_aliased_deps() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join("maraca.toml"),
+            "[seed]\nname = \"myproj_grid\"\ncrate_name = \"grid\"\nversion = \"0.1.0\"\n",
+        )
+        .unwrap();
+        let opts = read_seed_build_opts(dir.path());
+        assert_eq!(opts.crate_name.as_deref(), Some("grid"));
+
+        let build = render_clean_build_bazel(
+            opts.crate_name.as_deref().unwrap(),
+            "lib",
+            &[("myproj_core".to_string(), "core".to_string())],
+            true,
+            &opts,
+        );
+        assert!(build.contains("rattle_library(\n    name = \"grid\","));
+        assert!(build.contains("\"@myproj_core//:core\""));
+        assert!(build.contains("name = \"grid_test\""));
+
+        // Reject invalid crate_name values
+        fs::write(
+            dir.path().join("maraca.toml"),
+            "[seed]\nname = \"bad\"\ncrate_name = \"../evil\"\n",
+        )
+        .unwrap();
+        assert_eq!(read_seed_build_opts(dir.path()).crate_name, None);
     }
 }
