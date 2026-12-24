@@ -407,6 +407,11 @@ impl Storage {
             "INSERT OR IGNORE INTO meta (key, value) VALUES ('total_downloads', '0')",
             [],
         )?;
+        let _ = conn.execute(
+            "INSERT OR IGNORE INTO seed_repo_locks (name, repository, locked_at)
+             SELECT name, repository, updated_at FROM seeds WHERE TRIM(repository) != ''",
+            [],
+        );
         Self::backfill_transparency_log_if_empty(&mut conn)?;
 
         let mut guard = self
