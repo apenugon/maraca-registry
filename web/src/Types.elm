@@ -206,6 +206,8 @@ type alias Verification =
     , couplet_one_liners : Int
     , couplet_couplets : Int
     , couplet_impossible : Int
+    , rattle_guard_version : String
+    , rattle_guard_blocking : Int
     , proof_tier : String
     , proof_tier_label : String
     , best_speedup_x : Maybe Float
@@ -575,6 +577,8 @@ verificationDecoder =
         |> andMap (Json.oneOf [ Json.field "couplet_one_liners" Json.int, Json.succeed 0 ])
         |> andMap (Json.oneOf [ Json.field "couplet_couplets" Json.int, Json.succeed 0 ])
         |> andMap (Json.oneOf [ Json.field "couplet_impossible" Json.int, Json.succeed 0 ])
+        |> andMap (Json.oneOf [ Json.field "rattle_guard_version" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "rattle_guard_blocking" Json.int, Json.succeed 0 ])
         |> andMap (Json.oneOf [ Json.field "proof_tier" Json.string, Json.succeed "" ])
         |> andMap (Json.oneOf [ Json.field "proof_tier_label" Json.string, Json.succeed "" ])
         |> andMap (Json.oneOf [ Json.field "best_speedup_x" (Json.nullable Json.float), Json.succeed Nothing ])

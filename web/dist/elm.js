@@ -1858,8 +1858,8 @@ var _Platform_worker = F4(function(impl, flagDecoder, debugMetadata, args)
 		flagDecoder,
 		args,
 		impl.cq,
-		impl.du,
-		impl.db,
+		impl.dw,
+		impl.dd,
 		function() { return function() {} }
 	);
 });
@@ -3944,10 +3944,10 @@ var _Browser_element = _Debugger_element || F4(function(impl, flagDecoder, debug
 		flagDecoder,
 		args,
 		impl.cq,
-		impl.du,
-		impl.db,
+		impl.dw,
+		impl.dd,
 		function(sendToApp, initialModel) {
-			var view = impl.dE;
+			var view = impl.dG;
 			/**/
 			var domNode = args['node'];
 			//*/
@@ -3980,11 +3980,11 @@ var _Browser_document = _Debugger_document || F4(function(impl, flagDecoder, deb
 		flagDecoder,
 		args,
 		impl.cq,
-		impl.du,
-		impl.db,
+		impl.dw,
+		impl.dd,
 		function(sendToApp, initialModel) {
 			var divertHrefToApp = impl.aA && impl.aA(sendToApp)
-			var view = impl.dE;
+			var view = impl.dG;
 			var title = _VirtualDom_doc.title;
 			var bodyNode = _VirtualDom_doc.body;
 			var currNode = _VirtualDom_virtualize(bodyNode);
@@ -4088,9 +4088,9 @@ function _Browser_application(impl)
 		{
 			return A3(impl.cq, flags, _Browser_getUrl(), key);
 		},
-		dE: impl.dE,
-		du: impl.du,
-		db: impl.db
+		dG: impl.dG,
+		dw: impl.dw,
+		dd: impl.dd
 	});
 }
 
@@ -4437,8 +4437,8 @@ function _Http_toMetadata(xhr)
 {
 	return {
 		f: xhr.responseURL,
-		c7: xhr.status,
-		c8: xhr.statusText,
+		c9: xhr.status,
+		da: xhr.statusText,
 		L: _Http_parseHeaders(xhr.getAllResponseHeaders())
 	};
 }
@@ -4534,14 +4534,14 @@ function _Http_track(router, xhr, tracker)
 	xhr.upload.addEventListener('progress', function(event) {
 		if (xhr.c) { return; }
 		_Scheduler_rawSpawn(A2($elm$core$Platform$sendToSelf, router, _Utils_Tuple2(tracker, $elm$http$Http$Sending({
-			cX: event.loaded,
+			cZ: event.loaded,
 			bq: event.total
 		}))));
 	});
 	xhr.addEventListener('progress', function(event) {
 		if (xhr.c) { return; }
 		_Scheduler_rawSpawn(A2($elm$core$Platform$sendToSelf, router, _Utils_Tuple2(tracker, $elm$http$Http$Receiving({
-			cQ: event.loaded,
+			cS: event.loaded,
 			bq: event.lengthComputable ? $elm$core$Maybe$Just(event.total) : $elm$core$Maybe$Nothing
 		}))));
 	});
@@ -5396,7 +5396,7 @@ var $author$project$Main$detailFor = function (route) {
 };
 var $author$project$Types$Health = F9(
 	function (status, total_seeds, total_code_seeds, total_programs, total_roots, verified_seeds, verified_together_seeds, total_downloads, toolchains) {
-		return {c6: status, aE: toolchains, dg: total_code_seeds, dh: total_downloads, dj: total_programs, dl: total_roots, dn: total_seeds, dA: verified_seeds, dB: verified_together_seeds};
+		return {c8: status, aE: toolchains, di: total_code_seeds, dj: total_downloads, dl: total_programs, dn: total_roots, dp: total_seeds, dC: verified_seeds, dD: verified_together_seeds};
 	});
 var $author$project$Main$placeholderHealth = A9($author$project$Types$Health, 'ok', 0, 0, 0, 0, 0, 0, 0, 0);
 var $author$project$Main$emptyData = function (route) {
@@ -5469,7 +5469,7 @@ var $author$project$Api$apiUrl = F2(
 	});
 var $author$project$Types$BenchmarkLeaderboard = F5(
 	function (total_runs, benchmarked_seeds, head_to_head_seeds, faster_or_par_seeds, entries) {
-		return {bP: benchmarked_seeds, au: entries, cg: faster_or_par_seeds, cn: head_to_head_seeds, dm: total_runs};
+		return {bP: benchmarked_seeds, au: entries, cg: faster_or_par_seeds, cn: head_to_head_seeds, $7: total_runs};
 	});
 var $author$project$Types$andMap = $elm$json$Json$Decode$map2($elm$core$Basics$apR);
 var $author$project$Types$BenchmarkLeaderboardItem = function (seed_name) {
@@ -6279,7 +6279,7 @@ var $elm$http$Http$resolve = F2(
 			case 3:
 				var metadata = response.a;
 				return $elm$core$Result$Err(
-					$elm$http$Http$BadStatus(metadata.c7));
+					$elm$http$Http$BadStatus(metadata.c9));
 			default:
 				var body = response.b;
 				return A2(
@@ -6564,7 +6564,7 @@ var $author$project$Api$searchQuery = F5(
 	});
 var $author$project$Types$SeedSearchResponse = F2(
 	function (seeds, total) {
-		return {am: seeds, df: total};
+		return {am: seeds, dh: total};
 	});
 var $author$project$Types$SeedSummary = function (name) {
 	return function (latest_version) {
@@ -6587,7 +6587,7 @@ var $author$project$Types$SeedSummary = function (name) {
 																		return function (best_speedup_x) {
 																			return function (best_baseline_name) {
 																				return function (best_ns_per_op) {
-																					return {aI: axioms, aM: best_baseline_name, aN: best_ns_per_op, aO: best_speedup_x, bY: closure_size, at: description, ai: downloads, a1: keywords, aj: kind, a3: latest_version, a5: license, F: name, bd: proof_holes, ak: proof_tier, al: proof_tier_label, az: proved, bh: repository, bw: tests_passed, bz: transitive_axioms, dv: updated_at, bC: verified_together};
+																					return {aI: axioms, aM: best_baseline_name, aN: best_ns_per_op, aO: best_speedup_x, bY: closure_size, at: description, ai: downloads, a1: keywords, aj: kind, a3: latest_version, a5: license, F: name, bd: proof_holes, ak: proof_tier, al: proof_tier_label, az: proved, bh: repository, bw: tests_passed, bz: transitive_axioms, dx: updated_at, bC: verified_together};
 																				};
 																			};
 																		};
@@ -6861,7 +6861,7 @@ var $author$project$Api$expectJsonWithError = F2(
 							return $elm$core$Result$Err(msg);
 						} else {
 							return $elm$core$Result$Err(
-								'Request failed (HTTP ' + ($elm$core$String$fromInt(meta.c7) + ').'));
+								'Request failed (HTTP ' + ($elm$core$String$fromInt(meta.c9) + ').'));
 						}
 					default:
 						var body = response.b;
@@ -6928,7 +6928,7 @@ var $author$project$Api$fetchMe = F2(
 	});
 var $author$project$Types$ApiTokenInfo = F7(
 	function (id, name, token_prefix, scope, created_at, last_used_at, revoked_at) {
-		return {J: created_at, T: id, cs: last_used_at, F: name, cT: revoked_at, bm: scope, by: token_prefix};
+		return {J: created_at, T: id, cs: last_used_at, F: name, cV: revoked_at, bm: scope, by: token_prefix};
 	});
 var $author$project$Types$apiTokenInfoDecoder = A2(
 	$author$project$Types$andMap,
@@ -7001,7 +7001,7 @@ var $author$project$Types$Toolchain = function (version) {
 											return function (source_repo) {
 												return function (credit) {
 													return function (caveat) {
-														return {bL: antt_sha256, bM: archive_sha256, bS: build_mode, bT: caveat, b6: credit, ca: download_url, ai: downloads, cf: external_url, bf: published_at, cM: rattle_sha256, br: size_bytes, c1: source_repo, dd: target, ao: version};
+														return {bL: antt_sha256, bM: archive_sha256, bS: build_mode, bT: caveat, b6: credit, ca: download_url, ai: downloads, cf: external_url, bf: published_at, cO: rattle_sha256, br: size_bytes, c3: source_repo, df: target, ao: version};
 													};
 												};
 											};
@@ -7104,11 +7104,11 @@ var $author$project$Api$fetchToolchains = function (toMsg) {
 };
 var $author$project$Types$LogEntriesResponse = F3(
 	function (checkpoint, total, entries) {
-		return {bW: checkpoint, au: entries, df: total};
+		return {bW: checkpoint, au: entries, dh: total};
 	});
 var $author$project$Types$LogEntry = F8(
 	function (seq, ts, kind, subject, version, sha256, actor, leaf_hash) {
-		return {bJ: actor, aj: kind, ct: leaf_hash, cY: seq, c_: sha256, da: subject, dp: ts, ao: version};
+		return {bJ: actor, aj: kind, ct: leaf_hash, c_: seq, c0: sha256, dc: subject, dr: ts, ao: version};
 	});
 var $author$project$Types$logEntryDecoder = A2(
 	$author$project$Types$andMap,
@@ -7138,7 +7138,7 @@ var $author$project$Types$logEntryDecoder = A2(
 var $elm$json$Json$Decode$map3 = _Json_map3;
 var $author$project$Types$SignedCheckpoint = F7(
 	function (origin, tree_size, root_hash, key_id, public_key_hex, signature_hex, signed_at) {
-		return {cr: key_id, cF: origin, cL: public_key_hex, cU: root_hash, c$: signature_hex, c0: signed_at, $7: tree_size};
+		return {cr: key_id, cF: origin, cL: public_key_hex, cW: root_hash, c1: signature_hex, c2: signed_at, dq: tree_size};
 	});
 var $author$project$Types$signedCheckpointDecoder = A2(
 	$author$project$Types$andMap,
@@ -7196,7 +7196,7 @@ var $author$project$Types$GotSeedInterface = function (a) {
 };
 var $author$project$Types$BenchmarksResponse = F2(
 	function (seed, benchmarks) {
-		return {bQ: benchmarks, cW: seed};
+		return {bQ: benchmarks, cY: seed};
 	});
 var $author$project$Types$BenchmarkRun = function (id) {
 	return function (seed_name) {
@@ -7366,7 +7366,7 @@ var $author$project$Types$SeedDetailData = function (name) {
 										return function (versions) {
 											return function (closure) {
 												return function (owner) {
-													return {bX: closure, at: description, ai: downloads, a1: keywords, aj: kind, a3: latest_version, a5: license, F: name, cG: owner, cO: readme, bh: repository, cS: reverse_dependencies, dD: versions};
+													return {bX: closure, at: description, ai: downloads, a1: keywords, aj: kind, a3: latest_version, a5: license, F: name, cG: owner, cQ: readme, bh: repository, cU: reverse_dependencies, dF: versions};
 												};
 											};
 										};
@@ -7382,7 +7382,7 @@ var $author$project$Types$SeedDetailData = function (name) {
 };
 var $author$project$Types$ClosureVerification = F7(
 	function (verified_together, same_compiler, compiler_sha256, checked_packages, transitive_axioms, total_proof_holes, missing_dependencies) {
-		return {bV: checked_packages, as: compiler_sha256, cu: missing_dependencies, cV: same_compiler, dk: total_proof_holes, bz: transitive_axioms, bC: verified_together};
+		return {bV: checked_packages, as: compiler_sha256, cu: missing_dependencies, cX: same_compiler, dm: total_proof_holes, bz: transitive_axioms, bC: verified_together};
 	});
 var $author$project$Types$closureDecoder = A2(
 	$author$project$Types$andMap,
@@ -7414,11 +7414,11 @@ var $author$project$Types$closureDecoder = A2(
 							$elm$json$Json$Decode$succeed($author$project$Types$ClosureVerification))))))));
 var $author$project$Types$SeedVersion = F8(
 	function (version, edition, tarball_sha256, size_bytes, downloads, published_at, dependencies, verification) {
-		return {b8: dependencies, ai: downloads, cb: edition, bf: published_at, br: size_bytes, dc: tarball_sha256, dy: verification, ao: version};
+		return {b8: dependencies, ai: downloads, cb: edition, bf: published_at, br: size_bytes, de: tarball_sha256, dA: verification, ao: version};
 	});
 var $author$project$Types$Dependency = F3(
 	function (name, version_req, optional) {
-		return {F: name, cE: optional, dC: version_req};
+		return {F: name, cE: optional, dE: version_req};
 	});
 var $author$project$Types$dependencyDecoder = A4(
 	$elm$json$Json$Decode$map3,
@@ -7448,12 +7448,16 @@ var $author$project$Types$Verification = function (proved) {
 																			return function (couplet_one_liners) {
 																				return function (couplet_couplets) {
 																					return function (couplet_impossible) {
-																						return function (proof_tier) {
-																							return function (proof_tier_label) {
-																								return function (best_speedup_x) {
-																									return function (best_baseline_name) {
-																										return function (best_ns_per_op) {
-																											return {aI: axioms, aM: best_baseline_name, aN: best_ns_per_op, aO: best_speedup_x, as: compiler_sha256, b$: core_kernel_verified, b0: couplet_checked_fns, b1: couplet_couplets, b2: couplet_impossible, b3: couplet_one_liners, b4: couplet_version, ce: extern_fns, cv: mutation_killed, cw: mutation_survived, cx: mutation_tested, cH: proof_files, bd: proof_holes, ak: proof_tier, al: proof_tier_label, az: proved, cN: rattle_version, c2: spec_files, bw: tests_passed, dr: unconfined_fns, ds: unproved_modules, dt: unsafe_blocks, dz: verified_at};
+																						return function (rattle_guard_version) {
+																							return function (rattle_guard_blocking) {
+																								return function (proof_tier) {
+																									return function (proof_tier_label) {
+																										return function (best_speedup_x) {
+																											return function (best_baseline_name) {
+																												return function (best_ns_per_op) {
+																													return {aI: axioms, aM: best_baseline_name, aN: best_ns_per_op, aO: best_speedup_x, as: compiler_sha256, b$: core_kernel_verified, b0: couplet_checked_fns, b1: couplet_couplets, b2: couplet_impossible, b3: couplet_one_liners, b4: couplet_version, ce: extern_fns, cv: mutation_killed, cw: mutation_survived, cx: mutation_tested, cH: proof_files, bd: proof_holes, ak: proof_tier, al: proof_tier_label, az: proved, cM: rattle_guard_blocking, cN: rattle_guard_version, cP: rattle_version, c4: spec_files, bw: tests_passed, dt: unconfined_fns, du: unproved_modules, dv: unsafe_blocks, dB: verified_at};
+																												};
+																											};
 																										};
 																									};
 																								};
@@ -7535,7 +7539,7 @@ var $author$project$Types$verificationDecoder = A2(
 						$elm$json$Json$Decode$oneOf(
 							_List_fromArray(
 								[
-									A2($elm$json$Json$Decode$field, 'couplet_impossible', $elm$json$Json$Decode$int),
+									A2($elm$json$Json$Decode$field, 'rattle_guard_blocking', $elm$json$Json$Decode$int),
 									$elm$json$Json$Decode$succeed(0)
 								])),
 						A2(
@@ -7543,15 +7547,15 @@ var $author$project$Types$verificationDecoder = A2(
 							$elm$json$Json$Decode$oneOf(
 								_List_fromArray(
 									[
-										A2($elm$json$Json$Decode$field, 'couplet_couplets', $elm$json$Json$Decode$int),
-										$elm$json$Json$Decode$succeed(0)
+										A2($elm$json$Json$Decode$field, 'rattle_guard_version', $elm$json$Json$Decode$string),
+										$elm$json$Json$Decode$succeed('')
 									])),
 							A2(
 								$author$project$Types$andMap,
 								$elm$json$Json$Decode$oneOf(
 									_List_fromArray(
 										[
-											A2($elm$json$Json$Decode$field, 'couplet_one_liners', $elm$json$Json$Decode$int),
+											A2($elm$json$Json$Decode$field, 'couplet_impossible', $elm$json$Json$Decode$int),
 											$elm$json$Json$Decode$succeed(0)
 										])),
 								A2(
@@ -7559,7 +7563,7 @@ var $author$project$Types$verificationDecoder = A2(
 									$elm$json$Json$Decode$oneOf(
 										_List_fromArray(
 											[
-												A2($elm$json$Json$Decode$field, 'couplet_checked_fns', $elm$json$Json$Decode$int),
+												A2($elm$json$Json$Decode$field, 'couplet_couplets', $elm$json$Json$Decode$int),
 												$elm$json$Json$Decode$succeed(0)
 											])),
 									A2(
@@ -7567,15 +7571,15 @@ var $author$project$Types$verificationDecoder = A2(
 										$elm$json$Json$Decode$oneOf(
 											_List_fromArray(
 												[
-													A2($elm$json$Json$Decode$field, 'couplet_version', $elm$json$Json$Decode$string),
-													$elm$json$Json$Decode$succeed('')
+													A2($elm$json$Json$Decode$field, 'couplet_one_liners', $elm$json$Json$Decode$int),
+													$elm$json$Json$Decode$succeed(0)
 												])),
 										A2(
 											$author$project$Types$andMap,
 											$elm$json$Json$Decode$oneOf(
 												_List_fromArray(
 													[
-														A2($elm$json$Json$Decode$field, 'mutation_survived', $elm$json$Json$Decode$int),
+														A2($elm$json$Json$Decode$field, 'couplet_checked_fns', $elm$json$Json$Decode$int),
 														$elm$json$Json$Decode$succeed(0)
 													])),
 											A2(
@@ -7583,15 +7587,15 @@ var $author$project$Types$verificationDecoder = A2(
 												$elm$json$Json$Decode$oneOf(
 													_List_fromArray(
 														[
-															A2($elm$json$Json$Decode$field, 'mutation_killed', $elm$json$Json$Decode$int),
-															$elm$json$Json$Decode$succeed(0)
+															A2($elm$json$Json$Decode$field, 'couplet_version', $elm$json$Json$Decode$string),
+															$elm$json$Json$Decode$succeed('')
 														])),
 												A2(
 													$author$project$Types$andMap,
 													$elm$json$Json$Decode$oneOf(
 														_List_fromArray(
 															[
-																A2($elm$json$Json$Decode$field, 'mutation_tested', $elm$json$Json$Decode$int),
+																A2($elm$json$Json$Decode$field, 'mutation_survived', $elm$json$Json$Decode$int),
 																$elm$json$Json$Decode$succeed(0)
 															])),
 													A2(
@@ -7599,15 +7603,15 @@ var $author$project$Types$verificationDecoder = A2(
 														$elm$json$Json$Decode$oneOf(
 															_List_fromArray(
 																[
-																	A2($elm$json$Json$Decode$field, 'core_kernel_verified', $elm$json$Json$Decode$bool),
-																	$elm$json$Json$Decode$succeed(false)
+																	A2($elm$json$Json$Decode$field, 'mutation_killed', $elm$json$Json$Decode$int),
+																	$elm$json$Json$Decode$succeed(0)
 																])),
 														A2(
 															$author$project$Types$andMap,
 															$elm$json$Json$Decode$oneOf(
 																_List_fromArray(
 																	[
-																		A2($elm$json$Json$Decode$field, 'unconfined_fns', $elm$json$Json$Decode$int),
+																		A2($elm$json$Json$Decode$field, 'mutation_tested', $elm$json$Json$Decode$int),
 																		$elm$json$Json$Decode$succeed(0)
 																	])),
 															A2(
@@ -7615,48 +7619,64 @@ var $author$project$Types$verificationDecoder = A2(
 																$elm$json$Json$Decode$oneOf(
 																	_List_fromArray(
 																		[
-																			A2($elm$json$Json$Decode$field, 'extern_fns', $elm$json$Json$Decode$int),
-																			$elm$json$Json$Decode$succeed(0)
+																			A2($elm$json$Json$Decode$field, 'core_kernel_verified', $elm$json$Json$Decode$bool),
+																			$elm$json$Json$Decode$succeed(false)
 																		])),
 																A2(
 																	$author$project$Types$andMap,
 																	$elm$json$Json$Decode$oneOf(
 																		_List_fromArray(
 																			[
-																				A2($elm$json$Json$Decode$field, 'unsafe_blocks', $elm$json$Json$Decode$int),
+																				A2($elm$json$Json$Decode$field, 'unconfined_fns', $elm$json$Json$Decode$int),
 																				$elm$json$Json$Decode$succeed(0)
 																			])),
 																	A2(
 																		$author$project$Types$andMap,
-																		A2($elm$json$Json$Decode$field, 'verified_at', $elm$json$Json$Decode$string),
+																		$elm$json$Json$Decode$oneOf(
+																			_List_fromArray(
+																				[
+																					A2($elm$json$Json$Decode$field, 'extern_fns', $elm$json$Json$Decode$int),
+																					$elm$json$Json$Decode$succeed(0)
+																				])),
 																		A2(
 																			$author$project$Types$andMap,
-																			A2($elm$json$Json$Decode$field, 'compiler_sha256', $elm$json$Json$Decode$string),
+																			$elm$json$Json$Decode$oneOf(
+																				_List_fromArray(
+																					[
+																						A2($elm$json$Json$Decode$field, 'unsafe_blocks', $elm$json$Json$Decode$int),
+																						$elm$json$Json$Decode$succeed(0)
+																					])),
 																			A2(
 																				$author$project$Types$andMap,
-																				A2($elm$json$Json$Decode$field, 'rattle_version', $elm$json$Json$Decode$string),
+																				A2($elm$json$Json$Decode$field, 'verified_at', $elm$json$Json$Decode$string),
 																				A2(
 																					$author$project$Types$andMap,
-																					A2($elm$json$Json$Decode$field, 'tests_passed', $elm$json$Json$Decode$int),
+																					A2($elm$json$Json$Decode$field, 'compiler_sha256', $elm$json$Json$Decode$string),
 																					A2(
 																						$author$project$Types$andMap,
-																						A2($elm$json$Json$Decode$field, 'proof_files', $elm$json$Json$Decode$int),
+																						A2($elm$json$Json$Decode$field, 'rattle_version', $elm$json$Json$Decode$string),
 																						A2(
 																							$author$project$Types$andMap,
-																							A2($elm$json$Json$Decode$field, 'spec_files', $elm$json$Json$Decode$int),
+																							A2($elm$json$Json$Decode$field, 'tests_passed', $elm$json$Json$Decode$int),
 																							A2(
 																								$author$project$Types$andMap,
-																								A2($elm$json$Json$Decode$field, 'proof_holes', $elm$json$Json$Decode$int),
+																								A2($elm$json$Json$Decode$field, 'proof_files', $elm$json$Json$Decode$int),
 																								A2(
 																									$author$project$Types$andMap,
-																									A2($elm$json$Json$Decode$field, 'unproved_modules', $elm$json$Json$Decode$int),
+																									A2($elm$json$Json$Decode$field, 'spec_files', $elm$json$Json$Decode$int),
 																									A2(
 																										$author$project$Types$andMap,
-																										A2($elm$json$Json$Decode$field, 'axioms', $elm$json$Json$Decode$int),
+																										A2($elm$json$Json$Decode$field, 'proof_holes', $elm$json$Json$Decode$int),
 																										A2(
 																											$author$project$Types$andMap,
-																											A2($elm$json$Json$Decode$field, 'proved', $elm$json$Json$Decode$bool),
-																											$elm$json$Json$Decode$succeed($author$project$Types$Verification))))))))))))))))))))))))))));
+																											A2($elm$json$Json$Decode$field, 'unproved_modules', $elm$json$Json$Decode$int),
+																											A2(
+																												$author$project$Types$andMap,
+																												A2($elm$json$Json$Decode$field, 'axioms', $elm$json$Json$Decode$int),
+																												A2(
+																													$author$project$Types$andMap,
+																													A2($elm$json$Json$Decode$field, 'proved', $elm$json$Json$Decode$bool),
+																													$elm$json$Json$Decode$succeed($author$project$Types$Verification))))))))))))))))))))))))))))));
 var $author$project$Types$seedVersionDecoder = A2(
 	$author$project$Types$andMap,
 	A2($elm$json$Json$Decode$field, 'verification', $author$project$Types$verificationDecoder),
@@ -7753,7 +7773,7 @@ var $author$project$Api$fetchSeedDetail = F2(
 	});
 var $author$project$Types$SeedInterfaceData = F5(
 	function (name, version, proof_summary, specs, specs_truncated) {
-		return {F: name, cI: proof_summary, c4: specs, c5: specs_truncated, ao: version};
+		return {F: name, cI: proof_summary, c6: specs, c7: specs_truncated, ao: version};
 	});
 var $author$project$Types$ProofSummary = function (proof_tier) {
 	return function (proof_tier_label) {
@@ -7772,7 +7792,7 @@ var $author$project$Types$ProofSummary = function (proof_tier) {
 														return function (contract_fns) {
 															return function (weak_contract_fns) {
 																return function (spec_theorems) {
-																	return {bR: bounds_only_fn_count, b_: contract_fns, b5: crate_total, ci: full_spec_fn_count, cj: guarantees, cm: has_unsafe, cy: never_panics_fn_count, cz: not_proven, ak: proof_tier, cJ: proof_tier_explanation, al: proof_tier_label, cK: pub_fn_count, c3: spec_theorems, di: total_fn_count, dq: unconfined_fn_count, dx: vacuous_fn_count, dF: weak_contract_fns};
+																	return {bR: bounds_only_fn_count, b_: contract_fns, b5: crate_total, ci: full_spec_fn_count, cj: guarantees, cm: has_unsafe, cy: never_panics_fn_count, cz: not_proven, ak: proof_tier, cJ: proof_tier_explanation, al: proof_tier_label, cK: pub_fn_count, c5: spec_theorems, dk: total_fn_count, ds: unconfined_fn_count, dz: vacuous_fn_count, dH: weak_contract_fns};
 																};
 															};
 														};
@@ -7801,7 +7821,7 @@ var $author$project$Types$proofItemDecoder = A3(
 	A2($elm$json$Json$Decode$field, 'declaration', $elm$json$Json$Decode$string));
 var $author$project$Types$WeakContractFn = F4(
 	function (file, name, strength, reason) {
-		return {av: file, F: name, cP: reason, c9: strength};
+		return {av: file, F: name, cR: reason, db: strength};
 	});
 var $elm$json$Json$Decode$map4 = _Json_map4;
 var $author$project$Types$weakContractFnDecoder = A5(
@@ -8146,7 +8166,7 @@ var $elm$json$Json$Encode$string = _Json_wrap;
 var $author$project$Main$copyToClipboard = _Platform_outgoingPort('copyToClipboard', $elm$json$Json$Encode$string);
 var $author$project$Types$CreatedApiToken = F6(
 	function (id, name, token, token_prefix, scope, created_at) {
-		return {J: created_at, T: id, F: name, bm: scope, de: token, by: token_prefix};
+		return {J: created_at, T: id, F: name, bm: scope, dg: token, by: token_prefix};
 	});
 var $author$project$Types$createdApiTokenDecoder = A2(
 	$author$project$Types$andMap,
@@ -8239,7 +8259,7 @@ var $author$project$Api$deleteSeed = F3(
 var $elm$browser$Browser$Navigation$load = _Browser_load;
 var $author$project$Types$AuthResponse = F2(
 	function (user, session_token) {
-		return {cZ: session_token, dw: user};
+		return {c$: session_token, dy: user};
 	});
 var $author$project$Types$UserPublic = F5(
 	function (id, username, email, is_admin, created_at) {
@@ -8633,7 +8653,7 @@ var $author$project$Main$readyUpdate = F3(
 							key,
 							_Utils_update(
 								data,
-								{am: resp.am, bp: resp.df})),
+								{am: resp.am, bp: resp.dh})),
 						$elm$core$Platform$Cmd$none);
 				} else {
 					return _Utils_Tuple2(
@@ -8976,7 +8996,7 @@ var $author$project$Main$readyUpdate = F3(
 			case 31:
 				if (!msg.a.$) {
 					var resp = msg.a.a;
-					var tok = resp.cZ;
+					var tok = resp.c$;
 					return _Utils_Tuple2(
 						A2(
 							$author$project$Types$Ready,
@@ -9472,7 +9492,7 @@ var $author$project$Views$footerView = function (model) {
 								_List_fromArray(
 									[
 										$elm$html$Html$text(
-										$elm$core$String$fromInt(model.aY.dA) + ('/' + ($elm$core$String$fromInt(model.aY.dn) + ' proved')))
+										$elm$core$String$fromInt(model.aY.dC) + ('/' + ($elm$core$String$fromInt(model.aY.dp) + ' proved')))
 									]))
 							])),
 						A2(
@@ -9737,7 +9757,7 @@ var $author$project$Views$shortTimestamp = function (ts) {
 	return ($elm$core$String$length(ts) >= 16) ? (A2($elm$core$String$left, 10, ts) + (' ' + (A3($elm$core$String$slice, 11, 16, ts) + ' UTC'))) : ts;
 };
 var $author$project$Views$tokenRowView = function (tok) {
-	var isRevoked = !_Utils_eq(tok.cT, $elm$core$Maybe$Nothing);
+	var isRevoked = !_Utils_eq(tok.cV, $elm$core$Maybe$Nothing);
 	return A2(
 		$elm$html$Html$div,
 		_List_fromArray(
@@ -9968,7 +9988,7 @@ var $author$project$Views$accountDashboardView = F2(
 										[
 											$elm$html$Html$text('Copy this token now — for your security, maraca.dev only stores its SHA-256 hash and will never show the full token again.')
 										])),
-									A2($author$project$Views$copySnippet, model.aQ, created.de),
+									A2($author$project$Views$copySnippet, model.aQ, created.dg),
 									A2(
 									$elm$html$Html$p,
 									_List_fromArray(
@@ -9979,7 +9999,7 @@ var $author$project$Views$accountDashboardView = F2(
 										[
 											$elm$html$Html$text('Run this in your terminal to log in with maraca:')
 										])),
-									A2($author$project$Views$copySnippet, model.aQ, 'maraca login --token ' + created.de)
+									A2($author$project$Views$copySnippet, model.aQ, 'maraca login --token ' + created.dg)
 								]));
 					} else {
 						return $elm$html$Html$text('');
@@ -10992,7 +11012,7 @@ var $author$project$Views$benchmarksLeaderboardView = function (model) {
 										'beating or matching -O3 native'),
 										A3(
 										$author$project$Views$heroStat,
-										$elm$core$String$fromInt(lb.dm),
+										$elm$core$String$fromInt(lb.$7),
 										'Total Runs Logged',
 										'across CPUs & versions')
 									])),
@@ -11856,7 +11876,7 @@ var $author$project$Views$benchmarksPanel = F3(
 	});
 var $author$project$Views$compactCertStrip = F3(
 	function (isRoot, closure, v) {
-		var ver = v.dy;
+		var ver = v.dA;
 		var pkgCount = $elm$core$List$length(closure.bV);
 		var _v0 = A3($author$project$Views$tierInlineMeta, ver.az, ver.ak, ver.al);
 		var tierCls = _v0.a;
@@ -11949,7 +11969,7 @@ var $author$project$Views$compactCertStrip = F3(
 									_List_fromArray(
 										[
 											$elm$html$Html$text(
-											$elm$core$String$fromInt(closure.dk))
+											$elm$core$String$fromInt(closure.dm))
 										])),
 									$elm$html$Html$text(' holes')
 								])),
@@ -12099,7 +12119,7 @@ var $author$project$Views$dependenciesPanel = F2(
 											]),
 										_List_fromArray(
 											[
-												$elm$html$Html$text(dep.dC)
+												$elm$html$Html$text(dep.dE)
 											]))
 									]));
 						},
@@ -12114,9 +12134,9 @@ var $author$project$Views$dependenciesPanel = F2(
 						[
 							$elm$html$Html$text(
 							'Dependents (' + ($elm$core$String$fromInt(
-								$elm$core$List$length(d.cS)) + ')'))
+								$elm$core$List$length(d.cU)) + ')'))
 						])),
-					$elm$core$List$isEmpty(d.cS) ? A2(
+					$elm$core$List$isEmpty(d.cU) ? A2(
 					$elm$html$Html$p,
 					_List_fromArray(
 						[
@@ -12160,7 +12180,7 @@ var $author$project$Views$dependenciesPanel = F2(
 											]))
 									]));
 						},
-						d.cS))
+						d.cU))
 				]));
 	});
 var $elm$html$Html$dl = _VirtualDom_node('dl');
@@ -12349,7 +12369,7 @@ var $author$project$Views$provenDetailsSection = function (iface) {
 										]));
 							},
 							ps.cj)),
-						($elm$core$List$isEmpty(ps.cz) && $elm$core$List$isEmpty(ps.dF)) ? $elm$html$Html$text('') : A2(
+						($elm$core$List$isEmpty(ps.cz) && $elm$core$List$isEmpty(ps.dH)) ? $elm$html$Html$text('') : A2(
 						$elm$html$Html$div,
 						_List_fromArray(
 							[
@@ -12438,11 +12458,11 @@ var $author$project$Views$provenDetailsSection = function (iface) {
 																	[
 																		$elm$html$Html$text(wf.F)
 																	])),
-																$elm$html$Html$text(' [' + (wf.av + (', ' + (wf.c9 + (']: ' + wf.cP)))))
+																$elm$html$Html$text(' [' + (wf.av + (', ' + (wf.db + (']: ' + wf.cR)))))
 															]))
 													]));
 										},
-										ps.dF)))
+										ps.dH)))
 							]))
 					])),
 				$elm$core$List$isEmpty(ps.b_) ? $elm$html$Html$text('') : A2(
@@ -12522,7 +12542,7 @@ var $author$project$Views$provenDetailsSection = function (iface) {
 							},
 							ps.b_))
 					])),
-				$elm$core$List$isEmpty(ps.c3) ? $elm$html$Html$text('') : A2(
+				$elm$core$List$isEmpty(ps.c5) ? $elm$html$Html$text('') : A2(
 				$elm$html$Html$div,
 				_List_fromArray(
 					[
@@ -12540,7 +12560,7 @@ var $author$project$Views$provenDetailsSection = function (iface) {
 							[
 								$elm$html$Html$text(
 								'AnTT Specifications & Theorems (' + ($elm$core$String$fromInt(
-									$elm$core$List$length(ps.c3)) + ')'))
+									$elm$core$List$length(ps.c5)) + ')'))
 							])),
 						A2(
 						$elm$html$Html$p,
@@ -12597,14 +12617,14 @@ var $author$project$Views$provenDetailsSection = function (iface) {
 												]))
 										]));
 							},
-							ps.c3))
+							ps.c5))
 					]))
 			]));
 };
 var $elm$html$Html$Attributes$rel = _VirtualDom_attribute('rel');
 var $author$project$Views$fullCertificatePanel = F4(
 	function (isRoot, closure, v, maybeIface) {
-		var ver = v.dy;
+		var ver = v.dA;
 		return A2(
 			$elm$html$Html$div,
 			_List_Nil,
@@ -12704,15 +12724,15 @@ var $author$project$Views$fullCertificatePanel = F4(
 									A2(
 									$author$project$Views$certCell,
 									'Unproved Modules',
-									$elm$core$String$fromInt(ver.ds)),
+									$elm$core$String$fromInt(ver.du)),
 									A2(
 									$author$project$Views$certCell,
 									'Proof Holes (Closure)',
-									$elm$core$String$fromInt(closure.dk)),
+									$elm$core$String$fromInt(closure.dm)),
 									A2(
 									$author$project$Views$certCell,
 									'Unsafe / Extern FFI',
-									$elm$core$String$fromInt(ver.dt) + (' unsafe · ' + ($elm$core$String$fromInt(ver.ce) + ' extern'))),
+									$elm$core$String$fromInt(ver.dv) + (' unsafe · ' + ($elm$core$String$fromInt(ver.ce) + ' extern'))),
 									A2(
 									$author$project$Views$certCell,
 									'Proof Mutation Check',
@@ -12721,15 +12741,15 @@ var $author$project$Views$fullCertificatePanel = F4(
 									$elm$html$Html$div,
 									_List_fromArray(
 										[
-											$elm$html$Html$Attributes$class('cert-kv')
+											$elm$html$Html$Attributes$class('cert-cell')
 										]),
 									_List_fromArray(
 										[
 											A2(
-											$elm$html$Html$span,
+											$elm$html$Html$div,
 											_List_fromArray(
 												[
-													$elm$html$Html$Attributes$class('cert-k')
+													$elm$html$Html$Attributes$class('cert-cell-k')
 												]),
 											_List_fromArray(
 												[
@@ -12751,15 +12771,60 @@ var $author$project$Views$fullCertificatePanel = F4(
 													$elm$html$Html$text(')')
 												])),
 											A2(
-											$elm$html$Html$span,
+											$elm$html$Html$div,
 											_List_fromArray(
 												[
-													$elm$html$Html$Attributes$class('cert-v')
+													$elm$html$Html$Attributes$class('cert-cell-v')
 												]),
 											_List_fromArray(
 												[
 													$elm$html$Html$text(
 													(ver.b2 > 0) ? ('✘ ' + ($elm$core$String$fromInt(ver.b2) + ' WRITER\'S BLOCK (impossible)')) : ((ver.b1 > 0) ? ('⚠ ' + ($elm$core$String$fromInt(ver.b1) + ' COUPLET (loose — blocks full_spec)')) : ((ver.b3 > 0) ? ($elm$core$String$fromInt(ver.b3) + ('/' + ($elm$core$String$fromInt(ver.b0) + ' ONE-LINER ✓'))) : ((!$elm$core$String$isEmpty(ver.b4)) ? ('Checked (v' + (ver.b4 + ', 0 loose) ✓')) : 'Required on next publish'))))
+												]))
+										])),
+									A2(
+									$elm$html$Html$div,
+									_List_fromArray(
+										[
+											$elm$html$Html$Attributes$class('cert-cell')
+										]),
+									_List_fromArray(
+										[
+											A2(
+											$elm$html$Html$div,
+											_List_fromArray(
+												[
+													$elm$html$Html$Attributes$class('cert-cell-k')
+												]),
+											_List_fromArray(
+												[
+													$elm$html$Html$text('Threat-Model Audit ('),
+													A2(
+													$elm$html$Html$a,
+													_List_fromArray(
+														[
+															$elm$html$Html$Attributes$href('https://github.com/Krshs90/rattle-guard'),
+															$elm$html$Html$Attributes$target('_blank'),
+															$elm$html$Html$Attributes$rel('noopener'),
+															A2($elm$html$Html$Attributes$style, 'color', 'inherit'),
+															A2($elm$html$Html$Attributes$style, 'text-decoration', 'underline')
+														]),
+													_List_fromArray(
+														[
+															$elm$html$Html$text('rattle-guard')
+														])),
+													$elm$html$Html$text(')')
+												])),
+											A2(
+											$elm$html$Html$div,
+											_List_fromArray(
+												[
+													$elm$html$Html$Attributes$class('cert-cell-v')
+												]),
+											_List_fromArray(
+												[
+													$elm$html$Html$text(
+													(ver.cM > 0) ? ('⚠ ' + ($elm$core$String$fromInt(ver.cM) + ' blocking finding(s) (blocks full_spec)')) : ((!$elm$core$String$isEmpty(ver.cN)) ? ('Clean (v' + (ver.cN + ', 0 Trojan/blocking) ✓')) : 'Checked on next publish'))
 												]))
 										])),
 									A2(
@@ -12773,7 +12838,7 @@ var $author$project$Views$fullCertificatePanel = F4(
 									A2(
 									$author$project$Views$certCell,
 									isRoot ? 'AnTT Modules' : 'Spec Files',
-									$elm$core$String$fromInt(ver.c2)),
+									$elm$core$String$fromInt(ver.c4)),
 									A2(
 									$author$project$Views$certCell,
 									'Proof Files',
@@ -12781,7 +12846,7 @@ var $author$project$Views$fullCertificatePanel = F4(
 									A2(
 									$author$project$Views$certCell,
 									'Verified At',
-									$author$project$Views$shortTimestamp(ver.dz))
+									$author$project$Views$shortTimestamp(ver.dB))
 								])),
 							A2(
 							$elm$html$Html$div,
@@ -12847,7 +12912,7 @@ var $author$project$Views$fullCertificatePanel = F4(
 												]),
 											_List_fromArray(
 												[
-													$elm$html$Html$text(v.dc)
+													$elm$html$Html$text(v.de)
 												]))
 										]))
 								]))
@@ -13157,7 +13222,7 @@ var $author$project$Views$mirrorClaimBanner = F2(
 	});
 var $author$project$Views$provenSummaryCard = function (iface) {
 	var ps = iface.cI;
-	var specCount = $elm$core$List$length(ps.c3);
+	var specCount = $elm$core$List$length(ps.c5);
 	var contractCount = $elm$core$List$length(ps.b_);
 	var inspectLabel = ((contractCount > 0) && (specCount > 0)) ? ('Inspect ' + ($elm$core$String$fromInt(contractCount) + (' contracts & ' + ($elm$core$String$fromInt(specCount) + ' specs →')))) : ((contractCount > 0) ? ('Inspect ' + ($elm$core$String$fromInt(contractCount) + ' proved contracts →')) : ((specCount > 0) ? ('Inspect ' + ($elm$core$String$fromInt(specCount) + ' AnTT specs →')) : 'Full proofs & certificate →'));
 	return A2(
@@ -13257,7 +13322,7 @@ var $author$project$Views$provenSummaryCard = function (iface) {
 								]));
 					},
 					ps.cj)),
-				($elm$core$List$isEmpty(ps.cz) && $elm$core$List$isEmpty(ps.dF)) ? $elm$html$Html$text('') : A2(
+				($elm$core$List$isEmpty(ps.cz) && $elm$core$List$isEmpty(ps.dH)) ? $elm$html$Html$text('') : A2(
 				$elm$html$Html$div,
 				_List_fromArray(
 					[
@@ -13346,11 +13411,11 @@ var $author$project$Views$provenSummaryCard = function (iface) {
 															[
 																$elm$html$Html$text(wf.F)
 															])),
-														$elm$html$Html$text(' (' + (wf.c9 + ('): ' + wf.cP)))
+														$elm$html$Html$text(' (' + (wf.db + ('): ' + wf.cR)))
 													]))
 											]));
 								},
-								A2($elm$core$List$take, 8, ps.dF))))
+								A2($elm$core$List$take, 8, ps.dH))))
 					]))
 			]));
 };
@@ -14077,23 +14142,23 @@ var $author$project$Views$versionsPanel = function (d) {
 													_List_Nil,
 													_List_fromArray(
 														[
-															$author$project$Views$proofInline(v.dy)
+															$author$project$Views$proofInline(v.dA)
 														])),
 													A2(
 													$elm$html$Html$td,
 													_List_fromArray(
 														[
 															$elm$html$Html$Attributes$class('mono muted-cell'),
-															$elm$html$Html$Attributes$title(v.dc)
+															$elm$html$Html$Attributes$title(v.de)
 														]),
 													_List_fromArray(
 														[
 															$elm$html$Html$text(
-															$author$project$Views$shortHash(v.dc))
+															$author$project$Views$shortHash(v.de))
 														]))
 												]));
 									},
-									$elm$core$List$reverse(d.dD)))
+									$elm$core$List$reverse(d.dF)))
 							]))
 					]))
 			]));
@@ -14101,7 +14166,7 @@ var $author$project$Views$versionsPanel = function (d) {
 var $author$project$Views$detailView = F2(
 	function (model, d) {
 		var latest = $elm$core$List$head(
-			$elm$core$List$reverse(d.dD));
+			$elm$core$List$reverse(d.dF));
 		var isRoot = d.aj === 'root';
 		var depsCount = A2(
 			$elm$core$Maybe$withDefault,
@@ -14227,7 +14292,7 @@ var $author$project$Views$detailView = F2(
 														var closureSuffix = (d.bX.bC && ($elm$core$List$length(d.bX.bV) > 1)) ? (' · ' + ($elm$core$String$fromInt(
 															$elm$core$List$length(d.bX.bV)) + ' pkgs')) : '';
 														var axSuffix = (!d.bX.bz) ? '' : (' · ' + ($elm$core$String$fromInt(d.bX.bz) + ' axioms'));
-														var _v1 = A3($author$project$Views$bannerTierMeta, lv.dy.az, lv.dy.ak, lv.dy.al);
+														var _v1 = A3($author$project$Views$bannerTierMeta, lv.dA.az, lv.dA.ak, lv.dA.al);
 														var bCls = _v1.a;
 														var bLabel = _v1.b;
 														return A2(
@@ -14315,7 +14380,7 @@ var $author$project$Views$detailView = F2(
 									model.ah,
 									4,
 									'Versions (' + ($elm$core$String$fromInt(
-										$elm$core$List$length(d.dD)) + ')'))
+										$elm$core$List$length(d.dF)) + ')'))
 								]))
 						])),
 					A2(
@@ -14370,7 +14435,7 @@ var $author$project$Views$detailView = F2(
 														}
 													}(),
 														$elm$core$String$isEmpty(
-														$elm$core$String$trim(d.cO)) ? $elm$html$Html$text('') : A2(
+														$elm$core$String$trim(d.cQ)) ? $elm$html$Html$text('') : A2(
 														$elm$html$Html$div,
 														_List_fromArray(
 															[
@@ -14384,7 +14449,7 @@ var $author$project$Views$detailView = F2(
 																	[
 																		$elm$html$Html$Attributes$class('readme-body')
 																	]),
-																$author$project$Views$renderMarkdown(d.cO))
+																$author$project$Views$renderMarkdown(d.cQ))
 															]))
 													]));
 										case 1:
@@ -14634,7 +14699,7 @@ var $author$project$Views$detailView = F2(
 														return A2(
 															$author$project$Views$metaRow,
 															'Verified',
-															$author$project$Views$shortTimestamp(v.dy.dz));
+															$author$project$Views$shortTimestamp(v.dA.dB));
 													} else {
 														return $elm$html$Html$text('');
 													}
@@ -14692,9 +14757,9 @@ var $author$project$Views$detailView = F2(
 												[
 													$elm$html$Html$text(
 													'Used By (' + ($elm$core$String$fromInt(
-														$elm$core$List$length(d.cS)) + ')'))
+														$elm$core$List$length(d.cU)) + ')'))
 												])),
-											$elm$core$List$isEmpty(d.cS) ? A2(
+											$elm$core$List$isEmpty(d.cU) ? A2(
 											$elm$html$Html$p,
 											_List_fromArray(
 												[
@@ -14735,7 +14800,7 @@ var $author$project$Views$detailView = F2(
 																	]))
 															]));
 												},
-												d.cS))
+												d.cU))
 										]))
 								]))
 						]))
@@ -15182,7 +15247,7 @@ var $author$project$Views$directoryView = F2(
 															_List_fromArray(
 																[
 																	$elm$html$Html$text(
-																	$elm$core$String$fromInt(model.aY.dg))
+																	$elm$core$String$fromInt(model.aY.di))
 																]))
 														])),
 													A2(
@@ -15213,7 +15278,7 @@ var $author$project$Views$directoryView = F2(
 															_List_fromArray(
 																[
 																	$elm$html$Html$text(
-																	$elm$core$String$fromInt(model.aY.dj))
+																	$elm$core$String$fromInt(model.aY.dl))
 																]))
 														])),
 													A2(
@@ -15244,7 +15309,7 @@ var $author$project$Views$directoryView = F2(
 															_List_fromArray(
 																[
 																	$elm$html$Html$text(
-																	$elm$core$String$fromInt(model.aY.dl))
+																	$elm$core$String$fromInt(model.aY.dn))
 																]))
 														]))
 												]))
@@ -16382,7 +16447,7 @@ var $author$project$Views$docsView = function (model) {
 							[
 								$elm$html$Html$Attributes$class('panel docs-trust-card')
 							]),
-						$author$project$Views$renderMarkdown('\n| Tier Badge | What It Guarantees | What Remains Outside the Proof |\n|---|---|---|\n| **★ Fully Spec-Verified** (`full_spec`) | **Highest bar:** 100% of `pub fn`s carry machine-checked, **value-level** AnTT specification contracts (exact spec equations, biconditionals, or full state transitions — not just lengths/bounds), 0 axioms, 0 holes, 0 vacuous clauses. | Whether the mathematical spec in `specs/*.antt` matches your product intent, hardware errata, and OS syscalls inside any `#[unconfined]` IO entrypoint. |\n| **◐ Partial (Bounds & Safety)** (`partial_spec`) | 100% of `pub fn`s carry non-vacuous AnTT contracts (`0` axioms, `0` holes) and prove memory/bounds/termination safety, **but** one or more functions only constrain lengths, ranges, empty-input guards, or one-sided `elim ... Err _ ↦ ⊤`. | Full input-output spec compliance on the flagged `bounds_only` functions (listed explicitly on every package page). Run `maraca shake --mutate` to test which contracts survive sabotage! |\n| **◐ Partial Functional Proofs** (`partial_functional`) | Some `pub fn`s carry AnTT `requires`/`ensures` contracts; the remaining public functions are proved memory-safe (and `#[total]` where marked) and tested. | Uncontracted functions are not functionally proved against a formal spec — use `used_functional` policy (default) to ensure every function **you** call is proved. |\n| **Total & Panic-Free / Memory Safe** | Every function is Rattle-proved free of undefined behavior, buffer overflows, data races, and integer overflow; `#[total]` functions are also proved to terminate and never panic. | End-to-end input/output semantics are checked by unit tests rather than AnTT functional theorems. |\n| **✓ Verified Together (N)** | The package **and** all N−1 transitive dependencies were independently re-verified server-side with 0 proof holes under the exact same Stage-5 compiler SHA-256. | Same trusted base as Rattle\'s threat model (compiler, AnTT kernel, Linux syscall model). |\n| **Compiled · Unproved** | Compiles cleanly from Rattle source inside the sandbox (`proved = false`). Clearly badged so unproved programs are never mistaken for verified ones. | No AnTT proof verdict; safety and correctness rely on tests and manual review. |\n\n### Catching Weak Specs: `maraca shake`, Proof-Level Mutation (`--mutate`), `requires` Ablation & Couplet (`--couplet`)\n\n`maraca shake` runs **static spec-compliance grading, `[policy]` auditing, and Couplet uniqueness verification (`notrabbits/rattle-couplet` 0.7.0, including `&[u8]` slices)** automatically alongside Rattle compilation, AnTT proof checking, and unit tests. (`maraca audit` remains available as a fast offline/CI supply-chain gate.)\n\nTo test contracts as hard as the code — catching bounds-only promises, `Some N` shadowed-constant patterns, contradictory `requires`, and redundant preconditions — run:\n\n```sh\nmaraca shake --mutate                        # verify + Couplet + body sabotage + requires ablation\nmaraca audit --mutate --couplet --sarif      # GitHub Code Scanning SARIF 2.1.0 (MARACA-MUT-SURVIVED, MARACA-REQ-REDUNDANT, MARACA-COUPLET)\nmaraca audit --protect-specs origin/main     # contract-freeze gate (credit: mysticriverx/maracas)\nmaraca diff --old-dir v1 --new-dir v2 --prove --fail-on-weakening  # live AnTT kernel refinement proofs (~30 ms/obligation)\n```\n\n- **Planted-bug mutation (`--mutate`)** replaces each `pub fn`\'s body in an isolated sandbox (`false`, `None`, `Some(0)`, `0`, `[0; N]`, `Vec::new()`, `{ panic!() }` to catch partial-correctness silent-panic gaps, no-op `{}`, or flipped operators) and re-runs AnTT — automatically scrubbing stale `proofs/*.antt` goal imports so manual proof files never cause false kills, and consuming Preview 3\'s compiler-authoritative `rattle contract-list` JSON v1 (`CONTRACTS-JSON.md`) automatically when available. If a sabotaged mutant still passes, the contract is provably under-specified and `maraca` exits non-zero.\n- **`requires`-clause ablation ("Is it needed?")** drops each `requires { ... }` clause one at a time inside the same warm sandbox and flags redundant preconditions (`MARACA-REQ-REDUNDANT`) whose removal still lets the proof pass.\n- **Kernel-checked upgrade refinement (`maraca diff --prove`)** synthesizes contravariant precondition (`old_requires → new_requires`) and covariant postcondition (`old_requires ∧ new_ensures → old_ensures`) obligations and checks them directly in `antt` via `omega`, surfacing concrete kernel counterexamples on unsound weakenings (credit: `Zdgsd/rattle-pm` & `dhruvildarji/rattle-audit`).\n\n> **Bring Your Own Compiler:** Rattle\'s compiler is part of what you trust. You never have to rely on prebuilt toolchains — point `MARACA_RATTLE_DIR=/path/to/rattle/rattle` at your own locally bootstrapped checkout of Rattle and `maraca` will use it automatically.\n'))
+						$author$project$Views$renderMarkdown('\n| Tier Badge | What It Guarantees | What Remains Outside the Proof |\n|---|---|---|\n| **★ Fully Spec-Verified** (`full_spec`) | **Highest bar:** 100% of `pub fn`s carry machine-checked, **value-level** AnTT specification contracts (exact spec equations, biconditionals, or full state transitions — not just lengths/bounds), 0 axioms, 0 holes, 0 vacuous clauses. | Whether the mathematical spec in `specs/*.antt` matches your product intent, hardware errata, and OS syscalls inside any `#[unconfined]` IO entrypoint. |\n| **◐ Partial (Bounds & Safety)** (`partial_spec`) | 100% of `pub fn`s carry non-vacuous AnTT contracts (`0` axioms, `0` holes) and prove memory/bounds/termination safety, **but** one or more functions only constrain lengths, ranges, empty-input guards, or one-sided `elim ... Err _ ↦ ⊤`. | Full input-output spec compliance on the flagged `bounds_only` functions (listed explicitly on every package page). Run `maraca shake --mutate` to test which contracts survive sabotage! |\n| **◐ Partial Functional Proofs** (`partial_functional`) | Some `pub fn`s carry AnTT `requires`/`ensures` contracts; the remaining public functions are proved memory-safe (and `#[total]` where marked) and tested. | Uncontracted functions are not functionally proved against a formal spec — use `used_functional` policy (default) to ensure every function **you** call is proved. |\n| **Total & Panic-Free / Memory Safe** | Every function is Rattle-proved free of undefined behavior, buffer overflows, data races, and integer overflow; `#[total]` functions are also proved to terminate and never panic. | End-to-end input/output semantics are checked by unit tests rather than AnTT functional theorems. |\n| **✓ Verified Together (N)** | The package **and** all N−1 transitive dependencies were independently re-verified server-side with 0 proof holes under the exact same Stage-5 compiler SHA-256. | Same trusted base as Rattle\'s threat model (compiler, AnTT kernel, Linux syscall model). |\n| **Compiled · Unproved** | Compiles cleanly from Rattle source inside the sandbox (`proved = false`). Clearly badged so unproved programs are never mistaken for verified ones. | No AnTT proof verdict; safety and correctness rely on tests and manual review. |\n\n### Catching Weak Specs: `maraca shake`, Proof-Level Mutation (`--mutate`), `requires` Ablation & Couplet (`--couplet`)\n\n`maraca shake` runs **static spec-compliance grading, `[policy]` auditing, and Couplet uniqueness verification (`notrabbits/rattle-couplet` 0.7.0, including `&[u8]` slices)** automatically alongside Rattle compilation, AnTT proof checking, and unit tests. (`maraca audit` remains available as a fast offline/CI supply-chain gate.)\n\nTo test contracts as hard as the code — catching bounds-only promises, `Some N` shadowed-constant patterns, contradictory `requires`, and redundant preconditions — run:\n\n```sh\nmaraca shake --mutate                        # verify + Couplet + body sabotage + requires ablation\nmaraca audit --mutate --couplet --sarif      # GitHub Code Scanning SARIF 2.1.0 (MARACA-MUT-SURVIVED, MARACA-REQ-REDUNDANT, MARACA-COUPLET)\nmaraca audit --protect-specs origin/main     # contract-freeze gate (credit: mysticriverx/maracas)\nmaraca diff --old-dir v1 --new-dir v2 --prove --fail-on-weakening  # live AnTT kernel refinement proofs (~30 ms/obligation)\n```\n\n- **Planted-bug mutation (`--mutate`)** replaces each `pub fn`\'s body in an isolated sandbox (`false`, `None`, `Some(0)`, `0`, `[0; N]`, `Vec::new()`, `{ panic!() }` to catch partial-correctness silent-panic gaps, no-op `{}`, or flipped operators) and re-runs AnTT — automatically scrubbing stale `proofs/*.antt` goal imports so manual proof files never cause false kills, and consuming Preview 3\'s compiler-authoritative `rattle contract-list` JSON v1 (`CONTRACTS-JSON.md`) automatically when available. If a sabotaged mutant still passes, the contract is provably under-specified and `maraca` exits non-zero.\n- **`requires`-clause ablation ("Is it needed?")** drops each `requires { ... }` clause one at a time inside the same warm sandbox and flags redundant preconditions (`MARACA-REQ-REDUNDANT`) whose removal still lets the proof pass.\n- **Static TCB & threat-model audit (`rattle-guard` 0.4.0, `Krshs90/rattle-guard`, MIT):** Runs server-side on every publish (ignoring any uploader-supplied `rattle-guard.toml`): hard-rejects Trojan Source (`RG024`: Bidi overrides, zero-width chars, mixed-script homoglyphs) before compilation, and blocks `full_spec` on vacuous postconditions (`RG001`), contradictory preconditions (`RG002`), vacuous production `panics_only_if { true }` (`RG013`), misleading constructor patterns (`RG021`), or opaque-type equality (`RG027`).\n- **Kernel-checked upgrade refinement (`maraca diff --prove`)** synthesizes contravariant precondition (`old_requires → new_requires`) and covariant postcondition (`old_requires ∧ new_ensures → old_ensures`) obligations and checks them directly in `antt` via `omega`, surfacing concrete kernel counterexamples on unsound weakenings (credit: `dhruvildarji/rattle-audit`).\n\n> **Bring Your Own Compiler:** Rattle\'s compiler is part of what you trust. You never have to rely on prebuilt toolchains — point `MARACA_RATTLE_DIR=/path/to/rattle/rattle` at your own locally bootstrapped checkout of Rattle and `maraca` will use it automatically.\n'))
 					])),
 				A2(
 				$elm$html$Html$div,
@@ -17342,7 +17407,7 @@ var $author$project$Views$homeView = function (model) {
 										_List_fromArray(
 											[
 												$elm$html$Html$text(
-												$elm$core$String$fromInt(h.dg))
+												$elm$core$String$fromInt(h.di))
 											])),
 										$elm$html$Html$text(' Seeds (libraries)')
 									])),
@@ -17373,7 +17438,7 @@ var $author$project$Views$homeView = function (model) {
 										_List_fromArray(
 											[
 												$elm$html$Html$text(
-												$elm$core$String$fromInt(h.dj))
+												$elm$core$String$fromInt(h.dl))
 											])),
 										$elm$html$Html$text(' Programs (maraca install)')
 									])),
@@ -17404,7 +17469,7 @@ var $author$project$Views$homeView = function (model) {
 										_List_fromArray(
 											[
 												$elm$html$Html$text(
-												$elm$core$String$fromInt(h.dl))
+												$elm$core$String$fromInt(h.dn))
 											])),
 										$elm$html$Html$text(' AnTT Roots')
 									])),
@@ -17432,7 +17497,7 @@ var $author$project$Views$homeView = function (model) {
 										_List_fromArray(
 											[
 												$elm$html$Html$text(
-												$elm$core$String$fromInt(h.dB) + ('/' + $elm$core$String$fromInt(h.dn)))
+												$elm$core$String$fromInt(h.dD) + ('/' + $elm$core$String$fromInt(h.dp)))
 											])),
 										$elm$html$Html$text(' Verified Together')
 									])),
@@ -17460,7 +17525,7 @@ var $author$project$Views$homeView = function (model) {
 										_List_fromArray(
 											[
 												$elm$html$Html$text(
-												$author$project$Views$formatCount(h.dh))
+												$author$project$Views$formatCount(h.dj))
 											])),
 										$elm$html$Html$text(' downloads')
 									]))
@@ -18884,15 +18949,15 @@ var $author$project$Views$homeView = function (model) {
 };
 var $author$project$Views$toolchainCard = F2(
 	function (copiedCmd, t) {
-		var repoUrl = (!$elm$core$String$isEmpty(t.c1)) ? t.c1 : ((!$elm$core$String$isEmpty(t.cf)) ? t.cf : 'https://github.com/anthropics/rattle');
-		var isWasmProved = t.dd === 'wasm32-proved';
-		var isWasm = (t.bS === 'wasm-backend') || A2($elm$core$String$startsWith, 'wasm32-', t.dd);
+		var repoUrl = (!$elm$core$String$isEmpty(t.c3)) ? t.c3 : ((!$elm$core$String$isEmpty(t.cf)) ? t.cf : 'https://github.com/anthropics/rattle');
+		var isWasmProved = t.df === 'wasm32-proved';
+		var isWasm = (t.bS === 'wasm-backend') || A2($elm$core$String$startsWith, 'wasm32-', t.df);
 		var isSource = (t.bS === 'source') && $elm$core$String$isEmpty(t.bM);
-		var isPreview = A2($elm$core$String$contains, 'preview', t.ao) || A2($elm$core$String$contains, 'rattle-foundation', t.c1);
-		var isMaracaInstallablePreview = isPreview && ((t.dd === 'x86_64-linux') && A2($elm$core$String$endsWith, '.tar.xz', t.cf));
-		var isMacArm = t.dd === 'aarch64-darwin';
+		var isPreview = A2($elm$core$String$contains, 'preview', t.ao) || A2($elm$core$String$contains, 'rattle-foundation', t.c3);
+		var isMaracaInstallablePreview = isPreview && ((t.df === 'x86_64-linux') && A2($elm$core$String$endsWith, '.tar.xz', t.cf));
+		var isMacArm = t.df === 'aarch64-darwin';
 		var extLabel = A2($elm$core$String$endsWith, '.tar.xz', t.cf) ? '.tar.xz' : (A2($elm$core$String$endsWith, '.tar.gz', t.cf) ? '.tar.gz' : (A2($elm$core$String$endsWith, '.zip', t.cf) ? '.zip' : '.tar.zst'));
-		var cmd = isMaracaInstallablePreview ? ('maraca toolchain install ' + t.ao) : ((isPreview && (!$elm$core$String$isEmpty(t.cf))) ? ('curl -fsSLO ' + t.cf) : (isWasm ? ('maraca toolchain install ' + (t.ao + (' --target ' + t.dd))) : (isMacArm ? ('maraca toolchain install ' + (t.ao + ' --target aarch64-darwin')) : ('maraca toolchain install ' + t.ao))));
+		var cmd = isMaracaInstallablePreview ? ('maraca toolchain install ' + t.ao) : ((isPreview && (!$elm$core$String$isEmpty(t.cf))) ? ('curl -fsSLO ' + t.cf) : (isWasm ? ('maraca toolchain install ' + (t.ao + (' --target ' + t.df))) : (isMacArm ? ('maraca toolchain install ' + (t.ao + ' --target aarch64-darwin')) : ('maraca toolchain install ' + t.ao))));
 		return A2(
 			$elm$html$Html$div,
 			_List_fromArray(
@@ -18936,7 +19001,7 @@ var $author$project$Views$toolchainCard = F2(
 										]),
 									_List_fromArray(
 										[
-											$elm$html$Html$text(t.dd)
+											$elm$html$Html$text(t.df)
 										])),
 									isPreview ? A2(
 									$elm$html$Html$span,
@@ -19114,7 +19179,7 @@ var $author$project$Views$toolchainCard = F2(
 						]),
 					_List_fromArray(
 						[
-							$elm$core$String$isEmpty(t.cM) ? $elm$html$Html$text('') : A2(
+							$elm$core$String$isEmpty(t.cO) ? $elm$html$Html$text('') : A2(
 							$elm$html$Html$div,
 							_List_fromArray(
 								[
@@ -19141,7 +19206,7 @@ var $author$project$Views$toolchainCard = F2(
 										]),
 									_List_fromArray(
 										[
-											$elm$html$Html$text(t.cM)
+											$elm$html$Html$text(t.cO)
 										]))
 								])),
 							($elm$core$String$isEmpty(t.bL) || _Utils_eq(t.bL, t.bM)) ? $elm$html$Html$text('') : A2(
@@ -19270,7 +19335,7 @@ var $author$project$Views$toolchainsView = function (model) {
 							]));
 				} else {
 					var isWasmTc = function (t) {
-						return (t.bS === 'wasm-backend') || A2($elm$core$String$startsWith, 'wasm32-', t.dd);
+						return (t.bS === 'wasm-backend') || A2($elm$core$String$startsWith, 'wasm32-', t.df);
 					};
 					var ordered = _Utils_ap(
 						A2(
@@ -19283,7 +19348,7 @@ var $author$project$Views$toolchainsView = function (model) {
 							A2(
 								$elm$core$List$filter,
 								function (t) {
-									return A2($elm$core$String$contains, 'preview.2', t.ao) && (t.dd === 'x86_64-linux');
+									return A2($elm$core$String$contains, 'preview.2', t.ao) && (t.df === 'x86_64-linux');
 								},
 								model.aE),
 							_Utils_ap(
@@ -19292,7 +19357,7 @@ var $author$project$Views$toolchainsView = function (model) {
 									A2(
 										$elm$core$List$filter,
 										function (t) {
-											return A2($elm$core$String$contains, 'preview.2', t.ao) && (t.dd !== 'x86_64-linux');
+											return A2($elm$core$String$contains, 'preview.2', t.ao) && (t.df !== 'x86_64-linux');
 										},
 										model.aE),
 									A2(
@@ -19413,7 +19478,7 @@ var $author$project$Views$transparencyLogView = function (model) {
 												_List_fromArray(
 													[
 														$elm$html$Html$text(
-														'✓ ' + ($elm$core$String$fromInt(cp.$7) + (' immutable entries · Key ' + cp.cr)))
+														'✓ ' + ($elm$core$String$fromInt(cp.dq) + (' immutable entries · Key ' + cp.cr)))
 													]))
 											])),
 										A2(
@@ -19472,12 +19537,12 @@ var $author$project$Views$transparencyLogView = function (model) {
 														$elm$html$Html$code,
 														_List_fromArray(
 															[
-																$elm$html$Html$Attributes$title(cp.cU)
+																$elm$html$Html$Attributes$title(cp.cW)
 															]),
 														_List_fromArray(
 															[
 																$elm$html$Html$text(
-																$author$project$Views$shortHash(cp.cU))
+																$author$project$Views$shortHash(cp.cW))
 															]))
 													])),
 												A2(
@@ -19528,12 +19593,12 @@ var $author$project$Views$transparencyLogView = function (model) {
 														$elm$html$Html$code,
 														_List_fromArray(
 															[
-																$elm$html$Html$Attributes$title(cp.c$)
+																$elm$html$Html$Attributes$title(cp.c1)
 															]),
 														_List_fromArray(
 															[
 																$elm$html$Html$text(
-																$author$project$Views$shortHash(cp.c$))
+																$author$project$Views$shortHash(cp.c1))
 															]))
 													]))
 											])),
@@ -19714,7 +19779,7 @@ var $author$project$Views$transparencyLogView = function (model) {
 											[
 												$elm$html$Html$text(
 												'Recent Log Entries (showing ' + ($elm$core$String$fromInt(
-													$elm$core$List$length(logData.au)) + (' of ' + ($elm$core$String$fromInt(logData.df) + ')'))))
+													$elm$core$List$length(logData.au)) + (' of ' + ($elm$core$String$fromInt(logData.dh) + ')'))))
 											])),
 										A2(
 										$elm$html$Html$table,
@@ -19840,7 +19905,7 @@ var $author$project$Views$transparencyLogView = function (model) {
 																			_List_fromArray(
 																				[
 																					$elm$html$Html$text(
-																					$elm$core$String$fromInt(e.cY))
+																					$elm$core$String$fromInt(e.c_))
 																				]))
 																		])),
 																	A2(
@@ -19875,15 +19940,15 @@ var $author$project$Views$transparencyLogView = function (model) {
 																			$elm$html$Html$a,
 																			_List_fromArray(
 																				[
-																					$elm$html$Html$Attributes$href('#/seeds/' + e.da),
+																					$elm$html$Html$Attributes$href('#/seeds/' + e.dc),
 																					$elm$html$Html$Events$onClick(
 																					$author$project$Types$NavigateTo(
-																						$author$project$Types$SeedDetail(e.da)))
+																						$author$project$Types$SeedDetail(e.dc)))
 																				]),
 																			_List_fromArray(
 																				[
-																					$elm$html$Html$text(e.da + ('@' + e.ao))
-																				])) : $elm$html$Html$text(e.da + ('@' + e.ao))
+																					$elm$html$Html$text(e.dc + ('@' + e.ao))
+																				])) : $elm$html$Html$text(e.dc + ('@' + e.ao))
 																		])),
 																	A2(
 																	$elm$html$Html$td,
@@ -19907,12 +19972,12 @@ var $author$project$Views$transparencyLogView = function (model) {
 																			$elm$html$Html$code,
 																			_List_fromArray(
 																				[
-																					$elm$html$Html$Attributes$title(e.c_)
+																					$elm$html$Html$Attributes$title(e.c0)
 																				]),
 																			_List_fromArray(
 																				[
 																					$elm$html$Html$text(
-																					$elm$core$String$isEmpty(e.c_) ? '—' : $author$project$Views$shortHash(e.c_))
+																					$elm$core$String$isEmpty(e.c0) ? '—' : $author$project$Views$shortHash(e.c0))
 																				]))
 																		])),
 																	A2(
@@ -19925,7 +19990,7 @@ var $author$project$Views$transparencyLogView = function (model) {
 																	_List_fromArray(
 																		[
 																			$elm$html$Html$text(
-																			$author$project$Views$shortTimestamp(e.dp))
+																			$author$project$Views$shortTimestamp(e.dr))
 																		])),
 																	A2(
 																	$elm$html$Html$td,
@@ -19940,7 +20005,7 @@ var $author$project$Views$transparencyLogView = function (model) {
 																			_List_fromArray(
 																				[
 																					$elm$html$Html$Attributes$href(
-																					'/api/v1/log/entries/' + $elm$core$String$fromInt(e.cY)),
+																					'/api/v1/log/entries/' + $elm$core$String$fromInt(e.c_)),
 																					$elm$html$Html$Attributes$target('_blank')
 																				]),
 																			_List_fromArray(
@@ -20311,10 +20376,10 @@ var $author$project$Main$main = $elm$browser$Browser$application(
 		cq: $author$project$Main$init,
 		cB: $author$project$Types$UrlChanged,
 		cC: $author$project$Types$ClickedLink,
-		db: function (_v0) {
+		dd: function (_v0) {
 			return $author$project$Main$copyDone($author$project$Types$CopyDone);
 		},
-		du: $author$project$Main$update,
-		dE: $author$project$Main$viewDocument
+		dw: $author$project$Main$update,
+		dG: $author$project$Main$viewDocument
 	});
 _Platform_export({'Main':{'init':$author$project$Main$main($elm$json$Json$Decode$string)(0)}});}(this));

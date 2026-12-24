@@ -2080,8 +2080,8 @@ fullCertificatePanel isRoot closure v maybeIface =
                      else
                         "Static + AnTT"
                     )
-                , div [ class "cert-kv" ]
-                    [ span [ class "cert-k" ]
+                , div [ class "cert-cell" ]
+                    [ div [ class "cert-cell-k" ]
                         [ text "Contract Uniqueness ("
                         , a
                             [ href "https://github.com/notrabbits/rattle-couplet"
@@ -2093,7 +2093,7 @@ fullCertificatePanel isRoot closure v maybeIface =
                             [ text "Couplet" ]
                         , text ")"
                         ]
-                    , span [ class "cert-v" ]
+                    , div [ class "cert-cell-v" ]
                         [ text
                             (if ver.couplet_impossible > 0 then
                                 "✘ " ++ String.fromInt ver.couplet_impossible ++ " WRITER'S BLOCK (impossible)"
@@ -2112,6 +2112,32 @@ fullCertificatePanel isRoot closure v maybeIface =
 
                              else
                                 "Required on next publish"
+                            )
+                        ]
+                    ]
+                , div [ class "cert-cell" ]
+                    [ div [ class "cert-cell-k" ]
+                        [ text "Threat-Model Audit ("
+                        , a
+                            [ href "https://github.com/Krshs90/rattle-guard"
+                            , target "_blank"
+                            , rel "noopener"
+                            , style "color" "inherit"
+                            , style "text-decoration" "underline"
+                            ]
+                            [ text "rattle-guard" ]
+                        , text ")"
+                        ]
+                    , div [ class "cert-cell-v" ]
+                        [ text
+                            (if ver.rattle_guard_blocking > 0 then
+                                "⚠ " ++ String.fromInt ver.rattle_guard_blocking ++ " blocking finding(s) (blocks full_spec)"
+
+                             else if not (String.isEmpty ver.rattle_guard_version) then
+                                "Clean (v" ++ ver.rattle_guard_version ++ ", 0 Trojan/blocking) ✓"
+
+                             else
+                                "Checked on next publish"
                             )
                         ]
                     ]
@@ -2930,7 +2956,8 @@ maraca diff --old-dir v1 --new-dir v2 --prove --fail-on-weakening  # live AnTT k
 
 - **Planted-bug mutation (`--mutate`)** replaces each `pub fn`'s body in an isolated sandbox (`false`, `None`, `Some(0)`, `0`, `[0; N]`, `Vec::new()`, `{ panic!() }` to catch partial-correctness silent-panic gaps, no-op `{}`, or flipped operators) and re-runs AnTT — automatically scrubbing stale `proofs/*.antt` goal imports so manual proof files never cause false kills, and consuming Preview 3's compiler-authoritative `rattle contract-list` JSON v1 (`CONTRACTS-JSON.md`) automatically when available. If a sabotaged mutant still passes, the contract is provably under-specified and `maraca` exits non-zero.
 - **`requires`-clause ablation ("Is it needed?")** drops each `requires { ... }` clause one at a time inside the same warm sandbox and flags redundant preconditions (`MARACA-REQ-REDUNDANT`) whose removal still lets the proof pass.
-- **Kernel-checked upgrade refinement (`maraca diff --prove`)** synthesizes contravariant precondition (`old_requires → new_requires`) and covariant postcondition (`old_requires ∧ new_ensures → old_ensures`) obligations and checks them directly in `antt` via `omega`, surfacing concrete kernel counterexamples on unsound weakenings (credit: `Zdgsd/rattle-pm` & `dhruvildarji/rattle-audit`).
+- **Static TCB & threat-model audit (`rattle-guard` 0.4.0, `Krshs90/rattle-guard`, MIT):** Runs server-side on every publish (ignoring any uploader-supplied `rattle-guard.toml`): hard-rejects Trojan Source (`RG024`: Bidi overrides, zero-width chars, mixed-script homoglyphs) before compilation, and blocks `full_spec` on vacuous postconditions (`RG001`), contradictory preconditions (`RG002`), vacuous production `panics_only_if { true }` (`RG013`), misleading constructor patterns (`RG021`), or opaque-type equality (`RG027`).
+- **Kernel-checked upgrade refinement (`maraca diff --prove`)** synthesizes contravariant precondition (`old_requires → new_requires`) and covariant postcondition (`old_requires ∧ new_ensures → old_ensures`) obligations and checks them directly in `antt` via `omega`, surfacing concrete kernel counterexamples on unsound weakenings (credit: `dhruvildarji/rattle-audit`).
 
 > **Bring Your Own Compiler:** Rattle's compiler is part of what you trust. You never have to rely on prebuilt toolchains — point `MARACA_RATTLE_DIR=/path/to/rattle/rattle` at your own locally bootstrapped checkout of Rattle and `maraca` will use it automatically.
 """)
