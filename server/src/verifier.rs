@@ -186,13 +186,22 @@ pub fn inspect_seed_tarball(
                     || (path_str.starts_with("src/")
                         && (path_str.ends_with(".rt") || path_str.ends_with(".rs"))))
             {
-                if path_str == "src/lib.rt" || path_str == "src/lib.rs" {
+                let is_entry = path_str == "src/lib.rt" || path_str == "src/lib.rs";
+                if is_entry {
                     has_lib_rt = true;
                 }
-                if !has_pub_export {
+                if is_entry || !has_pub_export {
                     let mut text = String::new();
                     let _ = entry.take(512 * 1024).read_to_string(&mut text);
-                    if has_rattle_pub_export(&text) {
+                    if is_entry
+                        && (text.contains("a formally verified Rattle library seed.")
+                            || text.contains("a formally verified Rattle binary seed."))
+                    {
+                        return Err(ValidationError::new(
+                            "refusing to publish unmodified `maraca init` template stub; replace the scaffold in `src/lib.rt` with real Rattle code",
+                        ));
+                    }
+                    if !has_pub_export && has_rattle_pub_export(&text) {
                         has_pub_export = true;
                     }
                 }
@@ -211,6 +220,13 @@ pub fn inspect_seed_tarball(
                 has_main_rt = true;
                 let mut text = String::new();
                 let _ = entry.take(512 * 1024).read_to_string(&mut text);
+                if text.contains("a formally verified Rattle binary seed.")
+                    || text.contains("a formally verified Rattle library seed.")
+                {
+                    return Err(ValidationError::new(
+                        "refusing to publish unmodified `maraca init` template stub; replace the scaffold in `src/main.rt` with real Rattle code",
+                    ));
+                }
                 if text.lines().any(|l| {
                     let t = l.trim_start();
                     !t.starts_with("//") && (t.contains("fn main(") || t.contains("fn main ("))
@@ -1450,5 +1466,23 @@ axiom real_cheat : Nat
         assert_eq!(audit.vacuous_preconditions, 1);
         // 1 from Lib.antt + 1 from antt-project.json smuggling
         assert_eq!(audit.axioms, 2);
+    }
+
+    #[test]
+    fn inspect_seed_tarball_rejects_maraca_init_stub() {
+        let mut tar_buf = Vec::new();
+        {
+            let enc = flate2::write::GzEncoder::new(&mut tar_buf, flate2::Compression::default());
+            let mut builder = tar::Builder::new(enc);
+            let content = "#![targets(\"x86_64-linux\")]\n//! demo — a formally verified Rattle library seed.\npub fn add(a: u64, b: u64) -> u64 { a + b }\n".as_bytes();
+            let mut hdr = tar::Header::new_gnu();
+            hdr.set_size(content.len() as u64);
+            hdr.set_mode(0o644);
+            hdr.set_cksum();
+            builder.append_data(&mut hdr, "src/lib.rt", &content[..]).unwrap();
+            builder.into_inner().unwrap().finish().unwrap();
+        }
+        let err = inspect_seed_tarball("lib", &tar_buf).unwrap_err();
+        assert!(err.message.contains("maraca init"));
     }
 }
