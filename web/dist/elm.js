@@ -18885,12 +18885,14 @@ var $author$project$Views$homeView = function (model) {
 var $author$project$Views$toolchainCard = F2(
 	function (copiedCmd, t) {
 		var repoUrl = (!$elm$core$String$isEmpty(t.c1)) ? t.c1 : ((!$elm$core$String$isEmpty(t.cf)) ? t.cf : 'https://github.com/anthropics/rattle');
+		var isWasmProved = t.dd === 'wasm32-proved';
+		var isWasm = (t.bS === 'wasm-backend') || A2($elm$core$String$startsWith, 'wasm32-', t.dd);
 		var isSource = (t.bS === 'source') && $elm$core$String$isEmpty(t.bM);
 		var isPreview = A2($elm$core$String$contains, 'preview', t.ao) || A2($elm$core$String$contains, 'rattle-foundation', t.c1);
 		var isMaracaInstallablePreview = isPreview && ((t.dd === 'x86_64-linux') && A2($elm$core$String$endsWith, '.tar.xz', t.cf));
 		var isMacArm = t.dd === 'aarch64-darwin';
 		var extLabel = A2($elm$core$String$endsWith, '.tar.xz', t.cf) ? '.tar.xz' : (A2($elm$core$String$endsWith, '.tar.gz', t.cf) ? '.tar.gz' : (A2($elm$core$String$endsWith, '.zip', t.cf) ? '.zip' : '.tar.zst'));
-		var cmd = isMaracaInstallablePreview ? ('maraca toolchain install ' + t.ao) : ((isPreview && (!$elm$core$String$isEmpty(t.cf))) ? ('curl -fsSLO ' + t.cf) : (isMacArm ? ('maraca toolchain install ' + (t.ao + ' --target aarch64-darwin')) : ('maraca toolchain install ' + t.ao)));
+		var cmd = isMaracaInstallablePreview ? ('maraca toolchain install ' + t.ao) : ((isPreview && (!$elm$core$String$isEmpty(t.cf))) ? ('curl -fsSLO ' + t.cf) : (isWasm ? ('maraca toolchain install ' + (t.ao + (' --target ' + t.dd))) : (isMacArm ? ('maraca toolchain install ' + (t.ao + ' --target aarch64-darwin')) : ('maraca toolchain install ' + t.ao))));
 		return A2(
 			$elm$html$Html$div,
 			_List_fromArray(
@@ -18945,6 +18947,24 @@ var $author$project$Views$toolchainCard = F2(
 									_List_fromArray(
 										[
 											$elm$html$Html$text('Community Preview · Rattle Foundation')
+										])) : (isWasmProved ? A2(
+									$elm$html$Html$span,
+									_List_fromArray(
+										[
+											$elm$html$Html$Attributes$class('kind-pill kind-root')
+										]),
+									_List_fromArray(
+										[
+											$elm$html$Html$text('WebAssembly · Proved Backend')
+										])) : (isWasm ? A2(
+									$elm$html$Html$span,
+									_List_fromArray(
+										[
+											$elm$html$Html$Attributes$class('kind-pill kind-bin')
+										]),
+									_List_fromArray(
+										[
+											$elm$html$Html$text('WebAssembly Backend')
 										])) : (isMacArm ? A2(
 									$elm$html$Html$span,
 									_List_fromArray(
@@ -18963,7 +18983,7 @@ var $author$project$Views$toolchainCard = F2(
 									_List_fromArray(
 										[
 											$elm$html$Html$text('Zero External Deps')
-										]))),
+										]))))),
 									(t.br > 0) ? A2(
 									$elm$html$Html$span,
 									_List_fromArray(
@@ -19221,7 +19241,7 @@ var $author$project$Views$toolchainsView = function (model) {
 							]),
 						_List_fromArray(
 							[
-								$elm$html$Html$text('Prebuilt Stage-5 Rattle + AnTT for x86-64 Linux (verified by SHA-256 on install), plus Apple Silicon macOS (aarch64-darwin) support powered by the community port '),
+								$elm$html$Html$text('Prebuilt Stage-5 Rattle + AnTT for x86-64 Linux and Windows (verified by SHA-256 on install), Apple Silicon macOS (aarch64-darwin) via '),
 								A2(
 								$elm$html$Html$a,
 								_List_fromArray(
@@ -19233,7 +19253,7 @@ var $author$project$Views$toolchainsView = function (model) {
 									[
 										$elm$html$Html$text('jiayaoqijia/rattle-arm ↗')
 									])),
-								$elm$html$Html$text('.')
+								$elm$html$Html$text(', and community WebAssembly (wasm32) compiler backends.')
 							]))
 					])),
 				function () {
@@ -19249,11 +19269,14 @@ var $author$project$Views$toolchainsView = function (model) {
 								$elm$html$Html$text('Loading toolchains…')
 							]));
 				} else {
+					var isWasmTc = function (t) {
+						return (t.bS === 'wasm-backend') || A2($elm$core$String$startsWith, 'wasm32-', t.dd);
+					};
 					var ordered = _Utils_ap(
 						A2(
 							$elm$core$List$filter,
 							function (t) {
-								return !A2($elm$core$String$contains, 'preview', t.ao);
+								return (!A2($elm$core$String$contains, 'preview', t.ao)) && (!isWasmTc(t));
 							},
 							model.aE),
 						_Utils_ap(
@@ -19264,18 +19287,20 @@ var $author$project$Views$toolchainsView = function (model) {
 								},
 								model.aE),
 							_Utils_ap(
-								A2(
-									$elm$core$List$filter,
-									function (t) {
-										return A2($elm$core$String$contains, 'preview.2', t.ao) && (t.dd !== 'x86_64-linux');
-									},
-									model.aE),
-								A2(
-									$elm$core$List$filter,
-									function (t) {
-										return A2($elm$core$String$contains, 'preview', t.ao) && (!A2($elm$core$String$contains, 'preview.2', t.ao));
-									},
-									model.aE))));
+								A2($elm$core$List$filter, isWasmTc, model.aE),
+								_Utils_ap(
+									A2(
+										$elm$core$List$filter,
+										function (t) {
+											return A2($elm$core$String$contains, 'preview.2', t.ao) && (t.dd !== 'x86_64-linux');
+										},
+										model.aE),
+									A2(
+										$elm$core$List$filter,
+										function (t) {
+											return A2($elm$core$String$contains, 'preview', t.ao) && (!A2($elm$core$String$contains, 'preview.2', t.ao));
+										},
+										model.aE)))));
 					return A2(
 						$elm$html$Html$div,
 						_List_fromArray(

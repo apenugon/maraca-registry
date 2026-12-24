@@ -2548,9 +2548,9 @@ toolchainsView model =
         [ div [ class "dir-header" ]
             [ h1 [ class "dir-title" ] [ text "Rattle + AnTT Toolchains" ]
             , p [ class "dir-sub" ]
-                [ text "Prebuilt Stage-5 Rattle + AnTT for x86-64 Linux (verified by SHA-256 on install), plus Apple Silicon macOS (aarch64-darwin) support powered by the community port "
+                [ text "Prebuilt Stage-5 Rattle + AnTT for x86-64 Linux and Windows (verified by SHA-256 on install), Apple Silicon macOS (aarch64-darwin) via "
                 , a [ href "https://github.com/jiayaoqijia/rattle-arm", target "_blank" ] [ text "jiayaoqijia/rattle-arm ↗" ]
-                , text "."
+                , text ", and community WebAssembly (wasm32) compiler backends."
                 ]
             ]
         , if List.isEmpty model.toolchains then
@@ -2558,9 +2558,13 @@ toolchainsView model =
 
           else
             let
+                isWasmTc t =
+                    t.build_mode == "wasm-backend" || String.startsWith "wasm32-" t.target
+
                 ordered =
-                    List.filter (\t -> not (String.contains "preview" t.version)) model.toolchains
+                    List.filter (\t -> not (String.contains "preview" t.version) && not (isWasmTc t)) model.toolchains
                         ++ List.filter (\t -> String.contains "preview.2" t.version && t.target == "x86_64-linux") model.toolchains
+                        ++ List.filter isWasmTc model.toolchains
                         ++ List.filter (\t -> String.contains "preview.2" t.version && t.target /= "x86_64-linux") model.toolchains
                         ++ List.filter (\t -> String.contains "preview" t.version && not (String.contains "preview.2" t.version)) model.toolchains
             in
@@ -2574,6 +2578,12 @@ toolchainCard copiedCmd t =
     let
         isMacArm =
             t.target == "aarch64-darwin"
+
+        isWasm =
+            t.build_mode == "wasm-backend" || String.startsWith "wasm32-" t.target
+
+        isWasmProved =
+            t.target == "wasm32-proved"
 
         isPreview =
             String.contains "preview" t.version || String.contains "rattle-foundation" t.source_repo
@@ -2604,6 +2614,9 @@ toolchainCard copiedCmd t =
             else if isPreview && not (String.isEmpty t.external_url) then
                 "curl -fsSLO " ++ t.external_url
 
+            else if isWasm then
+                "maraca toolchain install " ++ t.version ++ " --target " ++ t.target
+
             else if isMacArm then
                 "maraca toolchain install " ++ t.version ++ " --target aarch64-darwin"
 
@@ -2627,6 +2640,12 @@ toolchainCard copiedCmd t =
                 , span [ class (if isMacArm then "kind-pill kind-root" else "kind-pill kind-lib") ] [ text t.target ]
                 , if isPreview then
                     span [ class "kind-pill kind-bin" ] [ text "Community Preview · Rattle Foundation" ]
+
+                  else if isWasmProved then
+                    span [ class "kind-pill kind-root" ] [ text "WebAssembly · Proved Backend" ]
+
+                  else if isWasm then
+                    span [ class "kind-pill kind-bin" ] [ text "WebAssembly Backend" ]
 
                   else if isMacArm then
                     span [ class "kind-pill kind-bin" ] [ text "Apple Silicon · Prebuilt · Zero Bazel/Homebrew" ]
