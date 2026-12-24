@@ -598,6 +598,28 @@ pub async fn publish_seed(
         return err_json(StatusCode::BAD_REQUEST, e.message);
     }
 
+    // Refuse accidental cross-repository overwrites of an existing seed name before spending
+    // sandbox compute (protects official/community seeds from namespace collisions).
+    if let Ok(Some(existing_repo)) = state.storage.get_seed_repository(&req.name) {
+        let norm = |s: &str| {
+            s.trim()
+                .trim_end_matches('/')
+                .trim_end_matches(".git")
+                .to_ascii_lowercase()
+        };
+        let old_repo = norm(&existing_repo);
+        let new_repo = norm(&req.repository);
+        if !old_repo.is_empty() && !new_repo.is_empty() && old_repo != new_repo {
+            return err_json(
+                StatusCode::CONFLICT,
+                format!(
+                    "seed `{}` already belongs to repository `{}`; refusing cross-repository publish from `{}`",
+                    req.name, existing_repo, req.repository
+                ),
+            );
+        }
+    }
+
     let tarball = match base64::Engine::decode(
         &base64::engine::general_purpose::STANDARD,
         &req.tarball_base64,

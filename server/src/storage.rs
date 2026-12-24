@@ -972,6 +972,18 @@ impl Storage {
         })
     }
 
+    pub fn get_seed_repository(&self, name: &str) -> Result<Option<String>> {
+        self.with_conn(|conn| {
+            conn.query_row(
+                "SELECT repository FROM seeds WHERE name = ?1",
+                params![name],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(Into::into)
+        })
+    }
+
     pub fn get_seed_tarball_sha(&self, name: &str, version: &str) -> Result<Option<String>> {
         self.with_conn(|conn| {
             conn.query_row(
