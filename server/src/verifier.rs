@@ -143,9 +143,9 @@ pub fn inspect_seed_tarball(
 
     let mut count = 0usize;
     let mut total_uncompressed = 0u64;
-    let mut has_lib_rt = false;
-    let mut has_main_rt = false;
-    let mut has_fn_main = false;
+    let mut declared_root: Option<String> = None;
+    let mut all_files: BTreeSet<String> = BTreeSet::new();
+    let mut fn_main_files: BTreeSet<String> = BTreeSet::new();
     let mut has_pub_export = false;
     let mut has_root_antt = false;
 
@@ -179,31 +179,39 @@ pub fn inspect_seed_tarball(
         }
 
         if etype.is_file() {
-            let path_str = clean.to_string_lossy();
-            if kind == "lib"
-                && (path_str == "src/lib.rt"
-                    || path_str == "src/lib.rs"
-                    || (path_str.starts_with("src/")
-                        && (path_str.ends_with(".rt") || path_str.ends_with(".rs"))))
-            {
-                let is_entry = path_str == "src/lib.rt" || path_str == "src/lib.rs";
-                if is_entry {
-                    has_lib_rt = true;
+            let path_str = clean.to_string_lossy().to_string();
+            all_files.insert(path_str.clone());
+            if path_str == "maraca.toml" || path_str == "Seed.toml" {
+                let mut text = String::new();
+                let _ = entry.take(128 * 1024).read_to_string(&mut text);
+                if declared_root.is_none() {
+                    declared_root = extract_root_from_manifest_text(&text);
                 }
-                if is_entry || !has_pub_export {
-                    let mut text = String::new();
-                    let _ = entry.take(512 * 1024).read_to_string(&mut text);
-                    if is_entry
-                        && (text.contains("a formally verified Rattle library seed.")
-                            || text.contains("a formally verified Rattle binary seed."))
-                    {
-                        return Err(ValidationError::new(
-                            "refusing to publish unmodified `maraca init` template stub; replace the scaffold in `src/lib.rt` with real Rattle code",
-                        ));
-                    }
-                    if !has_pub_export && has_rattle_pub_export(&text) {
-                        has_pub_export = true;
-                    }
+            } else if (kind == "lib" || kind == "bin")
+                && (path_str.ends_with(".rt") || path_str.ends_with(".rs"))
+                && !path_str.starts_with("benches/")
+                && !path_str.starts_with("tests/")
+                && !path_str.starts_with("target/")
+            {
+                let mut text = String::new();
+                let _ = entry.take(512 * 1024).read_to_string(&mut text);
+                if text.contains("a formally verified Rattle library seed.")
+                    || text.contains("a formally verified Rattle binary seed.")
+                {
+                    return Err(ValidationError::new(
+                        "refusing to publish unmodified `maraca init` template stub; replace the scaffold in `src/lib.rt` with real Rattle code",
+                    ));
+                }
+                if kind == "lib" && !has_pub_export && has_rattle_pub_export(&text) {
+                    has_pub_export = true;
+                }
+                if kind == "bin"
+                    && text.lines().any(|l| {
+                        let t = l.trim_start();
+                        !t.starts_with("//") && (t.contains("fn main(") || t.contains("fn main ("))
+                    })
+                {
+                    fn_main_files.insert(path_str);
                 }
             } else if kind == "lib"
                 && path_str.starts_with("specs/")
@@ -215,23 +223,6 @@ pub fn inspect_seed_tarball(
                     if has_antt_pub_export(&text) {
                         has_pub_export = true;
                     }
-                }
-            } else if kind == "bin" && (path_str == "src/main.rt" || path_str == "src/main.rs") {
-                has_main_rt = true;
-                let mut text = String::new();
-                let _ = entry.take(512 * 1024).read_to_string(&mut text);
-                if text.contains("a formally verified Rattle binary seed.")
-                    || text.contains("a formally verified Rattle library seed.")
-                {
-                    return Err(ValidationError::new(
-                        "refusing to publish unmodified `maraca init` template stub; replace the scaffold in `src/main.rt` with real Rattle code",
-                    ));
-                }
-                if text.lines().any(|l| {
-                    let t = l.trim_start();
-                    !t.starts_with("//") && (t.contains("fn main(") || t.contains("fn main ("))
-                }) {
-                    has_fn_main = true;
                 }
             } else if kind == "root" && path_str.starts_with("src/") && path_str.ends_with(".antt") {
                 has_root_antt = true;
@@ -247,26 +238,54 @@ pub fn inspect_seed_tarball(
     }
 
     if kind == "lib" {
-        if !has_lib_rt {
+        let has_lib_entry = if let Some(ref r) = declared_root {
+            if !all_files.contains(r) {
+                return Err(ValidationError::new(format!(
+                    "library seed declares `root = \"{}\"` in maraca.toml, which is missing from the tarball",
+                    r
+                )));
+            }
+            true
+        } else {
+            ["src/lib.rt", "src/lib.rs", "lib.rt", "lib.rs"]
+                .iter()
+                .any(|cand| all_files.contains(*cand))
+        };
+        if !has_lib_entry {
             return Err(ValidationError::new(
-                "library seed tarball must contain `src/lib.rt`",
+                "library seed tarball must contain `src/lib.rt` (or root-level `lib.rt` / `[seed] root`)",
             ));
         }
         if !has_pub_export {
             return Err(ValidationError::new(
-                "library seed must export at least one `pub` function, type, or constant in `src/`",
+                "library seed must export at least one `pub` function, type, or constant",
             ));
         }
     } else if kind == "bin" {
-        if !has_main_rt {
+        let entry_file = if let Some(ref r) = declared_root {
+            if !all_files.contains(r) {
+                return Err(ValidationError::new(format!(
+                    "binary seed declares `root = \"{}\"` in maraca.toml, which is missing from the tarball",
+                    r
+                )));
+            }
+            Some(r.as_str())
+        } else {
+            ["src/main.rt", "src/main.rs", "main.rt", "main.rs"]
+                .iter()
+                .copied()
+                .find(|cand| all_files.contains(*cand))
+        };
+        let Some(entry_path) = entry_file else {
             return Err(ValidationError::new(
-                "binary seed tarball must contain `src/main.rt`",
+                "binary seed tarball must contain `src/main.rt` (or root-level `main.rt` / `[seed] root`)",
             ));
-        }
-        if !has_fn_main {
-            return Err(ValidationError::new(
-                "binary seed `src/main.rt` must define `fn main(...)`",
-            ));
+        };
+        if !fn_main_files.contains(entry_path) {
+            return Err(ValidationError::new(format!(
+                "binary seed `{}` must define `fn main(...)`",
+                entry_path
+            )));
         }
     } else if kind == "root" {
         if !has_root_antt {
@@ -1220,8 +1239,15 @@ impl ServerVerifier {
                     (sd, cn)
                 })
                 .collect();
-            let dep_build =
-                render_clean_build_bazel(own_crate, &seed_kind, &sub_targets, false, &dep_opts);
+            let dep_root = resolve_effective_root(&dep_dir, &seed_kind, &dep_opts);
+            let dep_build = render_clean_build_bazel(
+                own_crate,
+                &seed_kind,
+                &sub_targets,
+                false,
+                &dep_opts,
+                dep_root.as_deref(),
+            );
             fs::write(dep_dir.join("BUILD.bazel"), dep_build)
                 .map_err(|e| ValidationError::new(format!("writing dep BUILD.bazel: {e}")))?;
         }
@@ -1280,8 +1306,15 @@ impl ServerVerifier {
                 (d.name.clone(), cn)
             })
             .collect();
-        let build =
-            render_clean_build_bazel(crate_name, kind, &direct_targets, include_tests, build_opts);
+        let effective_root = resolve_effective_root(workspace, kind, build_opts);
+        let build = render_clean_build_bazel(
+            crate_name,
+            kind,
+            &direct_targets,
+            include_tests,
+            build_opts,
+            effective_root.as_deref(),
+        );
         fs::write(workspace.join("BUILD.bazel"), build)
             .map_err(|e| ValidationError::new(format!("writing BUILD.bazel: {e}")))?;
 
@@ -1313,7 +1346,16 @@ fn has_rattle_tests(root: &Path) -> bool {
         };
         for entry in entries.flatten() {
             let p = entry.path();
+            let fname = entry.file_name().to_string_lossy().to_string();
             if p.is_dir() {
+                if fname.starts_with("bazel-")
+                    || matches!(
+                        fname.as_str(),
+                        ".git" | "target" | "benches" | "deps" | "specs" | "proofs" | "lemmas"
+                    )
+                {
+                    continue;
+                }
                 if walk(&p) {
                     return true;
                 }
@@ -1330,18 +1372,20 @@ fn has_rattle_tests(root: &Path) -> bool {
         }
         false
     }
-    walk(&root.join("src"))
+    walk(root)
 }
 
 #[derive(Debug, Clone)]
-struct SeedBuildOpts {
-    const_eval: bool,
-    o3: bool,
-    proved: bool,
-    no_std: bool,
+pub(crate) struct SeedBuildOpts {
+    pub const_eval: bool,
+    pub o3: bool,
+    pub proved: bool,
+    pub no_std: bool,
     /// Optional Rattle crate / Bazel target name when distinct from registry package `name`
     /// (so `myproj_grid` can expose Rattle crate & AnTT namespace `Rattle.grid` unmodified).
-    crate_name: Option<String>,
+    pub crate_name: Option<String>,
+    /// Optional custom root source file path (e.g. `lib.rt` or `src/float.rt`).
+    pub root: Option<String>,
 }
 
 impl Default for SeedBuildOpts {
@@ -1352,6 +1396,7 @@ impl Default for SeedBuildOpts {
             proved: true,
             no_std: false,
             crate_name: None,
+            root: None,
         }
     }
 }
@@ -1370,8 +1415,88 @@ fn is_valid_crate_ident(s: &str) -> bool {
     chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
-/// Read safe build flags (`const_eval`, `o3`, `proved`, `no_std`, `crate_name`) from `maraca.toml` (or legacy `Seed.toml`).
-fn read_seed_build_opts(dir: &Path) -> SeedBuildOpts {
+pub(crate) fn is_valid_rel_source_path(s: &str) -> bool {
+    if s.is_empty() || s.len() > 128 {
+        return false;
+    }
+    if !(s.ends_with(".rt") || s.ends_with(".rs")) {
+        return false;
+    }
+    if s.starts_with('/') || s.contains('\\') || s.contains("..") {
+        return false;
+    }
+    s.chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '/'))
+        && !s.split('/').any(|seg| seg.is_empty() || seg == "." || seg == "..")
+}
+
+fn extract_root_from_manifest_text(text: &str) -> Option<String> {
+    let mut in_seed_or_build = false;
+    for raw in text.lines() {
+        let line = raw.split('#').next().unwrap_or("").trim();
+        if line.is_empty() {
+            continue;
+        }
+        if line.starts_with('[') && line.ends_with(']') {
+            let sec = line.trim_matches(&['[', ']'][..]).trim();
+            in_seed_or_build = matches!(sec, "package" | "seed" | "build");
+            continue;
+        }
+        if !in_seed_or_build {
+            continue;
+        }
+        if let Some((k, v)) = line.split_once('=') {
+            if k.trim() == "root" {
+                let unquoted = v.trim().trim_matches('"').trim_matches('\'');
+                if is_valid_rel_source_path(unquoted) {
+                    return Some(unquoted.to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Resolve an explicit or root-level entry source file when different from Bazel's default `src/lib.*` / `src/main.*`.
+pub(crate) fn resolve_effective_root(
+    dir: &Path,
+    kind: &str,
+    opts: &SeedBuildOpts,
+) -> Option<String> {
+    if let Some(ref r) = opts.root {
+        if dir.join(r).is_file() {
+            return Some(r.clone());
+        }
+    }
+    match kind {
+        "lib" => {
+            if dir.join("src/lib.rt").is_file() || dir.join("src/lib.rs").is_file() {
+                None
+            } else if dir.join("lib.rt").is_file() {
+                Some("lib.rt".to_string())
+            } else if dir.join("lib.rs").is_file() {
+                Some("lib.rs".to_string())
+            } else {
+                None
+            }
+        }
+        "bin" => {
+            if dir.join("src/main.rt").is_file() || dir.join("src/main.rs").is_file() {
+                None
+            } else if dir.join("main.rt").is_file() {
+                Some("main.rt".to_string())
+            } else if dir.join("main.rs").is_file() {
+                Some("main.rs".to_string())
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
+}
+
+/// Read safe build flags (`const_eval`, `o3`, `proved`, `no_std`, `crate_name`, `root`) from `maraca.toml` (or legacy `Seed.toml`).
+pub(crate) fn read_seed_build_opts(dir: &Path) -> SeedBuildOpts {
     let mut opts = SeedBuildOpts::default();
     let text = match fs::read_to_string(dir.join("maraca.toml"))
         .or_else(|_| fs::read_to_string(dir.join("Seed.toml")))
@@ -1411,6 +1536,12 @@ fn read_seed_build_opts(dir: &Path) -> SeedBuildOpts {
                         opts.crate_name = Some(unquoted.to_string());
                     }
                 }
+                ("root", raw_val) => {
+                    let unquoted = raw_val.trim_matches('"').trim_matches('\'');
+                    if is_valid_rel_source_path(unquoted) {
+                        opts.root = Some(unquoted.to_string());
+                    }
+                }
                 _ => {}
             }
         }
@@ -1439,6 +1570,7 @@ fn render_clean_build_bazel(
     dep_targets: &[(String, String)],
     include_tests: bool,
     opts: &SeedBuildOpts,
+    effective_root: Option<&str>,
 ) -> String {
     if kind == "root" {
         let mut out = String::from(
@@ -1471,6 +1603,12 @@ fn render_clean_build_bazel(
             )
         };
         out.push_str(&format!("{}(\n    name = \"{}\",\n", rule, name));
+        if let Some(root_file) = effective_root {
+            out.push_str(&format!("    root = \"{}\",\n", root_file));
+            if !root_file.starts_with("src/") {
+                out.push_str("    srcs = glob([\"**/*.rt\", \"**/*.rs\"], exclude = [\"benches/**\", \"target/**\", \"bazel-*/**\", \"deps/**\"], allow_empty = True),\n");
+            }
+        }
         if opts.const_eval {
             out.push_str("    const_eval = True,\n");
         }
@@ -1597,6 +1735,7 @@ axiom real_cheat : Nat
             &[("myproj_core".to_string(), "core".to_string())],
             true,
             &opts,
+            None,
         );
         assert!(build.contains("rattle_library(\n    name = \"grid\","));
         assert!(build.contains("\"@myproj_core//:core\""));
@@ -1605,9 +1744,25 @@ axiom real_cheat : Nat
         // Reject invalid crate_name values
         fs::write(
             dir.path().join("maraca.toml"),
-            "[seed]\nname = \"bad\"\ncrate_name = \"../evil\"\n",
+            "[seed]\nname = \"bad\"\ncrate_name = \"../evil\"\nroot = \"../evil.rt\"\n",
         )
         .unwrap();
-        assert_eq!(read_seed_build_opts(dir.path()).crate_name, None);
+        let bad_opts = read_seed_build_opts(dir.path());
+        assert_eq!(bad_opts.crate_name, None);
+        assert_eq!(bad_opts.root, None);
+
+        // Root-level lib.rt auto-detection and explicit `[seed] root`
+        fs::write(
+            dir.path().join("maraca.toml"),
+            "[seed]\nname = \"float\"\nversion = \"0.1.0\"\n",
+        )
+        .unwrap();
+        fs::write(dir.path().join("lib.rt"), "pub fn zero() -> u64 { 0 }\n").unwrap();
+        let auto_opts = read_seed_build_opts(dir.path());
+        let eff = resolve_effective_root(dir.path(), "lib", &auto_opts);
+        assert_eq!(eff.as_deref(), Some("lib.rt"));
+        let root_build = render_clean_build_bazel("float", "lib", &[], false, &auto_opts, eff.as_deref());
+        assert!(root_build.contains("root = \"lib.rt\","));
+        assert!(root_build.contains("srcs = glob("));
     }
 }

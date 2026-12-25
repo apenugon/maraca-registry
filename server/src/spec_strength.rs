@@ -1524,8 +1524,10 @@ pub fn compute_tarball_proof_tier(
                 Err(_) => continue,
             };
             let norm = path_str.trim_start_matches("./");
-            let is_src = norm.ends_with(".rt")
-                && (norm.starts_with("src/") || norm.contains("/src/"));
+            let is_src = (norm.ends_with(".rt") || norm.ends_with(".rs"))
+                && !norm.starts_with("benches/")
+                && !norm.starts_with("tests/")
+                && !norm.starts_with("target/");
             let is_spec = norm.ends_with(".antt")
                 && (norm.starts_with("specs/") || norm.contains("/specs/"));
             if !is_src && !is_spec {

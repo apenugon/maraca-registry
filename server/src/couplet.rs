@@ -303,7 +303,7 @@ pub async fn run_server_couplet(
         return CoupletReport::default();
     }
 
-    // Copy src/, specs/, proofs/, lemmas/ from verified workspace.
+    // Copy src/, specs/, proofs/, lemmas/ plus any top-level .rt/.rs files from verified workspace.
     // SECURITY: NEVER copy an uploader-supplied `couplet.ledger.json` — per Couplet's
     // gate rules (`docs/json.md#as-a-gate-for-other-peoples-crates`), `COUPLET_LEDGER`
     // must always be server-controlled so an author cannot self-accept loose contracts.
@@ -314,6 +314,26 @@ pub async fn run_server_couplet(
                 let _ = fs::remove_dir_all(&stage_root);
                 return CoupletReport::default();
             }
+        }
+    }
+    if let Ok(entries) = fs::read_dir(workspace) {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.is_file() && matches!(p.extension().and_then(|e| e.to_str()), Some("rt" | "rs")) {
+                let _ = fs::copy(&p, stage_root.join(entry.file_name()));
+            }
+        }
+    }
+    let root_opts = crate::verifier::read_seed_build_opts(workspace);
+    let effective_root = crate::verifier::resolve_effective_root(workspace, kind, &root_opts);
+    if let Some(ref rf) = effective_root {
+        let src_rf = workspace.join(rf);
+        let dst_rf = stage_root.join(rf);
+        if src_rf.is_file() && !dst_rf.is_file() {
+            if let Some(parent) = dst_rf.parent() {
+                let _ = fs::create_dir_all(parent);
+            }
+            let _ = fs::copy(&src_rf, &dst_rf);
         }
     }
 
@@ -333,15 +353,32 @@ pub async fn run_server_couplet(
                 let _ = copy_dir_recursive(&s, &dep_dest.join(sub));
             }
         }
+        if let Ok(entries) = fs::read_dir(dep_path) {
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if p.is_file() && matches!(p.extension().and_then(|e| e.to_str()), Some("rt" | "rs")) {
+                    let _ = fs::copy(&p, dep_dest.join(entry.file_name()));
+                }
+            }
+        }
+        let dep_opts = crate::verifier::read_seed_build_opts(dep_path);
+        let dep_root = crate::verifier::resolve_effective_root(dep_path, "lib", &dep_opts);
         let dep_crate = dep_crate_names
             .get(dep_name)
             .map(|s| s.as_str())
             .unwrap_or(dep_name.as_str());
-        let dep_build = format!(
+        let mut dep_build = format!(
             "load(\"//bazel:rules.bzl\", \"rattle_library\")\n\
              package(default_visibility = [\"//visibility:public\"])\n\
-             rattle_library(\n    name = \"{dep_crate}\",\n    deps = [\"//library/std\"],\n)\n"
+             rattle_library(\n    name = \"{dep_crate}\",\n"
         );
+        if let Some(ref rf) = dep_root {
+            dep_build.push_str(&format!("    root = \"{rf}\",\n"));
+            if !rf.starts_with("src/") {
+                dep_build.push_str("    srcs = glob([\"**/*.rt\", \"**/*.rs\"], exclude = [\"benches/**\", \"target/**\"], allow_empty = True),\n");
+            }
+        }
+        dep_build.push_str("    deps = [\"//library/std\"],\n)\n");
         let _ = fs::write(dep_dest.join("BUILD.bazel"), dep_build);
     }
 
@@ -356,6 +393,12 @@ pub async fn run_server_couplet(
          package(default_visibility = [\"//visibility:public\"])\n\
          {rule}(\n    name = \"{seed_name}\",\n"
     );
+    if let Some(ref rf) = effective_root {
+        build.push_str(&format!("    root = \"{rf}\",\n"));
+        if !rf.starts_with("src/") {
+            build.push_str("    srcs = glob([\"**/*.rt\", \"**/*.rs\"], exclude = [\"benches/**\", \"target/**\", \"deps/**\"], allow_empty = True),\n");
+        }
+    }
     if const_eval {
         build.push_str("    const_eval = True,\n");
     }
