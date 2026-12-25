@@ -1746,8 +1746,15 @@ description: Search, inspect, compose, formally verify, and publish Rattle + AnT
 ## Quick Start
 
 ```sh
-# Install maraca + Rattle 0.1.0 (Linux x86_64 prebuilt, or macOS arm64 via jiayaoqijia/rattle-arm)
+# Install maraca (macOS Apple Silicon or Linux x86-64)
+brew install apenugon/tap/maraca
+# or direct installer:
 curl -fsSL https://maraca.dev/install.sh | sh
+
+# Install the latest Rattle + AnTT toolchain (0.1.0-preview.3, Linux/Windows/macOS arm64, or Wasm)
+maraca toolchain install latest
+maraca toolchain install --target wasm      # wasm32-unknown-unknown compiler
+maraca toolchain install --target windows   # Windows x86-64 Preview 3
 
 # Install a published binary seed directly to ~/.local/bin
 maraca install <bin_seed>
@@ -1757,7 +1764,7 @@ maraca install <bin_seed>
 
 Before writing a utility, parser, math function, compression codec, or domain model from scratch:
 
-1. Search the verified registry:
+1. Search the verified registry (includes fuzzy `"did you mean"` suggestions on zero hits):
    ```sh
    maraca search <topic> --json
    # or: curl -fsSL "https://maraca.dev/api/v1/seeds?q=<topic>&verified=true"
@@ -1767,14 +1774,22 @@ Before writing a utility, parser, math function, compression codec, or domain mo
    maraca inspect <seed>
    # or: curl -fsSL "https://maraca.dev/api/v1/seeds/<seed>/interface"
    ```
-3. Add the verified seed (auto-fetches transitive deps, verifies SHA-256, wires Bazel):
+3. Add the verified seed (Cargo-compatible semver resolution, SHA-256 verification, automatic Bazel wiring):
    ```sh
    maraca add <seed> --json
    ```
 
-## Native MCP Server & Multi-Agent Swarm Workflow
+## Zero-Install Remote MCP & Local MCP Server
 
-Connect any MCP-compatible agent (Claude Code, Cursor, Codex, Antigravity) directly to `maraca mcp`:
+Official MCP Registry ID: **`dev.maraca/rattle-registry`**
+
+Connect any MCP-compatible agent (Claude Code, Cursor, Codex, Antigravity) with zero local install via streamable HTTP:
+
+```sh
+claude mcp add --transport http maraca https://maraca.dev/mcp
+```
+
+Or run the full local stdio MCP server (`maraca mcp`) for local verification, diffing, and multi-agent swarm planning:
 
 ```json
 {
@@ -1788,9 +1803,16 @@ Tools exposed: `maraca_search`, `maraca_inspect`, `maraca_shake`, `maraca_audit`
 
 For multi-crate `[workspace]` swarms, run `maraca plan --json` to get deterministic parallel execution waves (computed by the formally proved `maraca_planner` ELF when installed via `maraca install maraca_planner`) and verify each wave concurrently.
 
-## Proof-Pinned Lockfile (`maraca.lock`) & Zero-Trust `[policy]`
+## Multi-Layer Anti-Gaming Verification & Proof-Pinned Lockfile (`maraca.lock`)
 
-`maraca.lock` pins exact dependency versions, SHA-256 content digests, proof status (`proved`, `axioms`, `proof_holes`), and Stage-5 compiler SHA-256. `maraca.toml` enforces `[policy]` on every dependency (default `level = "used_functional"`, which allows partially verified crates as long as every function your crate actually calls carries machine-checked AnTT contracts; or tighten to `full_functional` / `strict`):
+Every published seed is independently verified in a clean sandbox through 5 layers:
+1. **AnTT kernel verification** (0 axioms, 0 proof holes, optional `antt-core` second kernel)
+2. **Couplet** (`notrabbits/rattle-couplet`) SMT contract-uniqueness verification
+3. **`rattle-guard` v0.8.0** (`Krshs90/rattle-guard`) 37-rule static threat-model & anti-gaming audit (`RG001`–`RG037`, blocking Trojan Source, OOM `#[total]` bypasses, `.new` preconditions, and unchecked FFI)
+4. **Mutation testing** (`maraca audit --mutate`, 100% mutant kill rate for `full_spec`)
+5. **Ed25519 transparency log** (`https://maraca.dev/api/v1/log`)
+
+`maraca.lock` pins exact dependency versions, SHA-256 content digests, proof status (`proved`, `axioms`, `proof_holes`), and compiler SHA-256. `maraca.toml` enforces `[policy]` on every dependency (default `level = "used_functional"`, or tighten to `full_functional` / `strict` / `full_spec`):
 
 ```sh
 maraca lock && maraca lock --check         # generate or verify proof-pinned maraca.lock
@@ -1816,7 +1838,7 @@ maraca doctor --json                       # verify toolchain, compiler SHA-256,
 
 ## Publishing a Verified Package (`lib`, `bin` Program, or `root`)
 
-Packages with `maraca.toml` (`[package]` or `[seed]`), >=10 char description, >=1 `pub` export (`src/*.rt` or `specs/*.antt`), 0 axioms, 0 proof holes (`?`), and passing sandboxed AnTT verification are accepted:
+Packages with `maraca.toml` (`[package]` or `[seed]`) or `cargo-rattle` **`Rattle.json`**, >=10 char description, >=1 `pub` export (`src/*.rt` or `specs/*.antt`), 0 axioms, 0 proof holes (`?`), and passing sandboxed AnTT + Couplet + `rattle-guard` verification are accepted:
 
 ```sh
 export MARACA_TOKEN="mrc_..."   # create at https://maraca.dev/#/tokens
