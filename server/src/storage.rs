@@ -1032,6 +1032,33 @@ impl Storage {
         })
     }
 
+    pub fn record_internal_seed_download(
+        &self,
+        name: &str,
+        version: &str,
+    ) -> Result<Option<String>> {
+        self.with_conn(|conn| {
+            let tx = conn.transaction()?;
+            let sha: Option<String> = tx
+                .query_row(
+                    "SELECT tarball_sha256 FROM seed_versions WHERE seed_name = ?1 AND version = ?2",
+                    params![name, version],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            let Some(sha) = sha else {
+                return Ok(None);
+            };
+            tx.execute(
+                "INSERT INTO meta (key, value) VALUES ('internal_seed_downloads', '1') \
+                 ON CONFLICT(key) DO UPDATE SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT)",
+                [],
+            )?;
+            tx.commit()?;
+            Ok(Some(sha))
+        })
+    }
+
     pub fn bump_seed_download(&self, name: &str, version: &str) -> Result<Option<String>> {
         self.with_conn(|conn| {
             let tx = conn.transaction()?;
@@ -1260,6 +1287,33 @@ impl Storage {
             )
             .optional()
             .map_err(Into::into)
+        })
+    }
+
+    pub fn record_internal_toolchain_download(
+        &self,
+        version: &str,
+        target: &str,
+    ) -> Result<Option<(String, String, String)>> {
+        self.with_conn(|conn| {
+            let tx = conn.transaction()?;
+            let row: Option<(String, String, String)> = tx
+                .query_row(
+                    "SELECT archive_sha256, rattle_sha256, external_url FROM toolchains WHERE version = ?1 AND target = ?2",
+                    params![version, target],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )
+                .optional()?;
+            let Some((a, r, ext)) = row else {
+                return Ok(None);
+            };
+            tx.execute(
+                "INSERT INTO meta (key, value) VALUES ('internal_toolchain_downloads', '1') \
+                 ON CONFLICT(key) DO UPDATE SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT)",
+                [],
+            )?;
+            tx.commit()?;
+            Ok(Some((a, r, ext)))
         })
     }
 

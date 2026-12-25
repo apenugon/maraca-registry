@@ -489,7 +489,7 @@ pub async fn download_seed(
     Path((name, version)): Path<(String, String)>,
 ) -> Response {
     let sha_res = if is_internal_download(&headers) {
-        state.storage.get_seed_tarball_sha(&name, &version)
+        state.storage.record_internal_seed_download(&name, &version)
     } else {
         state.storage.bump_seed_download(&name, &version)
     };
@@ -1415,7 +1415,9 @@ pub async fn download_toolchain(
     Path((version, target)): Path<(String, String)>,
 ) -> Response {
     let tc_res = if is_internal_download(&headers) {
-        state.storage.get_toolchain_download_info(&version, &target)
+        state
+            .storage
+            .record_internal_toolchain_download(&version, &target)
     } else {
         state.storage.bump_toolchain_download(&version, &target)
     };
