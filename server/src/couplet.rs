@@ -385,6 +385,10 @@ pub async fn run_server_couplet(
         if let Some(ref ed) = dep_opts.crate_edition {
             dep_build.push_str(&format!("    crate_edition = \"{ed}\",\n"));
         }
+        if !dep_opts.unproved_tests.is_empty() {
+            let quoted: Vec<String> = dep_opts.unproved_tests.iter().map(|m| format!("\"{m}\"")).collect();
+            dep_build.push_str(&format!("    unproved_tests = [{}],\n", quoted.join(", ")));
+        }
         dep_build.push_str("    deps = [\"//library/std\"],\n)\n");
         let _ = fs::write(dep_dest.join("BUILD.bazel"), dep_build);
     }
@@ -412,6 +416,10 @@ pub async fn run_server_couplet(
     }
     if let Some(ref ed) = root_opts.crate_edition {
         build.push_str(&format!("    crate_edition = \"{ed}\",\n"));
+    }
+    if !root_opts.unproved_tests.is_empty() {
+        let quoted: Vec<String> = root_opts.unproved_tests.iter().map(|m| format!("\"{m}\"")).collect();
+        build.push_str(&format!("    unproved_tests = [{}],\n", quoted.join(", ")));
     }
     if const_eval {
         build.push_str("    const_eval = True,\n");

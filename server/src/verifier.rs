@@ -1390,6 +1390,9 @@ pub(crate) struct SeedBuildOpts {
     pub crate_features: Vec<String>,
     /// Optional Rust edition (`"2015"`, `"2018"`, `"2021"`, `"2024"`) for `.rs` crates.
     pub crate_edition: Option<String>,
+    /// Optional Bazel `unproved_tests` module list (`rattle_library`/`rattle_binary`).
+    /// Only affects `name.tests` (`keeps_tests = True`); the library target itself remains 100% proved.
+    pub unproved_tests: Vec<String>,
 }
 
 impl Default for SeedBuildOpts {
@@ -1403,6 +1406,7 @@ impl Default for SeedBuildOpts {
             root: None,
             crate_features: Vec::new(),
             crate_edition: None,
+            unproved_tests: Vec::new(),
         }
     }
 }
@@ -1511,9 +1515,43 @@ pub(crate) fn read_seed_build_opts(dir: &Path) -> SeedBuildOpts {
         Err(_) => return opts,
     };
     let mut in_seed_or_build = false;
+    let mut pending_array_key: Option<String> = None;
+    let mut pending_array_buf = String::new();
+    let parse_ident_list = |raw_val: &str| -> Vec<String> {
+        let inner = raw_val.trim().trim_start_matches('[').trim_end_matches(']');
+        let mut out = Vec::new();
+        for item in inner.split(',') {
+            let f = item.trim().trim_matches('"').trim_matches('\'');
+            if !f.is_empty()
+                && f.len() <= 64
+                && f.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
+            {
+                out.push(f.to_string());
+                if out.len() >= 64 {
+                    break;
+                }
+            }
+        }
+        out
+    };
     for raw in text.lines() {
         let line = raw.split('#').next().unwrap_or("").trim();
         if line.is_empty() {
+            continue;
+        }
+        if let Some(ref key) = pending_array_key {
+            pending_array_buf.push(' ');
+            pending_array_buf.push_str(line);
+            if line.contains(']') {
+                let items = parse_ident_list(&pending_array_buf);
+                match key.as_str() {
+                    "crate_features" => opts.crate_features = items,
+                    "unproved_tests" => opts.unproved_tests = items,
+                    _ => {}
+                }
+                pending_array_key = None;
+                pending_array_buf.clear();
+            }
             continue;
         }
         if line.starts_with('[') && line.ends_with(']') {
@@ -1555,18 +1593,20 @@ pub(crate) fn read_seed_build_opts(dir: &Path) -> SeedBuildOpts {
                     }
                 }
                 ("crate_features", raw_val) => {
-                    let inner = raw_val.trim().trim_start_matches('[').trim_end_matches(']');
-                    let mut feats = Vec::new();
-                    for item in inner.split(',') {
-                        let f = item.trim().trim_matches('"').trim_matches('\'');
-                        if !f.is_empty()
-                            && f.len() <= 64
-                            && f.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
-                        {
-                            feats.push(f.to_string());
-                        }
+                    if raw_val.starts_with('[') && !raw_val.contains(']') {
+                        pending_array_key = Some("crate_features".to_string());
+                        pending_array_buf = raw_val.to_string();
+                    } else {
+                        opts.crate_features = parse_ident_list(raw_val);
                     }
-                    opts.crate_features = feats;
+                }
+                ("unproved_tests", raw_val) => {
+                    if raw_val.starts_with('[') && !raw_val.contains(']') {
+                        pending_array_key = Some("unproved_tests".to_string());
+                        pending_array_buf = raw_val.to_string();
+                    } else {
+                        opts.unproved_tests = parse_ident_list(raw_val);
+                    }
                 }
                 _ => {}
             }
@@ -1642,6 +1682,10 @@ fn render_clean_build_bazel(
         if let Some(ref ed) = opts.crate_edition {
             out.push_str(&format!("    crate_edition = \"{}\",\n", ed));
         }
+        if !opts.unproved_tests.is_empty() {
+            let quoted: Vec<String> = opts.unproved_tests.iter().map(|m| format!("\"{m}\"")).collect();
+            out.push_str(&format!("    unproved_tests = [{}],\n", quoted.join(", ")));
+        }
         if opts.const_eval {
             out.push_str("    const_eval = True,\n");
         }
@@ -1661,9 +1705,13 @@ fn render_clean_build_bazel(
         out.push_str("    ],\n)\n");
         if include_tests {
             out.push_str(&format!(
-                "\nrattle_test(\n    name = \"{}_test\",\n    size = \"small\",\n    crate = \":{}\",\n)\n",
+                "\nrattle_test(\n    name = \"{}_test\",\n    size = \"small\",\n    crate = \":{}\",\n",
                 name, name
             ));
+            if !opts.unproved_tests.is_empty() || !opts.proved {
+                out.push_str("    proved = False,\n");
+            }
+            out.push_str(")\n");
         }
         out
     }
@@ -1797,5 +1845,17 @@ axiom real_cheat : Nat
         let root_build = render_clean_build_bazel("float", "lib", &[], false, &auto_opts, eff.as_deref());
         assert!(root_build.contains("root = \"lib.rt\","));
         assert!(root_build.contains("srcs = glob("));
+
+        // Multi-line unproved_tests parsing + rattle_test(proved = False)
+        fs::write(
+            dir.path().join("maraca.toml"),
+            "[seed]\nname = \"json\"\nversion = \"0.1.0\"\nunproved_tests = [\n    \"dict_tests\",\n    \"parse-tests\",\n    \"../bad\",\n]\n",
+        )
+        .unwrap();
+        let ut_opts = read_seed_build_opts(dir.path());
+        assert_eq!(ut_opts.unproved_tests, vec!["dict_tests", "parse-tests"]);
+        let ut_build = render_clean_build_bazel("json", "lib", &[], true, &ut_opts, None);
+        assert!(ut_build.contains("unproved_tests = [\"dict_tests\", \"parse-tests\"],"));
+        assert!(ut_build.contains("rattle_test(\n    name = \"json_test\",\n    size = \"small\",\n    crate = \":json\",\n    proved = False,\n)"));
     }
 }
