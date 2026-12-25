@@ -187,6 +187,12 @@ pub fn inspect_seed_tarball(
                 if declared_root.is_none() {
                     declared_root = extract_root_from_manifest_text(&text);
                 }
+            } else if path_str == "Rattle.json" {
+                let mut text = String::new();
+                let _ = entry.take(128 * 1024).read_to_string(&mut text);
+                if declared_root.is_none() {
+                    declared_root = extract_root_from_rattle_json(&text);
+                }
             } else if (kind == "lib" || kind == "bin")
                 && (path_str.ends_with(".rt") || path_str.ends_with(".rs"))
                 && !path_str.starts_with("benches/")
@@ -1511,14 +1517,63 @@ pub(crate) fn resolve_effective_root(
     }
 }
 
-/// Read safe build flags (`const_eval`, `o3`, `proved`, `no_std`, `crate_name`, `root`) from `maraca.toml` (or legacy `Seed.toml`).
+/// Extract a safe relative root source path from a `cargo rattle` / RFC 0000 `Rattle.json` manifest.
+fn extract_root_from_rattle_json(text: &str) -> Option<String> {
+    let val: serde_json::Value = serde_json::from_str(text).ok()?;
+    let crates = val.get("crates")?.as_object()?;
+    let pkg_name = val.get("name").and_then(|v| v.as_str()).unwrap_or("");
+    let norm = pkg_name.trim().replace('-', "_");
+    let primary = crates
+        .get(pkg_name)
+        .or_else(|| crates.get(&norm))
+        .or_else(|| crates.values().next())?;
+    let p = match primary {
+        serde_json::Value::String(s) => s.as_str(),
+        serde_json::Value::Object(m) => m.get("path").and_then(|v| v.as_str()).unwrap_or(""),
+        _ => "",
+    };
+    let clean = p.trim().trim_start_matches("./");
+    if (clean.ends_with(".rt") || clean.ends_with(".rs")) && is_valid_rel_source_path(clean) {
+        Some(clean.to_string())
+    } else {
+        None
+    }
+}
+
+/// Read safe build flags (`const_eval`, `o3`, `proved`, `no_std`, `crate_name`, `root`) from
+/// `maraca.toml`, legacy `Seed.toml`, or `cargo rattle` / RFC 0000 `Rattle.json`.
 pub(crate) fn read_seed_build_opts(dir: &Path) -> SeedBuildOpts {
     let mut opts = SeedBuildOpts::default();
     let text = match fs::read_to_string(dir.join("maraca.toml"))
         .or_else(|_| fs::read_to_string(dir.join("Seed.toml")))
     {
         Ok(t) => t,
-        Err(_) => return opts,
+        Err(_) => {
+            if let Ok(rj_text) = fs::read_to_string(dir.join("Rattle.json")) {
+                if let Ok(val) = serde_json::from_str::<serde_json::Value>(&rj_text) {
+                    if let Some(root) = extract_root_from_rattle_json(&rj_text) {
+                        opts.root = Some(root);
+                    }
+                    if let Some(crates) = val.get("crates").and_then(|v| v.as_object()) {
+                        let pkg_name = val.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                        let norm = pkg_name.trim().replace('-', "_");
+                        let primary = crates
+                            .get(pkg_name)
+                            .or_else(|| crates.get(&norm))
+                            .or_else(|| crates.values().next());
+                        if let Some(serde_json::Value::Object(m)) = primary {
+                            if let Some(deps) = m.get("deps").and_then(|v| v.as_array()) {
+                                let has_std = deps.iter().any(|d| d.as_str() == Some("std"));
+                                if !has_std {
+                                    opts.no_std = true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            return opts;
+        }
     };
     let mut in_seed_or_build = false;
     let mut pending_array_key: Option<String> = None;
@@ -1622,14 +1677,37 @@ pub(crate) fn read_seed_build_opts(dir: &Path) -> SeedBuildOpts {
 }
 
 fn is_root_seed_dir(dir: &Path) -> bool {
-    let text = fs::read_to_string(dir.join("maraca.toml"))
+    if let Ok(text) = fs::read_to_string(dir.join("maraca.toml"))
         .or_else(|_| fs::read_to_string(dir.join("Seed.toml")))
-        .unwrap_or_default();
-    for line in text.lines() {
-        let t = line.trim();
-        if let Some((k, v)) = t.split_once('=') {
-            if k.trim() == "kind" && v.trim().trim_matches('"') == "root" {
-                return true;
+    {
+        for line in text.lines() {
+            let t = line.trim();
+            if let Some((k, v)) = t.split_once('=') {
+                if k.trim() == "kind" && v.trim().trim_matches('"') == "root" {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+    if let Ok(rj_text) = fs::read_to_string(dir.join("Rattle.json")) {
+        if let Ok(val) = serde_json::from_str::<serde_json::Value>(&rj_text) {
+            if let Some(crates) = val.get("crates").and_then(|v| v.as_object()) {
+                let pkg_name = val.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                let norm = pkg_name.trim().replace('-', "_");
+                let primary = crates
+                    .get(pkg_name)
+                    .or_else(|| crates.get(&norm))
+                    .or_else(|| crates.values().next());
+                if let Some(serde_json::Value::Object(m)) = primary {
+                    if m.get("kind")
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.eq_ignore_ascii_case("root"))
+                        .unwrap_or(false)
+                    {
+                        return true;
+                    }
+                }
             }
         }
     }
@@ -1904,6 +1982,31 @@ axiom real_cheat : Nat
         assert_eq!(select_matching_version(&seed, "0.2.0").map(|v| v.version.as_str()), Some("0.2.0"));
         assert_eq!(select_matching_version(&seed, "*").map(|v| v.version.as_str()), Some("0.2.0"));
         assert!(select_matching_version(&seed, "^2.0.0").is_none());
+    }
+
+    #[test]
+    fn rattle_json_fallback_reads_root_and_no_std() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join("Rattle.json"),
+            r#"{"name":"kernel-core","version":"0.1.0","crates":{"kernel-core":{"path":"./kernel/lib.rt","deps":[]}}}"#,
+        )
+        .unwrap();
+        let opts = read_seed_build_opts(dir.path());
+        assert_eq!(opts.root.as_deref(), Some("kernel/lib.rt"));
+        assert!(opts.no_std);
+        assert!(!is_root_seed_dir(dir.path()));
+
+        let root_dir = tempfile::tempdir().unwrap();
+        fs::write(
+            root_dir.path().join("Rattle.json"),
+            r#"{"name":"proofs","version":"0.1.0","crates":{"proofs":{"path":".","kind":"root","deps":["std"]}}}"#,
+        )
+        .unwrap();
+        let ropts = read_seed_build_opts(root_dir.path());
+        assert!(ropts.root.is_none());
+        assert!(!ropts.no_std);
+        assert!(is_root_seed_dir(root_dir.path()));
     }
 }
 
