@@ -378,6 +378,13 @@ pub async fn run_server_couplet(
                 dep_build.push_str("    srcs = glob([\"**/*.rt\", \"**/*.rs\"], exclude = [\"benches/**\", \"target/**\"], allow_empty = True),\n");
             }
         }
+        if !dep_opts.crate_features.is_empty() {
+            let quoted: Vec<String> = dep_opts.crate_features.iter().map(|f| format!("\"{f}\"")).collect();
+            dep_build.push_str(&format!("    crate_features = [{}],\n", quoted.join(", ")));
+        }
+        if let Some(ref ed) = dep_opts.crate_edition {
+            dep_build.push_str(&format!("    crate_edition = \"{ed}\",\n"));
+        }
         dep_build.push_str("    deps = [\"//library/std\"],\n)\n");
         let _ = fs::write(dep_dest.join("BUILD.bazel"), dep_build);
     }
@@ -398,6 +405,13 @@ pub async fn run_server_couplet(
         if !rf.starts_with("src/") {
             build.push_str("    srcs = glob([\"**/*.rt\", \"**/*.rs\"], exclude = [\"benches/**\", \"target/**\", \"deps/**\"], allow_empty = True),\n");
         }
+    }
+    if !root_opts.crate_features.is_empty() {
+        let quoted: Vec<String> = root_opts.crate_features.iter().map(|f| format!("\"{f}\"")).collect();
+        build.push_str(&format!("    crate_features = [{}],\n", quoted.join(", ")));
+    }
+    if let Some(ref ed) = root_opts.crate_edition {
+        build.push_str(&format!("    crate_edition = \"{ed}\",\n"));
     }
     if const_eval {
         build.push_str("    const_eval = True,\n");

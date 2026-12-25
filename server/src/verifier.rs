@@ -1386,6 +1386,10 @@ pub(crate) struct SeedBuildOpts {
     pub crate_name: Option<String>,
     /// Optional custom root source file path (e.g. `lib.rt` or `src/float.rt`).
     pub root: Option<String>,
+    /// Optional Bazel `crate_features` for `.rs` crates using `#[cfg(feature = "...")]`.
+    pub crate_features: Vec<String>,
+    /// Optional Rust edition (`"2015"`, `"2018"`, `"2021"`, `"2024"`) for `.rs` crates.
+    pub crate_edition: Option<String>,
 }
 
 impl Default for SeedBuildOpts {
@@ -1397,6 +1401,8 @@ impl Default for SeedBuildOpts {
             no_std: false,
             crate_name: None,
             root: None,
+            crate_features: Vec::new(),
+            crate_edition: None,
         }
     }
 }
@@ -1542,6 +1548,26 @@ pub(crate) fn read_seed_build_opts(dir: &Path) -> SeedBuildOpts {
                         opts.root = Some(unquoted.to_string());
                     }
                 }
+                ("crate_edition", raw_val) => {
+                    let unquoted = raw_val.trim_matches('"').trim_matches('\'');
+                    if matches!(unquoted, "2015" | "2018" | "2021" | "2024") {
+                        opts.crate_edition = Some(unquoted.to_string());
+                    }
+                }
+                ("crate_features", raw_val) => {
+                    let inner = raw_val.trim().trim_start_matches('[').trim_end_matches(']');
+                    let mut feats = Vec::new();
+                    for item in inner.split(',') {
+                        let f = item.trim().trim_matches('"').trim_matches('\'');
+                        if !f.is_empty()
+                            && f.len() <= 64
+                            && f.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
+                        {
+                            feats.push(f.to_string());
+                        }
+                    }
+                    opts.crate_features = feats;
+                }
                 _ => {}
             }
         }
@@ -1608,6 +1634,13 @@ fn render_clean_build_bazel(
             if !root_file.starts_with("src/") {
                 out.push_str("    srcs = glob([\"**/*.rt\", \"**/*.rs\"], exclude = [\"benches/**\", \"target/**\", \"bazel-*/**\", \"deps/**\"], allow_empty = True),\n");
             }
+        }
+        if !opts.crate_features.is_empty() {
+            let quoted: Vec<String> = opts.crate_features.iter().map(|f| format!("\"{f}\"")).collect();
+            out.push_str(&format!("    crate_features = [{}],\n", quoted.join(", ")));
+        }
+        if let Some(ref ed) = opts.crate_edition {
+            out.push_str(&format!("    crate_edition = \"{}\",\n", ed));
         }
         if opts.const_eval {
             out.push_str("    const_eval = True,\n");
