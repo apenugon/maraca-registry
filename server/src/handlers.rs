@@ -438,7 +438,72 @@ pub async fn list_seeds(
     }
 
     let total = summaries.len();
-    Json(serde_json::json!({ "seeds": summaries, "total": total })).into_response()
+    let suggestions = if total == 0 {
+        query
+            .q
+            .as_deref()
+            .map(str::trim)
+            .filter(|q| !q.is_empty())
+            .map(|q| suggest_similar_seeds(q, &all_seeds, 5))
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    if suggestions.is_empty() {
+        Json(serde_json::json!({ "seeds": summaries, "total": total })).into_response()
+    } else {
+        Json(serde_json::json!({
+            "seeds": summaries,
+            "total": total,
+            "suggestions": suggestions,
+        }))
+        .into_response()
+    }
+}
+
+/// Compute Levenshtein edit distance between two ASCII/UTF-8 strings.
+fn edit_distance(a: &str, b: &str) -> usize {
+    let a: Vec<char> = a.chars().collect();
+    let b: Vec<char> = b.chars().collect();
+    let mut prev: Vec<usize> = (0..=b.len()).collect();
+    let mut curr = vec![0usize; b.len() + 1];
+    for (i, &ca) in a.iter().enumerate() {
+        curr[0] = i + 1;
+        for (j, &cb) in b.iter().enumerate() {
+            let cost = usize::from(ca != cb);
+            curr[j + 1] = (prev[j + 1] + 1)
+                .min(curr[j] + 1)
+                .min(prev[j] + cost);
+        }
+        std::mem::swap(&mut prev, &mut curr);
+    }
+    prev[b.len()]
+}
+
+/// Suggest up to `limit` verified seed names close to `raw_query` ("Did you mean ...?").
+fn suggest_similar_seeds(raw_query: &str, all_seeds: &[Seed], limit: usize) -> Vec<String> {
+    let q = raw_query.trim().to_ascii_lowercase().replace('-', "_");
+    if q.is_empty() {
+        return Vec::new();
+    }
+    let max_dist = (q.chars().count() / 2).clamp(2, 4);
+    let mut scored: Vec<(usize, u64, &str)> = Vec::new();
+    for s in all_seeds {
+        let name_norm = s.name.to_ascii_lowercase();
+        let dist = if name_norm == q {
+            0
+        } else if name_norm.contains(&q) || q.contains(&name_norm) {
+            1
+        } else {
+            edit_distance(&q, &name_norm)
+        };
+        if dist <= max_dist {
+            let dl: u64 = s.versions.iter().map(|v| v.downloads).sum();
+            scored.push((dist, dl, s.name.as_str()));
+        }
+    }
+    scored.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| b.1.cmp(&a.1)).then_with(|| a.2.cmp(b.2)));
+    scored.into_iter().take(limit).map(|(_, _, n)| n.to_string()).collect()
 }
 
 // ---------- seed detail ----------
@@ -457,11 +522,23 @@ pub async fn seed_detail(
             Json(SeedDetail::from_seed(seed, &all_seeds)),
         )
             .into_response(),
-        None => (
-            StatusCode::NOT_FOUND,
-            Json(serde_json::json!({ "error": "seed not found", "name": name })),
-        )
-            .into_response(),
+        None => {
+            let suggestions = suggest_similar_seeds(&name, &all_seeds, 5);
+            let msg = if suggestions.is_empty() {
+                "seed not found".to_string()
+            } else {
+                format!("seed `{}` not found; did you mean: {}?", name, suggestions.join(", "))
+            };
+            (
+                StatusCode::NOT_FOUND,
+                Json(serde_json::json!({
+                    "error": msg,
+                    "name": name,
+                    "suggestions": suggestions,
+                })),
+            )
+                .into_response()
+        }
     }
 }
 
