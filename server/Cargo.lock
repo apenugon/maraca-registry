@@ -1063,6 +1063,7 @@ dependencies = [
  "rand 0.8.8",
  "reqwest",
  "rusqlite",
+ "semver",
  "serde",
  "serde_json",
  "sha2",

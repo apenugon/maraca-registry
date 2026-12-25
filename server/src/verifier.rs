@@ -1142,13 +1142,13 @@ impl ServerVerifier {
         let mut staged: BTreeMap<String, PathBuf> = BTreeMap::new();
         let mut dep_crate_names: BTreeMap<String, String> = BTreeMap::new();
         let mut pending_builds: Vec<(String, String, PathBuf, SeedBuildOpts, Vec<String>)> = Vec::new();
-        let mut queue: VecDeque<String> = VecDeque::new();
+        let mut queue: VecDeque<(String, String)> = VecDeque::new();
         for d in root_deps {
             if !d.optional {
-                queue.push_back(d.name.clone());
+                queue.push_back((d.name.clone(), d.version_req.clone()));
             }
         }
-        while let Some(dep_name) = queue.pop_front() {
+        while let Some((dep_name, version_req)) = queue.pop_front() {
             if staged.contains_key(&dep_name) {
                 continue;
             }
@@ -1158,19 +1158,25 @@ impl ServerVerifier {
                     dep_name
                 )));
             };
-            let Some(latest) = seed.versions.last() else {
+            if seed.versions.is_empty() {
                 return Err(ValidationError::new(format!(
                     "dependency `{}` has no published versions",
                     dep_name
                 )));
-            };
-            if !latest.verification.proved {
+            }
+            let Some(matched) = select_matching_version(seed, &version_req) else {
                 return Err(ValidationError::new(format!(
-                    "dependency `{}` is not verified",
-                    dep_name
+                    "dependency `{}` has no published version matching `{}`",
+                    dep_name, version_req
+                )));
+            };
+            if !matched.verification.proved {
+                return Err(ValidationError::new(format!(
+                    "dependency `{} {}` is not verified",
+                    dep_name, matched.version
                 )));
             }
-            let blob_path = storage.seed_blob_path(&seed.name, &latest.version);
+            let blob_path = storage.seed_blob_path(&seed.name, &matched.version);
             let blob_bytes = storage.read_blob(&blob_path).await.map_err(|e| {
                 ValidationError::new(format!("missing blob for dependency `{}`: {e}", dep_name))
             })?;
@@ -1180,19 +1186,19 @@ impl ServerVerifier {
             safe_extract_tarball(&blob_bytes, &dep_dir, true)?;
 
             // Write clean MODULE.bazel for this verified dependency.
-            let sub_deps: Vec<String> = latest
+            let sub_deps: Vec<(String, String)> = matched
                 .dependencies
                 .iter()
                 .filter(|d| !d.optional)
-                .map(|d| d.name.clone())
+                .map(|d| (d.name.clone(), d.version_req.clone()))
                 .collect();
             let mut dep_mod = format!(
                 "module(\n    name = \"{}\",\n    version = \"{}\",\n)\n\nbazel_dep(name = \"rattle\")\n",
-                seed.name, latest.version
+                seed.name, matched.version
             );
-            for sd in &sub_deps {
-                dep_mod.push_str(&format!("bazel_dep(name = \"{}\")\n", sd));
-                queue.push_back(sd.clone());
+            for (sd_name, sd_req) in &sub_deps {
+                dep_mod.push_str(&format!("bazel_dep(name = \"{}\")\n", sd_name));
+                queue.push_back((sd_name.clone(), sd_req.clone()));
             }
             fs::write(dep_dir.join("MODULE.bazel"), dep_mod)
                 .map_err(|e| ValidationError::new(format!("writing dep MODULE.bazel: {e}")))?;
@@ -1205,18 +1211,18 @@ impl ServerVerifier {
             dep_crate_names.insert(seed.name.clone(), dep_crate);
 
             let bazel_sub_deps: Vec<String> = if seed.kind == "root" {
-                sub_deps.clone()
+                sub_deps.into_iter().map(|(n, _)| n).collect()
             } else {
                 sub_deps
-                    .iter()
+                    .into_iter()
+                    .map(|(n, _)| n)
                     .filter(|sd| {
                         all_seeds
                             .iter()
-                            .find(|s| &s.name == *sd)
+                            .find(|s| &s.name == sd)
                             .map(|s| s.kind != "root")
                             .unwrap_or(true)
                     })
-                    .cloned()
                     .collect()
             };
             staged.insert(seed.name.clone(), dep_dir.clone());
@@ -1858,4 +1864,79 @@ axiom real_cheat : Nat
         assert!(ut_build.contains("unproved_tests = [\"dict_tests\", \"parse-tests\"],"));
         assert!(ut_build.contains("rattle_test(\n    name = \"json_test\",\n    size = \"small\",\n    crate = \":json\",\n    proved = False,\n)"));
     }
+
+    #[test]
+    fn select_matching_version_respects_semver_reqs() {
+        let mk_ver = |v: &str, proved: bool| crate::models::SeedVersion {
+            version: v.to_string(),
+            edition: "2026".to_string(),
+            tarball_sha256: String::new(),
+            size_bytes: 0,
+            downloads: 0,
+            published_at: String::new(),
+            dependencies: Vec::new(),
+            verification: crate::models::Verification {
+                proved,
+                ..Default::default()
+            },
+        };
+        let seed = Seed {
+            name: "mlkem".to_string(),
+            kind: "lib".to_string(),
+            description: String::new(),
+            license: "MIT".to_string(),
+            repository: String::new(),
+            keywords: Vec::new(),
+            downloads: 0,
+            readme: String::new(),
+            reverse_dependencies: Vec::new(),
+            versions: vec![
+                mk_ver("0.1.0", true),
+                mk_ver("0.1.2", true),
+                mk_ver("0.2.0", true),
+            ],
+            updated_at: String::new(),
+            owner: String::new(),
+        };
+        assert_eq!(select_matching_version(&seed, "0.1.0").map(|v| v.version.as_str()), Some("0.1.2"));
+        assert_eq!(select_matching_version(&seed, "=0.1.0").map(|v| v.version.as_str()), Some("0.1.0"));
+        assert_eq!(select_matching_version(&seed, "^0.1.0").map(|v| v.version.as_str()), Some("0.1.2"));
+        assert_eq!(select_matching_version(&seed, "0.2.0").map(|v| v.version.as_str()), Some("0.2.0"));
+        assert_eq!(select_matching_version(&seed, "*").map(|v| v.version.as_str()), Some("0.2.0"));
+        assert!(select_matching_version(&seed, "^2.0.0").is_none());
+    }
+}
+
+/// Cargo-compatible semver requirement matching (`*`, `=x.y.z`, `^x.y.z`, `~x.y.z`, bare `x.y.z`).
+fn version_satisfies(version: &str, req: &str) -> bool {
+    let req = req.trim();
+    if req == "*" || req.is_empty() {
+        return true;
+    }
+    let v = match semver::Version::parse(version) {
+        Ok(v) => v,
+        Err(_) => return version == req,
+    };
+    match semver::VersionReq::parse(req) {
+        Ok(r) => r.matches(&v),
+        Err(_) => version == req,
+    }
+}
+
+/// Pick the newest published version of `seed` satisfying `version_req`,
+/// preferring proved versions over unproved ones when multiple match.
+fn select_matching_version<'a>(
+    seed: &'a Seed,
+    version_req: &str,
+) -> Option<&'a crate::models::SeedVersion> {
+    seed.versions
+        .iter()
+        .rev()
+        .find(|v| v.verification.proved && version_satisfies(&v.version, version_req))
+        .or_else(|| {
+            seed.versions
+                .iter()
+                .rev()
+                .find(|v| version_satisfies(&v.version, version_req))
+        })
 }
