@@ -1243,18 +1243,24 @@ pub async fn list_toolchains(State(state): State<S>) -> Response {
             let is_wasm_ygg = t.target == "wasm32-ygg";
             let (build_mode, source_repo, credit, caveat) = if is_rattle_foundation {
                 let is_preview1 = t.version == "0.1.0-preview.1";
-                let notice = if is_preview1 {
+                let notice: String = if is_preview1 {
                     if t.target.contains("windows") {
-                        "Preview build — still contains known security bugs; only use on code you trust. Windows package ships without the proof kit (prove/)."
+                        "Preview build — still contains known security bugs; only use on code you trust. Windows package ships without the proof kit (prove/).".to_string()
                     } else {
-                        "Preview build — still contains known security bugs; only use on code you trust. Includes rattle, cargo-rattle, std/, and prebuilt prove/ kit."
+                        "Preview build — still contains known security bugs; only use on code you trust. Includes rattle, cargo-rattle, std/, and prebuilt prove/ kit.".to_string()
                     }
                 } else if t.target.contains("macos") && t.target.contains("antt") {
-                    "Early preview that nobody has audited; only use it on code you trust. Standalone AnTT proof checker for Apple Silicon (without the Rattle compiler)."
+                    "Early preview that nobody has audited; only use it on code you trust. Standalone AnTT proof checker for Apple Silicon (without the Rattle compiler).".to_string()
                 } else if t.target.contains("windows") {
-                    "Early preview that nobody has audited; only use it on code you trust. Windows package ships without the proof kit (prove/)."
+                    format!(
+                        "Early preview that nobody has audited; only use it on code you trust. Windows package ships without the proof kit (prove/) — installable directly with maraca toolchain install {}.",
+                        t.version
+                    )
                 } else {
-                    "Early preview that nobody has audited; only use it on code you trust. Includes rattle, cargo-rattle, antt, antt-core, lib/, std/, and prebuilt prove/ kit — installable directly with maraca toolchain install 0.1.0-preview.2."
+                    format!(
+                        "Early preview that nobody has audited; only use it on code you trust. Includes rattle, cargo-rattle, antt, antt-core, lib/, std/, and prebuilt prove/ kit — installable directly with maraca toolchain install {}.",
+                        t.version
+                    )
                 };
                 (
                     "prebuilt",
@@ -1267,42 +1273,42 @@ pub async fn list_toolchains(State(state): State<S>) -> Response {
                     "wasm-backend",
                     "https://github.com/by77er/rattle-wasm".to_string(),
                     "Proved WebAssembly backend from @by77er (by77er/rattle-wasm v0.1.8, Apache-2.0): lowers Rattle MIR to .wasm with an AnTT soundness theorem & proved Tidy optimizer",
-                    "Requires a Linux x86-64 Rattle 0.1.0 compiler (rattle-0.1.0-x86_64-linux), Node 24, and Python 3. Unaudited personal research project; theorem covers Wasm lowering given a host keeping its contract.",
+                    "Requires a Linux x86-64 Rattle 0.1.0 compiler (rattle-0.1.0-x86_64-linux), Node 24, and Python 3. Unaudited personal research project; theorem covers Wasm lowering given a host keeping its contract.".to_string(),
                 )
             } else if is_wasm_sdk {
                 (
                     "wasm-backend",
                     "https://github.com/RattleNative/rattle-wasm".to_string(),
                     "Standalone Rattle MIR-to-WebAssembly backend & SDK from RattleNative (RattleNative/rattle-wasm v0.1.0-poc.1, Apache-2.0) with Cloudflare Workers examples",
-                    "Requires a Linux x86-64 Rattle compiler and Node.js. Backend lowering to WebAssembly is tested (native vs Wasm), not covered by Rattle's x86-64 backend proof.",
+                    "Requires a Linux x86-64 Rattle compiler and Node.js. Backend lowering to WebAssembly is tested (native vs Wasm), not covered by Rattle's x86-64 backend proof.".to_string(),
                 )
             } else if is_wasm_llvm {
                 (
                     "wasm-backend",
                     "https://github.com/midagedev/rattle-wasm-llvm".to_string(),
                     "Rattle MIR-to-LLVM-to-32-bit-WebAssembly compiler from @midagedev (midagedev/rattle-wasm-llvm, Apache-2.0) for browsers and Node",
-                    "Requires Rattle 0.1.0, LLVM 20+ (wasm64 compiler-rt), and Binaryen 120+. Unofficial, not proved; backend lowering operates outside Rattle's x86-64 proof boundary.",
+                    "Requires Rattle 0.1.0, LLVM 20+ (wasm64 compiler-rt), and Binaryen 120+. Unofficial, not proved; backend lowering operates outside Rattle's x86-64 proof boundary.".to_string(),
                 )
             } else if is_wasm_ygg {
                 (
                     "wasm-backend",
                     "https://github.com/mozabes/ygg-rattle-wasm".to_string(),
                     "Zero-dependency Rattle MIR-to-WebAssembly compiler from @mozabes (mozabes/ygg-rattle-wasm, MIT) with threads, files, sockets, and WebGPU (858/861 Rattle tests passing)",
-                    "Requires Rattle 0.1.0 and Node 22.6+. Rattle's formal backend theorem covers x86-64 output, not Wasm lowering.",
+                    "Requires Rattle 0.1.0 and Node 22.6+. Rattle's formal backend theorem covers x86-64 output, not Wasm lowering.".to_string(),
                 )
             } else if is_macos_arm {
                 (
                     if t.archive_sha256.is_empty() { "source" } else { "prebuilt" },
                     "https://github.com/jiayaoqijia/rattle-arm".to_string(),
                     "Prebuilt Apple Silicon bundle from @jiayaoqijia's port (jiayaoqijia/rattle-arm; Stage-3 MIR fixed point verified on Apple Silicon)",
-                    "Proofs cover MIR via AnTT on macOS (pre-checked stdlib & logic bundled); arm64 executable lowering via mirc + clang + Linux syscall shim is tested, not formally proved. Requires only Apple Xcode CLT (clang) — zero Bazel, zero Homebrew, zero Rust, zero Python, zero zstd.",
+                    "Proofs cover MIR via AnTT on macOS (pre-checked stdlib & logic bundled); arm64 executable lowering via mirc + clang + Linux syscall shim is tested, not formally proved. Requires only Apple Xcode CLT (clang) — zero Bazel, zero Homebrew, zero Rust, zero Python, zero zstd.".to_string(),
                 )
             } else {
                 (
                     "prebuilt",
                     "https://github.com/anthropics/rattle".to_string(),
                     "Prebuilt Stage-5 Rattle 0.1.0 + AnTT from anthropics/rattle",
-                    "",
+                    String::new(),
                 )
             };
             serde_json::json!({
