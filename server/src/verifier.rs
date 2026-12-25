@@ -200,7 +200,7 @@ pub fn inspect_seed_tarball(
                 && !path_str.starts_with("target/")
             {
                 let mut text = String::new();
-                let _ = entry.take(512 * 1024).read_to_string(&mut text);
+                let _ = entry.take(8 * 1024 * 1024).read_to_string(&mut text);
                 if text.contains("a formally verified Rattle library seed.")
                     || text.contains("a formally verified Rattle binary seed.")
                 {
@@ -225,7 +225,7 @@ pub fn inspect_seed_tarball(
             {
                 if !has_pub_export {
                     let mut text = String::new();
-                    let _ = entry.take(512 * 1024).read_to_string(&mut text);
+                    let _ = entry.take(8 * 1024 * 1024).read_to_string(&mut text);
                     if has_antt_pub_export(&text) {
                         has_pub_export = true;
                     }
@@ -234,7 +234,7 @@ pub fn inspect_seed_tarball(
                 has_root_antt = true;
                 if !has_pub_export {
                     let mut text = String::new();
-                    let _ = entry.take(512 * 1024).read_to_string(&mut text);
+                    let _ = entry.take(8 * 1024 * 1024).read_to_string(&mut text);
                     if has_antt_pub_export(&text) {
                         has_pub_export = true;
                     }
