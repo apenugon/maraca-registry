@@ -11,7 +11,11 @@
 //! - `RG001` (vacuous postcondition), `RG002` (contradictory precondition),
 //!   `RG013` (vacuous `panics_only_if { true }` / `{ ⊤ }` in non-test `src/`),
 //!   `RG021` (misleading constructor pattern like `Some LIMIT` / `x∷[]`),
-//!   `RG027` (equality on opaque `Cell`/`RefCell`/`Mutex`/`RwLock`/atomic):
+//!   `RG027` (equality on opaque `Cell`/`RefCell`/`Mutex`/`RwLock`/atomic),
+//!   `RG030` (precondition on `x.new` making contract empty),
+//!   `RG032` (unconditional OOM bypass `out_of_memory` / `from_elem(_, !0)`),
+//!   `RG036` (underspecified `safe` foreign function or raw-pointer FFI),
+//!   `RG037` (false `cfg` / external `#[path]` unchecked code):
 //!   blocks `full_spec` tier (downgrades to `partial_spec`).
 
 use std::path::{Path, PathBuf};
@@ -113,7 +117,9 @@ pub fn parse_rattle_guard_json(json_str: &str) -> RattleGuardReport {
         let desc = format!("{}:{}: {} — {}", f.file, f.line, f.rule_id, f.message);
         match f.rule_id.as_str() {
             "RG024" => rep.trojan_findings.push(desc),
-            "RG001" | "RG002" | "RG021" | "RG027" => rep.blocking_findings.push(desc),
+            "RG001" | "RG002" | "RG021" | "RG027" | "RG030" | "RG032" | "RG036" | "RG037" => {
+                rep.blocking_findings.push(desc)
+            }
             "RG013" => {
                 if !is_test_source_path(&f.file) {
                     rep.blocking_findings.push(desc);
@@ -162,6 +168,8 @@ mod tests {
                 {"rule_id": "RG021", "file": "src/lib.rt", "line": 30, "message": "misleading constructor pattern Some LIMIT"},
                 {"rule_id": "RG013", "file": "src/tests.rt", "line": 44, "message": "panics_only_if { true } in test"},
                 {"rule_id": "RG013", "file": "src/lib.rt", "line": 55, "message": "panics_only_if { true } in prod"},
+                {"rule_id": "RG030", "file": "src/lib.rt", "line": 57, "message": "requires references x.new"},
+                {"rule_id": "RG032", "file": "src/lib.rt", "line": 58, "message": "unconditional out_of_memory bypass"},
                 {"rule_id": "RG010", "file": "src/lib.rt", "line": 60, "message": "missing #[total]"}
             ]
         }"#;
@@ -169,9 +177,11 @@ mod tests {
         assert_eq!(rep.version, "0.4.0");
         assert_eq!(rep.trojan_findings.len(), 1);
         assert!(rep.trojan_findings[0].contains("RG024"));
-        // RG021 + prod RG013 = 2 blocking findings (test RG013 and low RG010 ignored)
-        assert_eq!(rep.blocking_findings.len(), 2);
+        // RG021 + prod RG013 + RG030 + RG032 = 4 blocking findings (test RG013 and low RG010 ignored)
+        assert_eq!(rep.blocking_findings.len(), 4);
         assert!(rep.blocking_findings.iter().any(|s| s.contains("RG021")));
+        assert!(rep.blocking_findings.iter().any(|s| s.contains("RG030")));
+        assert!(rep.blocking_findings.iter().any(|s| s.contains("RG032")));
         assert!(rep.blocking_findings.iter().any(|s| s.contains("src/lib.rt:55")));
     }
 }
