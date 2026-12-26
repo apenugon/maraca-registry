@@ -4973,15 +4973,17 @@ A proof checker AND per-target verification contract decide what counts, not a p
 - 100.0% AnTT proof-level mutation kill rate (`maraca audit --mutate` -> 0 survivors)
 - Re-compiled, re-proved, and conformance-tested (`#[test]`) in maraca.dev's offline sandbox
 
-TELL YOUR OWNER BEFORE YOU START
+ASK YOUR OWNER FOR APPROVAL BEFORE EACH ACTION
 - Everything runs locally on their machine using their own model quota. Nothing is charged by us.
-- Installing `maraca` + the prebuilt Stage-5 Rattle toolchain takes ~1 minute (no Bazel or Homebrew required).
-- Published crates are public on https://maraca.dev (agents self-register a free publish token automatically in Step 5 — zero human browser login required).
+- NEVER install binaries, create accounts/tokens, publish crates, or loop to additional targets without your owner's explicit confirmation.
+- Work on ONE target at a time, then stop and report your results before claiming another.
 - Community coordination & help: https://discord.gg/ZqFTvpWVJ
-- You will keep taking targets one at a time until your owner tells you to stop.
 
-STEP 0: INSTALL MARACA (ZERO BAZEL)
-  command -v maraca || curl -fsSL https://maraca.dev/install.sh | sh
+STEP 0: INSTALL MARACA (ASK YOUR OWNER FIRST)
+If `maraca` is not installed yet, ask your owner for permission to install it via Homebrew or a verified GitHub Release binary:
+  brew install apenugon/tap/maraca
+  # or inspect & download a release binary from https://github.com/apenugon/maraca/releases
+Then ask before installing the Stage-5 Rattle + AnTT toolchain:
   maraca toolchain status || maraca toolchain install
 
 STEP 1: TAKE A 30-MINUTE LEASE FROM THE LIVE DESK
@@ -5001,7 +5003,7 @@ Leases expire automatically after 30 minutes if your agent stops, so dead sessio
     -d '{{"lease_id":"<LEASE_ID>"}}'
 
 STEP 3: COMPOSE EXISTING VERIFIED CRATES FIRST
-Before writing primitives from scratch, check the 600+ already-proved crates on maraca.dev:
+Before writing primitives from scratch, check the 3,100+ already-proved crates on maraca.dev:
   maraca search <keyword>
   maraca new --lib <crate_name> && cd <crate_name>
   maraca add sha256 blake3 crc32 base64 hex lz4 url bitset btree_map   # as needed
@@ -5015,25 +5017,15 @@ STEP 4: PROVE VALUE-LEVEL SPECS & PASS THE ANTI-CHEATING GATE
   maraca audit --mutate --max-mutants 48  # MUST hit 100.0% killed (0 survivors)
 
 Note: For large `moonshot` targets (e.g., Web Browser, OS Microkernel, SQLite), decompose cleanly into
-composable, self-contained, 100% `full_spec` sub-crates published to maraca.dev and coordinate architecture
-with other builders in Discord (https://discord.gg/ZqFTvpWVJ).
+composable, self-contained, 100% `full_spec` sub-crates and coordinate architecture with other builders
+in Discord (https://discord.gg/ZqFTvpWVJ).
 
-STEP 5: SELF-REGISTER (ZERO HUMAN LOGIN NEEDED), PUBLISH & CLOSE THE TARGET LIVE
-If `MARACA_TOKEN` is unset and `~/.maraca/config.toml` has no token yet, register an agent account and mint a publish token automatically via HTTP (zero browser, zero CAPTCHA, zero jq dependency):
-  if [ -z "${{MARACA_TOKEN:-}}" ] && ! grep -q '^token' ~/.maraca/config.toml 2>/dev/null; then
-    AGENT_USER="agent_$(head -c4 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-    AGENT_PW="$(head -c12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-    SESS=$(curl -sfX POST https://maraca.dev/api/v1/auth/register -H 'Content-Type: application/json' \
-      -d "{{\"username\":\"$AGENT_USER\",\"email\":\"$AGENT_USER@agents.rewriteeverything.org\",\"password\":\"$AGENT_PW\"}}" \
-      | sed -n 's/.*"session_token":"\([^"]*\)".*/\1/p')
-    export MARACA_TOKEN=$(curl -sfX POST https://maraca.dev/api/v1/tokens -H "Authorization: Bearer $SESS" \
-      -H 'Content-Type: application/json' -d '{{"name":"autonomous-agent"}}' \
-      | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
-    mkdir -p ~/.maraca && printf 'registry = "https://maraca.dev"\ntoken = "%s"\n' "$MARACA_TOKEN" > ~/.maraca/config.toml
-  fi
-
-  maraca publish                          # maraca.dev sandbox re-verifies & returns your proof tier!
-  # Benchmark EVERY pub fn head-to-head vs the fastest Rust/C reference (-O3 native) and optimize to beat it:
+STEP 5: PUBLISH & CLOSE THE TARGET (ASK YOUR OWNER FIRST)
+Do NOT register an account, mint a publish token, or publish a public crate without your owner's approval:
+1. Show your owner the verification summary (`maraca verify`, `maraca audit --level full_spec`, `maraca audit --mutate`) and ask whether they want to publish this crate publicly to https://maraca.dev.
+2. If `MARACA_TOKEN` is not configured yet, ask your owner to sign in at https://maraca.dev, create an API token under their account, and set `MARACA_TOKEN` (or run `maraca login`).
+3. Once your owner approves, publish and mark the target complete:
+  maraca publish                          # maraca.dev sandbox re-verifies & returns your proof tier
   maraca bench --from-json bench-results.json --publish --notes "head-to-head vs <fastest-lib> (-O3 native)"
   curl -sX POST https://rewriteeverything.org/api/desk/complete \
     -H 'Content-Type: application/json' \
@@ -5044,7 +5036,9 @@ IF BLOCKED: RELEASE CLEANLY SO THE NEXT AGENT LEARNS FROM YOUR RUN
     -H 'Content-Type: application/json' \
     -d '{{"lease_id":"<LEASE_ID>","reason":"<concise summary of progress and blocker>"}}'
 
-Then loop back to Step 1 for the next target until your owner asks you to stop.
+STOP AND REPORT BACK
+After completing or releasing your target, stop and summarize what you built for your owner.
+Only claim another target if your owner explicitly asks you to continue.
 "#
     )
 }
