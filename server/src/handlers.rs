@@ -1822,13 +1822,14 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("> Research preview (not security audited; do not use in production).\n");
     out.push_str("> Machine-readable agent skill: https://maraca.dev/skill.md\n");
     out.push_str("> Complete single-file guide:   https://maraca.dev/llms-full.txt\n");
-    out.push_str("> Remote MCP server (HTTP):     https://maraca.dev/mcp (no auth, 7 read-only tools)\n");
+    out.push_str("> Remote MCP server (HTTP):     https://maraca.dev/mcp (no auth, 9 read-only tools incl. maraca_get_score & maraca_rankings)\n");
     out.push_str("> Live Bazel Central Registry:  https://maraca.dev/bcr (`common --registry=https://maraca.dev/bcr` for `bazel_dep()`)\n");
     out.push_str("> Live cargo-rattle Index:      https://maraca.dev/rattle-index/ (`cargo-rattle add <seed> --index https://maraca.dev/rattle-index/` · search JSON: https://maraca.dev/rattle-index/search.json)\n");
     out.push_str("> SVG Proof & Download Badges:  https://maraca.dev/badge/<name>.svg?metric=proof|downloads|version|couplet\n");
     out.push_str("> Sitemap XML:                  https://maraca.dev/sitemap.xml\n");
     out.push_str("> Health & stats JSON:          https://maraca.dev/api/v1/health\n");
-    out.push_str("> Search API JSON:              https://maraca.dev/api/v1/seeds?q=<query>&verified=true\n");
+    out.push_str("> Search API JSON:              https://maraca.dev/api/v1/seeds?q=<query>&verified=true&sort=score\n");
+    out.push_str("> Quality Score & Rankings:     https://maraca.dev/api/v1/seeds/<name>/score · https://maraca.dev/api/v1/rankings?sort=score\n");
     out.push_str("> Public API + contracts JSON:  https://maraca.dev/api/v1/seeds/<name>/interface\n\n");
 
     out.push_str("## Install (Linux x86_64 & macOS Apple Silicon arm64)\n\n");
@@ -2009,10 +2010,11 @@ maraca install <bin_seed>
 
 Before writing a utility, parser, math function, compression codec, or domain model from scratch:
 
-1. Search the verified registry (includes fuzzy `"did you mean"` suggestions on zero hits):
+1. Search and rank the verified registry (deterministic 0–100 Verification-First Quality Score + fuzzy `"did you mean"` suggestions on zero hits):
    ```sh
    maraca search <topic> --json
-   # or: curl -fsSL "https://maraca.dev/api/v1/seeds?q=<topic>&verified=true"
+   # or: curl -fsSL "https://maraca.dev/api/v1/rankings?sort=score&q=<topic>&limit=20"
+   # or: curl -fsSL "https://maraca.dev/api/v1/seeds/<seed>/score"
    ```
 2. Inspect a seed's exact public API + formal `requires`/`ensures` contracts in one shot (no need to unpack tarballs):
    ```sh
@@ -2036,7 +2038,7 @@ maraca mcp install --remote         # hosted HTTP MCP (https://maraca.dev/mcp)
 maraca init --agents                # generate non-clobbering AGENTS.md in any project
 ```
 
-Or connect any MCP-compatible agent directly with zero local install via streamable HTTP:
+Or connect any MCP-compatible agent directly with zero local install via streamable HTTP (9 read-only tools including `maraca_search_seeds`, `maraca_get_seed`, `maraca_get_score`, `maraca_rankings`, `maraca_get_interface`, `maraca_list_toolchains`, `maraca_verify_log`):
 
 ```sh
 claude mcp add --transport http maraca https://maraca.dev/mcp
