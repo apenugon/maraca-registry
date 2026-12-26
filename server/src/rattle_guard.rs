@@ -15,7 +15,8 @@
 //!   `RG030` (precondition on `x.new` making contract empty),
 //!   `RG032` (unconditional OOM bypass `out_of_memory` / `from_elem(_, !0)`),
 //!   `RG036` (underspecified `safe` foreign function or raw-pointer FFI),
-//!   `RG037` (false `cfg` / external `#[path]` unchecked code):
+//!   `RG037` (false `cfg` / external `#[path]` unchecked code),
+//!   `RG038` (`NOT_PARSED` fail-closed gate when a file cannot be parsed to EOF):
 //!   blocks `full_spec` tier (downgrades to `partial_spec`).
 
 use std::path::{Path, PathBuf};
@@ -37,6 +38,10 @@ pub struct RattleGuardReport {
 struct RawGuardOutput {
     #[serde(default)]
     version: String,
+    #[serde(default)]
+    tcb_status: String,
+    #[serde(default)]
+    not_parsed: Vec<String>,
     #[serde(default)]
     findings: Vec<RawGuardFinding>,
 }
@@ -113,12 +118,17 @@ pub fn parse_rattle_guard_json(json_str: &str) -> RattleGuardReport {
         version: parsed.version,
         ..Default::default()
     };
+    let mut has_rg038 = false;
     for f in parsed.findings {
         let desc = format!("{}:{}: {} — {}", f.file, f.line, f.rule_id, f.message);
         match f.rule_id.as_str() {
             "RG024" => rep.trojan_findings.push(desc),
             "RG001" | "RG002" | "RG021" | "RG027" | "RG030" | "RG032" | "RG036" | "RG037" => {
                 rep.blocking_findings.push(desc)
+            }
+            "RG038" => {
+                has_rg038 = true;
+                rep.blocking_findings.push(desc);
             }
             "RG013" => {
                 if !is_test_source_path(&f.file) {
@@ -127,6 +137,16 @@ pub fn parse_rattle_guard_json(json_str: &str) -> RattleGuardReport {
             }
             _ => {}
         }
+    }
+    if !has_rg038 && (parsed.tcb_status == "NOT_PARSED" || !parsed.not_parsed.is_empty()) {
+        let files = if parsed.not_parsed.is_empty() {
+            "<unknown>".to_string()
+        } else {
+            parsed.not_parsed.join(", ")
+        };
+        rep.blocking_findings.push(format!(
+            "{files}:0: RG038 — NOT_PARSED (file could not be read to its end)"
+        ));
     }
     rep
 }
@@ -170,6 +190,7 @@ mod tests {
                 {"rule_id": "RG013", "file": "src/lib.rt", "line": 55, "message": "panics_only_if { true } in prod"},
                 {"rule_id": "RG030", "file": "src/lib.rt", "line": 57, "message": "requires references x.new"},
                 {"rule_id": "RG032", "file": "src/lib.rt", "line": 58, "message": "unconditional out_of_memory bypass"},
+                {"rule_id": "RG038", "file": "src/lib.rt", "line": 59, "message": "unclosed delimiter (NOT_PARSED)"},
                 {"rule_id": "RG010", "file": "src/lib.rt", "line": 60, "message": "missing #[total]"}
             ]
         }"#;
@@ -177,11 +198,27 @@ mod tests {
         assert_eq!(rep.version, "0.4.0");
         assert_eq!(rep.trojan_findings.len(), 1);
         assert!(rep.trojan_findings[0].contains("RG024"));
-        // RG021 + prod RG013 + RG030 + RG032 = 4 blocking findings (test RG013 and low RG010 ignored)
-        assert_eq!(rep.blocking_findings.len(), 4);
+        // RG021 + prod RG013 + RG030 + RG032 + RG038 = 5 blocking findings (test RG013 and low RG010 ignored)
+        assert_eq!(rep.blocking_findings.len(), 5);
         assert!(rep.blocking_findings.iter().any(|s| s.contains("RG021")));
         assert!(rep.blocking_findings.iter().any(|s| s.contains("RG030")));
         assert!(rep.blocking_findings.iter().any(|s| s.contains("RG032")));
+        assert!(rep.blocking_findings.iter().any(|s| s.contains("RG038")));
         assert!(rep.blocking_findings.iter().any(|s| s.contains("src/lib.rt:55")));
+    }
+
+    #[test]
+    fn blocks_not_parsed_tcb_status_even_without_explicit_rg038_finding() {
+        let sample = r#"{
+            "tool": "rattle-guard",
+            "version": "0.8.2",
+            "tcb_status": "NOT_PARSED",
+            "not_parsed": ["src/broken.rt"],
+            "findings": []
+        }"#;
+        let rep = parse_rattle_guard_json(sample);
+        assert_eq!(rep.blocking_findings.len(), 1);
+        assert!(rep.blocking_findings[0].contains("RG038"));
+        assert!(rep.blocking_findings[0].contains("src/broken.rt"));
     }
 }
