@@ -859,12 +859,18 @@ impl ServerVerifier {
             build_opts.proved = true;
         }
 
-        // Resolve transitive dependencies strictly from the registry's own verified seeds.
+        // Resolve transitive dependencies (runtime + [dev-dependencies]) strictly from the registry's own verified seeds.
         let all_seeds = storage
             .list_all_seeds()
             .map_err(|e| ValidationError::new(format!("loading registry deps failed: {e}")))?;
+        let mut combined_root_deps = deps.to_vec();
+        for d in &build_opts.dev_dependencies {
+            if !combined_root_deps.iter().any(|x| x.name == d.name) {
+                combined_root_deps.push(d.clone());
+            }
+        }
         let (resolved_deps, dep_crate_names) = self
-            .stage_registry_deps(storage, &all_seeds, deps, &deps_root)
+            .stage_registry_deps(storage, &all_seeds, &combined_root_deps, &deps_root)
             .await?;
 
         let effective_crate_name = build_opts
@@ -882,6 +888,7 @@ impl ServerVerifier {
             version,
             kind,
             deps,
+            &build_opts.dev_dependencies,
             &resolved_deps,
             &dep_crate_names,
             include_tests,
@@ -1256,6 +1263,7 @@ impl ServerVerifier {
                 own_crate,
                 &seed_kind,
                 &sub_targets,
+                &[],
                 false,
                 &dep_opts,
                 dep_root.as_deref(),
@@ -1275,6 +1283,7 @@ impl ServerVerifier {
         version: &str,
         kind: &str,
         direct_deps: &[Dependency],
+        dev_deps: &[Dependency],
         all_deps: &BTreeMap<String, PathBuf>,
         dep_crate_names: &BTreeMap<String, String>,
         include_tests: bool,
@@ -1318,11 +1327,30 @@ impl ServerVerifier {
                 (d.name.clone(), cn)
             })
             .collect();
+        let test_dep_targets: Vec<(String, String)> = dev_deps
+            .iter()
+            .filter(|d| !d.optional)
+            .filter(|d| {
+                kind == "root"
+                    || !all_deps
+                        .get(&d.name)
+                        .map(|p| is_root_seed_dir(p))
+                        .unwrap_or(false)
+            })
+            .map(|d| {
+                let cn = dep_crate_names
+                    .get(&d.name)
+                    .cloned()
+                    .unwrap_or_else(|| d.name.clone());
+                (d.name.clone(), cn)
+            })
+            .collect();
         let effective_root = resolve_effective_root(workspace, kind, build_opts);
         let build = render_clean_build_bazel(
             crate_name,
             kind,
             &direct_targets,
+            &test_dep_targets,
             include_tests,
             build_opts,
             effective_root.as_deref(),
@@ -1405,6 +1433,8 @@ pub(crate) struct SeedBuildOpts {
     /// Optional Bazel `unproved_tests` module list (`rattle_library`/`rattle_binary`).
     /// Only affects `name.tests` (`keeps_tests = True`); the library target itself remains 100% proved.
     pub unproved_tests: Vec<String>,
+    /// Optional Cargo-style `[dev-dependencies]` mapped to Bazel `test_deps = [...]`.
+    pub dev_dependencies: Vec<Dependency>,
 }
 
 impl Default for SeedBuildOpts {
@@ -1419,6 +1449,7 @@ impl Default for SeedBuildOpts {
             crate_features: Vec::new(),
             crate_edition: None,
             unproved_tests: Vec::new(),
+            dev_dependencies: Vec::new(),
         }
     }
 }
@@ -1576,6 +1607,7 @@ pub(crate) fn read_seed_build_opts(dir: &Path) -> SeedBuildOpts {
         }
     };
     let mut in_seed_or_build = false;
+    let mut in_dev_deps = false;
     let mut pending_array_key: Option<String> = None;
     let mut pending_array_buf = String::new();
     let parse_ident_list = |raw_val: &str| -> Vec<String> {
@@ -1618,6 +1650,48 @@ pub(crate) fn read_seed_build_opts(dir: &Path) -> SeedBuildOpts {
         if line.starts_with('[') && line.ends_with(']') {
             let sec = line.trim_matches(&['[', ']'][..]).trim();
             in_seed_or_build = matches!(sec, "package" | "seed" | "build" | "toolchain");
+            in_dev_deps = matches!(sec, "dev-dependencies" | "dev_dependencies");
+            continue;
+        }
+        if in_dev_deps {
+            if let Some((k, v)) = line.split_once('=') {
+                let dep_name = k.trim().trim_matches('"').trim_matches('\'');
+                if !dep_name.is_empty()
+                    && dep_name.len() <= 64
+                    && dep_name
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
+                {
+                    let raw_v = v.trim();
+                    let ver_req = if raw_v.starts_with('{') {
+                        // Extract `version = "..."` from inline table `{ version = "0.1.0" }`
+                        raw_v
+                            .trim_start_matches('{')
+                            .trim_end_matches('}')
+                            .split(',')
+                            .find_map(|pair| {
+                                let (pk, pv) = pair.split_once('=')?;
+                                if pk.trim() == "version" {
+                                    Some(pv.trim().trim_matches('"').trim_matches('\'').to_string())
+                                } else {
+                                    None
+                                }
+                            })
+                            .unwrap_or_else(|| "*".to_string())
+                    } else {
+                        raw_v.trim_matches('"').trim_matches('\'').to_string()
+                    };
+                    if !ver_req.is_empty()
+                        && !opts.dev_dependencies.iter().any(|d| d.name == dep_name)
+                    {
+                        opts.dev_dependencies.push(Dependency {
+                            name: dep_name.to_string(),
+                            version_req: ver_req,
+                            optional: false,
+                        });
+                    }
+                }
+            }
             continue;
         }
         if !in_seed_or_build {
@@ -1718,6 +1792,7 @@ fn render_clean_build_bazel(
     name: &str,
     kind: &str,
     dep_targets: &[(String, String)],
+    test_dep_targets: &[(String, String)],
     include_tests: bool,
     opts: &SeedBuildOpts,
     effective_root: Option<&str>,
@@ -1786,7 +1861,15 @@ fn render_clean_build_bazel(
         for (pkg, target) in dep_targets {
             out.push_str(&format!("        \"@{}//:{}\",\n", pkg, target));
         }
-        out.push_str("    ],\n)\n");
+        out.push_str("    ],\n");
+        if !test_dep_targets.is_empty() {
+            out.push_str("    test_deps = [\n");
+            for (pkg, target) in test_dep_targets {
+                out.push_str(&format!("        \"@{}//:{}\",\n", pkg, target));
+            }
+            out.push_str("    ],\n");
+        }
+        out.push_str(")\n");
         if include_tests {
             out.push_str(&format!(
                 "\nrattle_test(\n    name = \"{}_test\",\n    size = \"small\",\n    crate = \":{}\",\n",
@@ -1898,12 +1981,14 @@ axiom real_cheat : Nat
             opts.crate_name.as_deref().unwrap(),
             "lib",
             &[("myproj_core".to_string(), "core".to_string())],
+            &[("pki_types".to_string(), "pki_types".to_string())],
             true,
             &opts,
             None,
         );
         assert!(build.contains("rattle_library(\n    name = \"grid\","));
         assert!(build.contains("\"@myproj_core//:core\""));
+        assert!(build.contains("test_deps = [\n        \"@pki_types//:pki_types\",\n    ],"));
         assert!(build.contains("name = \"grid_test\""));
 
         // Reject invalid crate_name values
@@ -1926,19 +2011,24 @@ axiom real_cheat : Nat
         let auto_opts = read_seed_build_opts(dir.path());
         let eff = resolve_effective_root(dir.path(), "lib", &auto_opts);
         assert_eq!(eff.as_deref(), Some("lib.rt"));
-        let root_build = render_clean_build_bazel("float", "lib", &[], false, &auto_opts, eff.as_deref());
+        let root_build = render_clean_build_bazel("float", "lib", &[], &[], false, &auto_opts, eff.as_deref());
         assert!(root_build.contains("root = \"lib.rt\","));
         assert!(root_build.contains("srcs = glob("));
 
-        // Multi-line unproved_tests parsing + rattle_test(proved = False)
+        // Multi-line unproved_tests + [dev-dependencies] parsing + rattle_test(proved = False)
         fs::write(
             dir.path().join("maraca.toml"),
-            "[seed]\nname = \"json\"\nversion = \"0.1.0\"\nunproved_tests = [\n    \"dict_tests\",\n    \"parse-tests\",\n    \"../bad\",\n]\n",
+            "[seed]\nname = \"json\"\nversion = \"0.1.0\"\nunproved_tests = [\n    \"dict_tests\",\n    \"parse-tests\",\n    \"../bad\",\n]\n\n[dev-dependencies]\npki_types = \"0.1.0\"\nhelper = { version = \"^0.2\" }\n",
         )
         .unwrap();
         let ut_opts = read_seed_build_opts(dir.path());
         assert_eq!(ut_opts.unproved_tests, vec!["dict_tests", "parse-tests"]);
-        let ut_build = render_clean_build_bazel("json", "lib", &[], true, &ut_opts, None);
+        assert_eq!(ut_opts.dev_dependencies.len(), 2);
+        assert_eq!(ut_opts.dev_dependencies[0].name, "pki_types");
+        assert_eq!(ut_opts.dev_dependencies[0].version_req, "0.1.0");
+        assert_eq!(ut_opts.dev_dependencies[1].name, "helper");
+        assert_eq!(ut_opts.dev_dependencies[1].version_req, "^0.2");
+        let ut_build = render_clean_build_bazel("json", "lib", &[], &[], true, &ut_opts, None);
         assert!(ut_build.contains("unproved_tests = [\"dict_tests\", \"parse-tests\"],"));
         assert!(ut_build.contains("rattle_test(\n    name = \"json_test\",\n    size = \"small\",\n    crate = \":json\",\n    proved = False,\n)"));
     }

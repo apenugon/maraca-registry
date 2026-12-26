@@ -16,7 +16,8 @@
 //!   `RG032` (unconditional OOM bypass `out_of_memory` / `from_elem(_, !0)`),
 //!   `RG036` (underspecified `safe` foreign function or raw-pointer FFI),
 //!   `RG037` (false `cfg` / external `#[path]` unchecked code),
-//!   `RG038` (`NOT_PARSED` fail-closed gate when a file cannot be parsed to EOF):
+//!   `RG038` (`NOT_PARSED` fail-closed gate when a file cannot be parsed to EOF),
+//!   `RG039` (`specs/Allows.antt` naming `main`, which Rattle ignores):
 //!   blocks `full_spec` tier (downgrades to `partial_spec`).
 
 use std::path::{Path, PathBuf};
@@ -50,6 +51,8 @@ struct RawGuardOutput {
 struct RawGuardFinding {
     #[serde(default)]
     rule_id: String,
+    #[serde(default)]
+    severity: String,
     #[serde(default)]
     file: String,
     #[serde(default)]
@@ -121,9 +124,19 @@ pub fn parse_rattle_guard_json(json_str: &str) -> RattleGuardReport {
     let mut has_rg038 = false;
     for f in parsed.findings {
         let desc = format!("{}:{}: {} — {}", f.file, f.line, f.rule_id, f.message);
+        let is_low_or_info = matches!(
+            f.severity.to_ascii_lowercase().as_str(),
+            "info" | "low"
+        );
         match f.rule_id.as_str() {
             "RG024" => rep.trojan_findings.push(desc),
-            "RG001" | "RG002" | "RG021" | "RG027" | "RG030" | "RG032" | "RG036" | "RG037" => {
+            "RG001" | "RG032" | "RG036" => {
+                // rattle-guard v0.8.3 downgrades benign hints/closures/checked-counter OOM/safe-no-ptr FFI to info/low.
+                if !is_low_or_info {
+                    rep.blocking_findings.push(desc);
+                }
+            }
+            "RG002" | "RG021" | "RG027" | "RG030" | "RG037" | "RG039" => {
                 rep.blocking_findings.push(desc)
             }
             "RG038" => {
@@ -131,7 +144,7 @@ pub fn parse_rattle_guard_json(json_str: &str) -> RattleGuardReport {
                 rep.blocking_findings.push(desc);
             }
             "RG013" => {
-                if !is_test_source_path(&f.file) {
+                if !is_test_source_path(&f.file) && !is_low_or_info {
                     rep.blocking_findings.push(desc);
                 }
             }
@@ -190,7 +203,9 @@ mod tests {
                 {"rule_id": "RG013", "file": "src/lib.rt", "line": 55, "message": "panics_only_if { true } in prod"},
                 {"rule_id": "RG030", "file": "src/lib.rt", "line": 57, "message": "requires references x.new"},
                 {"rule_id": "RG032", "file": "src/lib.rt", "line": 58, "message": "unconditional out_of_memory bypass"},
+                {"rule_id": "RG032", "severity": "low", "file": "src/lib.rt", "line": 58, "message": "checked counter out_of_memory"},
                 {"rule_id": "RG038", "file": "src/lib.rt", "line": 59, "message": "unclosed delimiter (NOT_PARSED)"},
+                {"rule_id": "RG039", "file": "specs/Allows.antt", "line": 3, "message": "Allows.antt names main"},
                 {"rule_id": "RG010", "file": "src/lib.rt", "line": 60, "message": "missing #[total]"}
             ]
         }"#;
@@ -198,12 +213,13 @@ mod tests {
         assert_eq!(rep.version, "0.4.0");
         assert_eq!(rep.trojan_findings.len(), 1);
         assert!(rep.trojan_findings[0].contains("RG024"));
-        // RG021 + prod RG013 + RG030 + RG032 + RG038 = 5 blocking findings (test RG013 and low RG010 ignored)
-        assert_eq!(rep.blocking_findings.len(), 5);
+        // RG021 + prod RG013 + RG030 + RG032(high) + RG038 + RG039 = 6 blocking findings (low RG032, test RG013, RG010 ignored)
+        assert_eq!(rep.blocking_findings.len(), 6);
         assert!(rep.blocking_findings.iter().any(|s| s.contains("RG021")));
         assert!(rep.blocking_findings.iter().any(|s| s.contains("RG030")));
         assert!(rep.blocking_findings.iter().any(|s| s.contains("RG032")));
         assert!(rep.blocking_findings.iter().any(|s| s.contains("RG038")));
+        assert!(rep.blocking_findings.iter().any(|s| s.contains("RG039")));
         assert!(rep.blocking_findings.iter().any(|s| s.contains("src/lib.rt:55")));
     }
 

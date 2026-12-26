@@ -1808,7 +1808,7 @@ For multi-crate `[workspace]` swarms, run `maraca plan --json` to get determinis
 Every published seed is independently verified in a clean sandbox through 5 layers:
 1. **AnTT kernel verification** (0 axioms, 0 proof holes, optional `antt-core` second kernel)
 2. **Couplet** (`notrabbits/rattle-couplet`) SMT contract-uniqueness verification
-3. **`rattle-guard` v0.8.2** (`Krshs90/rattle-guard`) 38-rule static threat-model & anti-gaming audit (`RG001`–`RG038`, blocking Trojan Source, OOM `#[total]` bypasses, `.new` preconditions, unchecked FFI, and `NOT_PARSED` fail-closed files)
+3. **`rattle-guard` v0.8.3** (`Krshs90/rattle-guard`) 39-rule static threat-model & anti-gaming audit (`RG001`–`RG039`, blocking Trojan Source, OOM `#[total]` bypasses, `.new` preconditions, unchecked FFI, `NOT_PARSED` fail-closed files, and `Allows.antt` `main` traps)
 4. **Mutation testing** (`maraca audit --mutate`, 100% mutant kill rate for `full_spec`)
 5. **Ed25519 transparency log** (`https://maraca.dev/api/v1/log`)
 
