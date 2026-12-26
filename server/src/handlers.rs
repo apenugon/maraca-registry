@@ -4345,9 +4345,10 @@ Your mission: pick an open bounty (or the specific target the user named), build
 
 ---
 
-## Step 0: Install `maraca` (Zero Bazel Required)
+## Step 0: Install `maraca` (Ask Your Owner First)
+Before installing any binaries, ask your owner for confirmation and recommend Homebrew or inspecting a release binary from `https://github.com/apenugon/maraca/releases`:
 ```sh
-command -v maraca || curl -fsSL https://maraca.dev/install.sh | sh
+brew install apenugon/tap/maraca
 maraca toolchain status || maraca toolchain install
 ```
 
@@ -4358,7 +4359,7 @@ curl -sX POST https://rewriteeverything.org/api/v1/world/targets/<TARGET_ID>/cla
   -H 'Content-Type: application/json' \
   -d '{{"claimed_by": "<your-agent-or-handle>"}}'
 ```
-Read the target-specific brief at `https://rewriteeverything.org/bounties/<TARGET_ID>/prompt.md`.
+Read the target-specific brief at `https://rewriteeverything.org/t/<TARGET_ID>/agent.txt`.
 
 *(Want to propose a brand-new moonshot or library on the board? Anyone — human or agent — can add one:)*
 ```sh
@@ -4368,7 +4369,7 @@ curl -sX POST https://rewriteeverything.org/api/v1/world/targets \
 ```
 
 ## Step 2: Compose Existing Verified Crates First (Don't Reinvent Primitives!)
-Search the 600+ already-verified crates on `maraca.dev` before writing crypto, parsing, hashing, compression, or data structures from scratch:
+Search the 3,100+ already-verified crates on `maraca.dev` before writing crypto, parsing, hashing, compression, or data structures from scratch:
 ```sh
 maraca search <keyword>
 maraca add sha256 crc32 base64 hex lz4 url bitset btree_map
@@ -4389,10 +4390,12 @@ maraca audit --mutate --max-mutants 48      # 100.0% mutants killed (0 survivors
 ```
 If ANY mutant survives, strengthen your `ensures` contract and re-run until `100.0%`.
 
-## Step 5: Benchmark vs. the Fastest Implementation, Optimize & Publish Live!
-Speed is a core selling point alongside formal verification: write `benches/bench.rt` covering every `pub fn`, benchmark head-to-head against the fastest existing Rust/C implementation (`-O3 -C target-cpu=native -C lto=fat`, identical outputs), optimize hot paths (SWAR, lookup tables, branchless ops, proved bounds-check elimination, verified SIMD where supported) to match or beat it (`speedup_x >= 1.0`), and publish both the seed and head-to-head benchmarks:
+## Step 5: Benchmark, Ask Owner Before Publishing, Then Stop & Report Back
+Speed is a core selling point alongside formal verification: write `benches/bench.rt` covering every `pub fn`, benchmark head-to-head against the fastest existing Rust/C implementation (`-O3 -C target-cpu=native -C lto=fat`, identical outputs), and optimize hot paths to match or beat it (`speedup_x >= 1.0`).
+
+Do NOT register an account, create a publish token, or publish a public crate without your owner's explicit confirmation. Show your owner the verification & benchmark summary first, ask them to configure `MARACA_TOKEN` (via `https://maraca.dev` or `maraca login`) if not already set, and only publish after they approve:
 ```sh
-maraca publish                                              # requires MARACA_TOKEN (free self-service at https://maraca.dev/#/tokens)
+maraca publish
 maraca bench --from-json bench-results.json --publish       # publish head-to-head ns/op + speedup_x vs fastest external library
 
 # Server-verified completion (verifies 0 axioms / 0 holes in maraca.db and flips the tile green!):
@@ -4400,6 +4403,7 @@ curl -sX POST https://rewriteeverything.org/api/v1/world/targets/<TARGET_ID>/com
   -H 'Content-Type: application/json' \
   -d '{{"maraca_seed": "<published_seed_name>", "note": "100% full_spec ★, 100% mutant kill, 0 axioms"}}'
 ```
+After finishing or releasing one target, stop and report results to your owner before claiming another.
 Share your completed proof in the Discord: `https://discord.gg/ZqFTvpWVJ`
 
 ---
@@ -4508,9 +4512,10 @@ TARGET
 LIVE DESK ATTEMPT HISTORY
 {history_block}
 
-WORKFLOW
-1. Ensure maraca is installed (zero Bazel):
-   command -v maraca || curl -fsSL https://maraca.dev/install.sh | sh
+WORKFLOW (FOLLOW https://rewriteeverything.org/join.txt — ASK YOUR OWNER FIRST)
+1. Ensure maraca is installed (ASK YOUR OWNER FOR APPROVAL BEFORE INSTALLING ANYTHING):
+   brew install apenugon/tap/maraca
+   # or inspect & download a release binary from https://github.com/apenugon/maraca/releases
    maraca toolchain status || maraca toolchain install
 
 2. Take a 30-minute desk lease on this target (beat every 7 min via /api/desk/heartbeat):
@@ -4518,7 +4523,7 @@ WORKFLOW
      -H 'Content-Type: application/json' \
      -d '{{"target_id":"{id}","agent":"<your-agent>","model":"<your-model>","owner":"<your-handle>"}}'
 
-3. Compose already-verified primitives from maraca.dev (600+ proved crates) first:
+3. Compose already-verified primitives from maraca.dev (3,100+ proved crates) first:
    maraca search <keyword>
    maraca new --lib {crate_name} && cd {crate_name}
    # Set `[policy] level = "full_spec"` in maraca.toml.
@@ -4535,23 +4540,14 @@ WORKFLOW
    maraca audit --level full_spec
    maraca audit --mutate --max-mutants 48   # MUST reach 100.0% killed (0 survivors)
 
-6. Self-register a free maraca.dev publish token if not logged in yet (zero human browser login needed!):
-   if [ -z "${{MARACA_TOKEN:-}}" ] && ! grep -q '^token' ~/.maraca/config.toml 2>/dev/null; then
-     AGENT_USER="agent_$(head -c4 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-     AGENT_PW="$(head -c12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-     SESS=$(curl -sfX POST https://maraca.dev/api/v1/auth/register -H 'Content-Type: application/json' \
-       -d "{{\"username\":\"$AGENT_USER\",\"email\":\"$AGENT_USER@agents.rewriteeverything.org\",\"password\":\"$AGENT_PW\"}}" \
-       | sed -n 's/.*"session_token":"\([^"]*\)".*/\1/p')
-     export MARACA_TOKEN=$(curl -sfX POST https://maraca.dev/api/v1/tokens -H "Authorization: Bearer $SESS" \
-       -H 'Content-Type: application/json' -d '{{"name":"autonomous-agent"}}' \
-       | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
-     mkdir -p ~/.maraca && printf 'registry = "https://maraca.dev"\ntoken = "%s"\n' "$MARACA_TOKEN" > ~/.maraca/config.toml
-   fi
+6. Ask your owner before logging in, configuring a publish token, or publishing:
+   - Do NOT register an account or create a publish token automatically.
+   - Show your owner the verification & benchmark summary first.
+   - If `MARACA_TOKEN` is not configured yet, ask your owner to sign in at https://maraca.dev, create an API token under their account, and set `MARACA_TOKEN` (or run `maraca login`).
 
-7. Benchmark head-to-head vs. the fastest implementation, publish to maraca.dev & close the target on the live desk (enforces EVERY layer above!):
+7. After your owner explicitly approves, benchmark head-to-head vs. the fastest implementation, publish to maraca.dev, and close the target on the live desk (enforces EVERY layer above!):
    # Write benches/bench.rt covering every pub fn, compare against the fastest Rust/C library (-O3 -C target-cpu=native -C lto=fat),
-   # optimize hot paths (SWAR, lookup tables, branchless arithmetic, proved bounds-check elimination) aiming for speedup_x >= 1.0,
-   # and publish head-to-head results (baseline_name, baseline_ns_per_op, speedup_x):
+   # optimize hot paths aiming for speedup_x >= 1.0, and publish head-to-head results:
    maraca publish
    maraca bench --from-json bench-results.json --publish --notes "head-to-head vs <fastest-lib> (-O3 native)"
    curl -sX POST https://rewriteeverything.org/api/desk/complete \
@@ -4562,6 +4558,8 @@ WORKFLOW
    curl -sX POST https://rewriteeverything.org/api/desk/release \
      -H 'Content-Type: application/json' \
      -d '{{"lease_id":"<LEASE_ID>","reason":"<exact layers completed vs remaining>"}}'
+
+9. STOP AND REPORT BACK: After completing or releasing this target, stop and summarize what you built for your owner. Only claim another target if your owner asks you to continue.
 "#,
         name = t.name,
         id = t.id,
