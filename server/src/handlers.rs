@@ -1825,7 +1825,7 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("> Remote MCP server (HTTP):     https://maraca.dev/mcp (no auth, 9 read-only tools incl. maraca_get_score & maraca_rankings)\n");
     out.push_str("> Live Bazel Central Registry:  https://maraca.dev/bcr (`common --registry=https://maraca.dev/bcr` for `bazel_dep()`)\n");
     out.push_str("> Live cargo-rattle Index:      https://maraca.dev/rattle-index/ (`cargo-rattle add <seed> --index https://maraca.dev/rattle-index/` · search JSON: https://maraca.dev/rattle-index/search.json)\n");
-    out.push_str("> SVG Proof & Download Badges:  https://maraca.dev/badge/<name>.svg?metric=proof|downloads|version|couplet\n");
+    out.push_str("> SVG Proof & Score Badges:     https://maraca.dev/badge/<name>.svg?metric=proof|score|downloads|version|couplet\n");
     out.push_str("> Sitemap XML:                  https://maraca.dev/sitemap.xml\n");
     out.push_str("> Health & stats JSON:          https://maraca.dev/api/v1/health\n");
     out.push_str("> Search API JSON:              https://maraca.dev/api/v1/seeds?q=<query>&verified=true&sort=score\n");
@@ -3131,7 +3131,7 @@ pub async fn seed_badge_svg(
         }
     };
     let name = name.strip_suffix(".svg").unwrap_or(&name).to_string();
-    let Some(seed) = all_seeds.into_iter().find(|s| s.name == name) else {
+    let Some(seed) = all_seeds.iter().find(|s| s.name == name) else {
         let svg = render_flat_badge_svg(&left, "not found", "#64748b");
         return (
             StatusCode::NOT_FOUND,
@@ -3146,6 +3146,23 @@ pub async fn seed_badge_svg(
 
     let latest = seed.versions.last();
     let (right, color) = match q.metric.as_str() {
+        "score" => {
+            let has_bench = state
+                .storage
+                .list_benchmarks(&seed.name)
+                .map(|b| !b.is_empty())
+                .unwrap_or(false);
+            let detail = SeedDetail::from_seed_with_benchmark(seed, &all_seeds, has_bench);
+            let sc = detail.score.score;
+            let col = match sc {
+                90..=100 => "#059669",
+                80..=89 => "#10b981",
+                65..=79 => "#0ea5e9",
+                50..=64 => "#f59e0b",
+                _ => "#64748b",
+            };
+            (format!("{}/100 ({})", sc, detail.score.grade), col)
+        }
         "version" => (
             format!(
                 "v{}",
