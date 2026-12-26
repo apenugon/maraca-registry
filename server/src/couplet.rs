@@ -126,7 +126,7 @@ pub fn parse_couplet_json(raw: &str) -> Result<CoupletReport, String> {
         version: v
             .get("version")
             .and_then(|x| x.as_str())
-            .unwrap_or("0.7.0")
+            .unwrap_or("0.8.0")
             .to_string(),
         ..Default::default()
     };
@@ -458,7 +458,7 @@ pub async fn run_server_couplet(
             let stdout = String::from_utf8_lossy(&out.stdout).to_string();
             parse_couplet_json(&stdout).unwrap_or_else(|e| CoupletReport {
                 ran: true,
-                version: "0.7.0".to_string(),
+                version: "0.8.0".to_string(),
                 note: e,
                 ..Default::default()
             })
@@ -470,7 +470,7 @@ pub async fn run_server_couplet(
         },
         Err(_) => CoupletReport {
             ran: true,
-            version: "0.7.0".to_string(),
+            version: "0.8.0".to_string(),
             note: format!("couplet timed out after {}s", timeout.as_secs()),
             ..Default::default()
         },
