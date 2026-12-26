@@ -17,7 +17,8 @@
 //!   `RG036` (underspecified `safe` foreign function or raw-pointer FFI),
 //!   `RG037` (false `cfg` / external `#[path]` unchecked code),
 //!   `RG038` (`NOT_PARSED` fail-closed gate when a file cannot be parsed to EOF),
-//!   `RG039` (`specs/Allows.antt` naming `main`, which Rattle ignores):
+//!   `RG039` (`specs/Allows.antt` naming `main`, which Rattle ignores),
+//!   `RG040` (unsatisfiable postcondition — no return value satisfies contract):
 //!   blocks `full_spec` tier (downgrades to `partial_spec`).
 
 use std::path::{Path, PathBuf};
@@ -136,7 +137,7 @@ pub fn parse_rattle_guard_json(json_str: &str) -> RattleGuardReport {
                     rep.blocking_findings.push(desc);
                 }
             }
-            "RG002" | "RG021" | "RG027" | "RG030" | "RG037" | "RG039" => {
+            "RG002" | "RG021" | "RG027" | "RG030" | "RG037" | "RG039" | "RG040" => {
                 rep.blocking_findings.push(desc)
             }
             "RG038" => {
