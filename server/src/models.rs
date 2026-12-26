@@ -173,6 +173,16 @@ impl ClosureVerification {
     /// are machine-checked (`proved == true`, `unproved_modules == 0`, `proof_holes == 0`),
     /// and were all checked with the exact same non-empty `compiler_sha256`.
     pub fn compute(seed: &Seed, all_seeds: &[Seed]) -> Self {
+        let index: std::collections::HashMap<&str, &Seed> =
+            all_seeds.iter().map(|s| (s.name.as_str(), s)).collect();
+        Self::compute_indexed(seed, &index)
+    }
+
+    /// O(|closure|) indexed variant using a prebuilt `HashMap<&str, &Seed>`.
+    pub fn compute_indexed(
+        seed: &Seed,
+        seed_index: &std::collections::HashMap<&str, &Seed>,
+    ) -> Self {
         use std::collections::{BTreeSet, VecDeque};
 
         let mut visited: BTreeSet<String> = BTreeSet::new();
@@ -194,7 +204,7 @@ impl ClosureVerification {
         let mut total_proof_holes: u64 = 0;
 
         while let Some(cur_name) = queue.pop_front() {
-            let Some(cur_seed) = all_seeds.iter().find(|s| s.name == cur_name) else {
+            let Some(cur_seed) = seed_index.get(cur_name.as_str()).copied() else {
                 missing.insert(cur_name);
                 all_proved = false;
                 continue;
@@ -279,9 +289,18 @@ pub struct SeedSummary {
 
 impl SeedSummary {
     pub fn from_seed(seed: &Seed, all_seeds: &[Seed]) -> Self {
+        let index: std::collections::HashMap<&str, &Seed> =
+            all_seeds.iter().map(|s| (s.name.as_str(), s)).collect();
+        Self::from_seed_indexed(seed, &index)
+    }
+
+    pub fn from_seed_indexed(
+        seed: &Seed,
+        seed_index: &std::collections::HashMap<&str, &Seed>,
+    ) -> Self {
         let latest = seed.versions.last();
         let v = latest.map(|v| &v.verification);
-        let closure = ClosureVerification::compute(seed, all_seeds);
+        let closure = ClosureVerification::compute_indexed(seed, seed_index);
         let score_report = crate::score::compute_seed_score(seed, &closure, 0, false);
         Self {
             name: seed.name.clone(),

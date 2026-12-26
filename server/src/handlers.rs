@@ -341,6 +341,8 @@ pub async fn list_seeds(
         Ok(s) => s,
         Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
     };
+    let seed_by_name: HashMap<&str, &Seed> =
+        all_seeds.iter().map(|s| (s.name.as_str(), s)).collect();
     let mut summaries: Vec<SeedSummary> = all_seeds
         .iter()
         .filter(|s| {
@@ -402,7 +404,7 @@ pub async fn list_seeds(
             }
             true
         })
-        .map(|s| SeedSummary::from_seed(s, &all_seeds))
+        .map(|s| SeedSummary::from_seed_indexed(s, &seed_by_name))
         .collect();
 
     let mut rev_dep_counts: HashMap<&str, usize> = HashMap::new();
@@ -415,8 +417,6 @@ pub async fn list_seeds(
             }
         }
     }
-    let seed_by_name: HashMap<&str, &Seed> =
-        all_seeds.iter().map(|s| (s.name.as_str(), s)).collect();
 
     if let Ok(all_runs) = state.storage.list_all_benchmarks() {
         let lb = compute_benchmark_leaderboard(&all_seeds, &all_runs);
@@ -439,7 +439,7 @@ pub async fn list_seeds(
             if let Some(raw_seed) = seed_by_name.get(s.name.as_str()) {
                 let rev_cnt = rev_dep_counts.get(s.name.as_str()).copied().unwrap_or(0);
                 if has_bench || rev_cnt > 0 {
-                    let closure = ClosureVerification::compute(raw_seed, &all_seeds);
+                    let closure = ClosureVerification::compute_indexed(raw_seed, &seed_by_name);
                     let sc = crate::score::compute_seed_score(raw_seed, &closure, rev_cnt, has_bench);
                     s.score = sc.score;
                     s.grade = sc.grade;
@@ -643,6 +643,8 @@ pub async fn rankings(
         Ok(s) => s,
         Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
     };
+    let seed_by_name: HashMap<&str, &Seed> =
+        all_seeds.iter().map(|s| (s.name.as_str(), s)).collect();
     let mut rev_dep_counts: HashMap<&str, usize> = HashMap::new();
     for s in &all_seeds {
         if let Some(latest) = s.versions.last() {
@@ -698,7 +700,7 @@ pub async fn rankings(
                 continue;
             }
         }
-        let closure = ClosureVerification::compute(s, &all_seeds);
+        let closure = ClosureVerification::compute_indexed(s, &seed_by_name);
         let rev_cnt = rev_dep_counts.get(s.name.as_str()).copied().unwrap_or(0);
         let has_bench = bench_set.contains(&s.name);
         let sc = crate::score::compute_seed_score(s, &closure, rev_cnt, has_bench);

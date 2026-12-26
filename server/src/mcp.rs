@@ -381,9 +381,11 @@ async fn call_tool(state: &S, name: &str, args: &Value) -> Result<Value, String>
                 .unwrap_or(20)
                 .clamp(1, 100) as usize;
 
+            let seed_index: std::collections::HashMap<&str, &crate::models::Seed> =
+                all.iter().map(|s| (s.name.as_str(), s)).collect();
             let mut results: Vec<SeedSummary> = all
                 .iter()
-                .map(|s| SeedSummary::from_seed(s, &all))
+                .map(|s| SeedSummary::from_seed_indexed(s, &seed_index))
                 .filter(|s| kind.is_empty() || s.kind == kind)
                 .filter(|s| tier.is_empty() || s.proof_tier == tier)
                 .filter(|s| {
@@ -505,6 +507,8 @@ async fn call_tool(state: &S, name: &str, args: &Value) -> Result<Value, String>
                     }
                 }
             }
+            let seed_index: std::collections::HashMap<&str, &crate::models::Seed> =
+                all.iter().map(|s| (s.name.as_str(), s)).collect();
             let mut rows: Vec<Value> = all
                 .iter()
                 .filter(|s| {
@@ -526,7 +530,8 @@ async fn call_tool(state: &S, name: &str, args: &Value) -> Result<Value, String>
                     true
                 })
                 .map(|s| {
-                    let closure = crate::models::ClosureVerification::compute(s, &all);
+                    let closure =
+                        crate::models::ClosureVerification::compute_indexed(s, &seed_index);
                     let rev = rev_counts.get(s.name.as_str()).copied().unwrap_or(0);
                     let sc = crate::score::compute_seed_score(
                         s,
