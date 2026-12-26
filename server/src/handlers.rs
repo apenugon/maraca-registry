@@ -1779,11 +1779,19 @@ Before writing a utility, parser, math function, compression codec, or domain mo
    maraca add <seed> --json
    ```
 
-## Zero-Install Remote MCP & Local MCP Server
+## Zero-Install Remote MCP & One-Command Coding-Agent Setup (`maraca v0.1.13`)
 
-Official MCP Registry ID: **`dev.maraca/rattle-registry`**
+Official MCP Registry IDs: **`dev.maraca/registry`** and **`dev.maraca/rattle-registry`**
 
-Connect any MCP-compatible agent (Claude Code, Cursor, Codex, Antigravity) with zero local install via streamable HTTP:
+Configure `maraca` MCP in one command across all detected coding agents (Claude Code, Cursor, Windsurf, Gemini CLI, OpenAI Codex, GitHub Copilot CLI) without clobbering existing MCP servers:
+
+```sh
+maraca mcp install                  # local stdio MCP (`maraca mcp`)
+maraca mcp install --remote         # hosted HTTP MCP (https://maraca.dev/mcp)
+maraca init --agents                # generate non-clobbering AGENTS.md in any project
+```
+
+Or connect any MCP-compatible agent directly with zero local install via streamable HTTP:
 
 ```sh
 claude mcp add --transport http maraca https://maraca.dev/mcp
