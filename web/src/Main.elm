@@ -228,6 +228,7 @@ loadDetail route =
                 [ Api.fetchSeedDetail name GotSeedDetail
                 , Api.fetchSeedInterface name GotSeedInterface
                 , Api.fetchSeedBenchmarks name GotSeedBenchmarks
+                , Api.fetchSeedScore name GotSeedScore
                 ]
 
         TransparencyLog ->
@@ -272,6 +273,7 @@ emptyData route =
     , seedDetail = detailFor route
     , seedInterface = Nothing
     , seedBenchmarks = []
+    , seedScore = Nothing
     , detailTab = TabReadme
     , showClaimPanel = False
     , leaderboard = Nothing
@@ -323,7 +325,7 @@ readyUpdate key msg data =
                 route =
                     parseRoute url
             in
-            ( Ready key { data | route = route, detailTab = TabReadme, seedDetail = detailFor route, seedInterface = Nothing, seedBenchmarks = [] }
+            ( Ready key { data | route = route, detailTab = TabReadme, seedDetail = detailFor route, seedInterface = Nothing, seedBenchmarks = [], seedScore = Nothing }
             , Cmd.batch
                 [ loadDetail route
                 , case route of
@@ -390,6 +392,7 @@ readyUpdate key msg data =
                     , seedDetail = detailFor route
                     , seedInterface = Nothing
                     , seedBenchmarks = []
+                    , seedScore = Nothing
                 }
             , Cmd.batch
                 [ loadDetail route
@@ -457,6 +460,12 @@ readyUpdate key msg data =
 
         GotSeedBenchmarks (Err _) ->
             ( Ready key { data | seedBenchmarks = [] }, Cmd.none )
+
+        GotSeedScore (Ok sc) ->
+            ( Ready key { data | seedScore = Just sc }, Cmd.none )
+
+        GotSeedScore (Err _) ->
+            ( Ready key { data | seedScore = Nothing }, Cmd.none )
 
         GotLeaderboard (Ok lb) ->
             ( Ready key { data | leaderboard = Just lb }, Cmd.none )

@@ -35,6 +35,7 @@ type DetailTab
 
 type SortKey
     = ByDownloads
+    | ByScore
     | BySpeed
     | ByName
     | ByUpdated
@@ -67,6 +68,7 @@ type alias Data =
     , seedDetail : SeedStatus
     , seedInterface : Maybe SeedInterfaceData
     , seedBenchmarks : List BenchmarkRun
+    , seedScore : Maybe SeedScoreData
     , detailTab : DetailTab
     , showClaimPanel : Bool
     , leaderboard : Maybe BenchmarkLeaderboard
@@ -138,6 +140,35 @@ type alias SeedSummary =
     , best_speedup_x : Maybe Float
     , best_baseline_name : Maybe String
     , best_ns_per_op : Maybe Float
+    , score : Int
+    , grade : String
+    }
+
+
+type alias ScoreDimension =
+    { score : Int
+    , max : Int
+    , level : String
+    , summary : String
+    }
+
+
+type alias ScoreDimensions =
+    { verification : ScoreDimension
+    , audit : ScoreDimension
+    , rigor : ScoreDimension
+    , ecosystem : ScoreDimension
+    }
+
+
+type alias SeedScoreData =
+    { seed : String
+    , version : String
+    , score : Int
+    , max_score : Int
+    , grade : String
+    , proof_tier : String
+    , dimensions : ScoreDimensions
     }
 
 
@@ -161,6 +192,7 @@ type alias SeedDetailData =
     , versions : List SeedVersion
     , closure : ClosureVerification
     , owner : String
+    , score : Maybe SeedScoreData
     }
 
 
@@ -438,6 +470,7 @@ type Msg
     | GotSeedDetail (Result Http.Error SeedDetailData)
     | GotSeedInterface (Result Http.Error SeedInterfaceData)
     | GotSeedBenchmarks (Result Http.Error BenchmarksResponse)
+    | GotSeedScore (Result Http.Error SeedScoreData)
     | GotLeaderboard (Result Http.Error BenchmarkLeaderboard)
     | BenchQueryChanged String
     | ToggleBenchH2hOnly
@@ -535,6 +568,8 @@ seedSummaryDecoder =
         |> andMap (Json.oneOf [ Json.field "best_speedup_x" (Json.nullable Json.float), Json.succeed Nothing ])
         |> andMap (Json.oneOf [ Json.field "best_baseline_name" (Json.nullable Json.string), Json.succeed Nothing ])
         |> andMap (Json.oneOf [ Json.field "best_ns_per_op" (Json.nullable Json.float), Json.succeed Nothing ])
+        |> andMap (Json.oneOf [ Json.field "score" Json.int, Json.succeed 0 ])
+        |> andMap (Json.oneOf [ Json.field "grade" Json.string, Json.succeed "" ])
 
 
 seedSearchDecoder : Json.Decoder SeedSearchResponse
@@ -615,6 +650,7 @@ seedDetailDecoder =
         |> andMap (Json.field "versions" (Json.list seedVersionDecoder))
         |> andMap (Json.field "closure" closureDecoder)
         |> andMap (Json.oneOf [ Json.field "owner" Json.string, Json.succeed "maraca-official" ])
+        |> andMap (Json.oneOf [ Json.field "score" (Json.nullable seedScoreDecoder), Json.succeed Nothing ])
 
 
 toolchainDecoder : Json.Decoder Toolchain
@@ -850,3 +886,33 @@ logEntriesResponseDecoder =
         (Json.field "checkpoint" signedCheckpointDecoder)
         (Json.field "total" Json.int)
         (Json.field "entries" (Json.list logEntryDecoder))
+
+
+scoreDimensionDecoder : Json.Decoder ScoreDimension
+scoreDimensionDecoder =
+    Json.succeed ScoreDimension
+        |> andMap (Json.field "score" Json.int)
+        |> andMap (Json.field "max" Json.int)
+        |> andMap (Json.field "level" Json.string)
+        |> andMap (Json.field "summary" Json.string)
+
+
+scoreDimensionsDecoder : Json.Decoder ScoreDimensions
+scoreDimensionsDecoder =
+    Json.succeed ScoreDimensions
+        |> andMap (Json.field "verification" scoreDimensionDecoder)
+        |> andMap (Json.field "audit" scoreDimensionDecoder)
+        |> andMap (Json.field "rigor" scoreDimensionDecoder)
+        |> andMap (Json.field "ecosystem" scoreDimensionDecoder)
+
+
+seedScoreDecoder : Json.Decoder SeedScoreData
+seedScoreDecoder =
+    Json.succeed SeedScoreData
+        |> andMap (Json.field "seed" Json.string)
+        |> andMap (Json.field "version" Json.string)
+        |> andMap (Json.field "score" Json.int)
+        |> andMap (Json.field "max_score" Json.int)
+        |> andMap (Json.field "grade" Json.string)
+        |> andMap (Json.field "proof_tier" Json.string)
+        |> andMap (Json.field "dimensions" scoreDimensionsDecoder)

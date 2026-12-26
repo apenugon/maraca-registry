@@ -1135,6 +1135,7 @@ directoryView mode model =
                             , on "change" (Decode.map sortFromString (Decode.at [ "target", "value" ] Decode.string))
                             ]
                             [ option [ value "downloads", selected (model.sort == ByDownloads) ] [ text "Most Downloaded" ]
+                            , option [ value "score", selected (model.sort == ByScore) ] [ text "Highest Quality Score" ]
                             , option [ value "speed", selected (model.sort == BySpeed) ] [ text "Fastest vs Rust/C" ]
                             , option [ value "name", selected (model.sort == ByName) ] [ text "Alphabetical" ]
                             , option [ value "updated", selected (model.sort == ByUpdated) ] [ text "Recently Updated" ]
@@ -1166,6 +1167,7 @@ fullListRow copiedCmd s =
                 , span [ class "pkg-ver" ] [ text ("v" ++ s.latest_version) ]
                 , kindPill s.kind
                 , proofInlineSummary s
+                , scorePillSummary s.score s.grade
                 , speedPillSummary s
                 ]
             , p [ class "list-row-desc" ] [ text s.description ]
@@ -1208,6 +1210,9 @@ fullListRow copiedCmd s =
 sortFromString : String -> Msg
 sortFromString v =
     case v of
+        "score" ->
+            SortChanged ByScore
+
         "speed" ->
             SortChanged BySpeed
 
@@ -1219,6 +1224,83 @@ sortFromString v =
 
         _ ->
             SortChanged ByDownloads
+
+
+scoreGradeClass : String -> String
+scoreGradeClass grade =
+    if String.startsWith "A" grade then
+        "score-pill-a"
+
+    else if String.startsWith "B" grade then
+        "score-pill-b"
+
+    else if String.startsWith "C" grade then
+        "score-pill-c"
+
+    else
+        "score-pill-d"
+
+
+scorePillSummary : Int -> String -> Html msg
+scorePillSummary score grade =
+    if score <= 0 || String.isEmpty grade then
+        text ""
+
+    else
+        span
+            [ class ("score-pill " ++ scoreGradeClass grade)
+            , title ("Verification-first quality score: " ++ String.fromInt score ++ "/100 (Grade " ++ grade ++ ")")
+            ]
+            [ text (grade ++ " · " ++ String.fromInt score) ]
+
+
+scoreDimRow : String -> ScoreDimension -> Html msg
+scoreDimRow label dim =
+    let
+        pct =
+            if dim.max <= 0 then
+                0
+
+            else
+                Basics.min 100 ((dim.score * 100) // dim.max)
+
+        fillCls =
+            if pct >= 80 then
+                "score-dim-fill"
+
+            else if pct >= 45 then
+                "score-dim-fill score-dim-fill-mid"
+
+            else
+                "score-dim-fill score-dim-fill-low"
+    in
+    div [ class "score-dim-row" ]
+        [ div [ class "score-dim-head" ]
+            [ span [] [ text label ]
+            , span [ class "mono" ] [ text (String.fromInt dim.score ++ "/" ++ String.fromInt dim.max) ]
+            ]
+        , div [ class "score-dim-track" ]
+            [ div [ class fillCls, style "width" (String.fromInt pct ++ "%") ] [] ]
+        , div [ class "score-dim-summary" ] [ text dim.summary ]
+        ]
+
+
+scoreBreakdownSideCard : SeedScoreData -> Html msg
+scoreBreakdownSideCard sc =
+    div [ class "side-card" ]
+        [ h3 [ class "side-title" ] [ text "Quality Score" ]
+        , div [ class "score-card-top" ]
+            [ div [ class "score-card-total" ]
+                [ text (String.fromInt sc.score)
+                , Html.node "small" [] [ text ("/" ++ String.fromInt sc.max_score) ]
+                ]
+            , span [ class ("score-pill " ++ scoreGradeClass sc.grade) ] [ text ("Grade " ++ sc.grade) ]
+            ]
+        , scoreDimRow "Verification" sc.dimensions.verification
+        , scoreDimRow "Audit & Closure" sc.dimensions.audit
+        , scoreDimRow "Rigor & Benchmarks" sc.dimensions.rigor
+        , scoreDimRow "Ecosystem" sc.dimensions.ecosystem
+        ]
 
 
 speedPillSummary : SeedSummary -> Html msg
@@ -1558,6 +1640,16 @@ detailView model d =
 
                             Nothing ->
                                 span [ class "banner-proof-badge banner-proof-warn" ] [ text "No Versions" ]
+                        , case d.score of
+                            Just sc ->
+                                span
+                                    [ class ("score-pill " ++ scoreGradeClass sc.grade)
+                                    , title ("Deterministic verification-first quality score: " ++ String.fromInt sc.score ++ "/100 (" ++ sc.grade ++ ")")
+                                    ]
+                                    [ text ("Score " ++ sc.grade ++ " · " ++ String.fromInt sc.score ++ "/100") ]
+
+                            Nothing ->
+                                text ""
                         ]
                     , p [ class "pkg-banner-desc" ] [ text d.description ]
                     ]
@@ -1651,13 +1743,33 @@ detailView model d =
                                 ("bazel_dep(name = \"" ++ d.name ++ "\", version = \"" ++ d.latest_version ++ "\")")
                             ]
                     ]
+                , case d.score of
+                    Just sc ->
+                        scoreBreakdownSideCard sc
+
+                    Nothing ->
+                        case model.seedScore of
+                            Just sc ->
+                                if sc.seed == d.name then
+                                    scoreBreakdownSideCard sc
+
+                                else
+                                    text ""
+
+                            Nothing ->
+                                text ""
                 , div [ class "side-card" ]
                     [ h3 [ class "side-title" ] [ text "README Badges" ]
-                    , p [ class "side-note" ] [ text "Embed live proof, download, and Couplet badges in your README:" ]
+                    , p [ class "side-note" ] [ text "Embed live proof, quality score, download, and Couplet badges in your README:" ]
                     , div [ class "badge-preview", style "display" "flex", style "flex-wrap" "wrap", style "gap" "6px" ]
                         [ img
                             [ src ("/badge/" ++ d.name ++ ".svg")
                             , alt ("maraca.dev proof tier for " ++ d.name)
+                            ]
+                            []
+                        , img
+                            [ src ("/badge/" ++ d.name ++ ".svg?metric=score")
+                            , alt ("maraca.dev quality score for " ++ d.name)
                             ]
                             []
                         , img
@@ -1675,6 +1787,10 @@ detailView model d =
                         ("[![maraca proof](https://maraca.dev/badge/"
                             ++ d.name
                             ++ ".svg)](https://maraca.dev/seeds/"
+                            ++ d.name
+                            ++ ") [![maraca score](https://maraca.dev/badge/"
+                            ++ d.name
+                            ++ ".svg?metric=score)](https://maraca.dev/seeds/"
                             ++ d.name
                             ++ ") [![maraca downloads](https://maraca.dev/badge/"
                             ++ d.name

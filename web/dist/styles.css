@@ -3238,6 +3238,107 @@ a:hover {
   color: #4f4b44;
 }
 
+.score-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.02em;
+  border: 1px solid transparent;
+}
+
+.score-pill-a {
+  background: #e9f7ef;
+  color: #146c43;
+  border-color: #b7e4c7;
+}
+
+.score-pill-b {
+  background: #eaf4fc;
+  color: #155e75;
+  border-color: #bae6fd;
+}
+
+.score-pill-c {
+  background: #fef6e4;
+  color: #9a5b13;
+  border-color: #f6d58e;
+}
+
+.score-pill-d {
+  background: #f5f2ec;
+  color: #5b574f;
+  border-color: #dcd5c9;
+}
+
+.score-card-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.score-card-total {
+  font-size: 22px;
+  font-weight: 800;
+  color: #181816;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.score-card-total small {
+  font-size: 13px;
+  font-weight: 500;
+  color: #6b665e;
+}
+
+.score-dim-row {
+  margin-bottom: 9px;
+}
+
+.score-dim-row:last-child {
+  margin-bottom: 0;
+}
+
+.score-dim-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: #2b2925;
+  margin-bottom: 3px;
+}
+
+.score-dim-track {
+  height: 6px;
+  background: #ece7dc;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.score-dim-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #1b7f4d;
+}
+
+.score-dim-fill-mid {
+  background: #2b7a9b;
+}
+
+.score-dim-fill-low {
+  background: #c87b23;
+}
+
+.score-dim-summary {
+  font-size: 11px;
+  color: #6b665e;
+  margin-top: 2px;
+  line-height: 1.35;
+}
+
 @media (max-width: 780px) {
   .mirror-banner-row {
     flex-wrap: wrap;

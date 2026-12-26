@@ -784,11 +784,11 @@ function _Debug_crash_UNUSED(identifier, fact1, fact2, fact3, fact4)
 
 function _Debug_regionToString(region)
 {
-	if (region.aB.U === region.aT.U)
+	if (region.aD.U === region.aV.U)
 	{
-		return 'on line ' + region.aB.U;
+		return 'on line ' + region.aD.U;
 	}
-	return 'on lines ' + region.aB.U + ' through ' + region.aT.U;
+	return 'on lines ' + region.aD.U + ' through ' + region.aV.U;
 }
 
 
@@ -1857,9 +1857,9 @@ var _Platform_worker = F4(function(impl, flagDecoder, debugMetadata, args)
 	return _Platform_initialize(
 		flagDecoder,
 		args,
-		impl.cq,
-		impl.dw,
-		impl.dd,
+		impl.cy,
+		impl.dI,
+		impl.$7,
 		function() { return function() {} }
 	);
 });
@@ -2720,8 +2720,8 @@ var _VirtualDom_mapEventRecord = F2(function(func, record)
 {
 	return {
 		B: func(record.B),
-		aC: record.aC,
-		ay: record.ay
+		aE: record.aE,
+		aA: record.aA
 	}
 });
 
@@ -2990,10 +2990,10 @@ function _VirtualDom_makeCallback(eventNode, initialHandler)
 
 		var value = result.a;
 		var message = !tag ? value : tag < 3 ? value.a : value.B;
-		var stopPropagation = tag == 1 ? value.b : tag == 3 && value.aC;
+		var stopPropagation = tag == 1 ? value.b : tag == 3 && value.aE;
 		var currentEventNode = (
 			stopPropagation && event.stopPropagation(),
-			(tag == 2 ? value.b : tag == 3 && value.ay) && event.preventDefault(),
+			(tag == 2 ? value.b : tag == 3 && value.aA) && event.preventDefault(),
 			eventNode
 		);
 		var tagger;
@@ -3943,11 +3943,11 @@ var _Browser_element = _Debugger_element || F4(function(impl, flagDecoder, debug
 	return _Platform_initialize(
 		flagDecoder,
 		args,
-		impl.cq,
-		impl.dw,
-		impl.dd,
+		impl.cy,
+		impl.dI,
+		impl.$7,
 		function(sendToApp, initialModel) {
-			var view = impl.dG;
+			var view = impl.dR;
 			/**/
 			var domNode = args['node'];
 			//*/
@@ -3979,12 +3979,12 @@ var _Browser_document = _Debugger_document || F4(function(impl, flagDecoder, deb
 	return _Platform_initialize(
 		flagDecoder,
 		args,
-		impl.cq,
-		impl.dw,
-		impl.dd,
+		impl.cy,
+		impl.dI,
+		impl.$7,
 		function(sendToApp, initialModel) {
-			var divertHrefToApp = impl.aA && impl.aA(sendToApp)
-			var view = impl.dG;
+			var divertHrefToApp = impl.aC && impl.aC(sendToApp)
+			var view = impl.dR;
 			var title = _VirtualDom_doc.title;
 			var bodyNode = _VirtualDom_doc.body;
 			var currNode = _VirtualDom_virtualize(bodyNode);
@@ -3997,7 +3997,7 @@ var _Browser_document = _Debugger_document || F4(function(impl, flagDecoder, deb
 				bodyNode = _VirtualDom_applyPatches(bodyNode, currNode, patches, sendToApp);
 				currNode = nextNode;
 				_VirtualDom_divertHrefToApp = 0;
-				(title !== doc.aD) && (_VirtualDom_doc.title = title = doc.aD);
+				(title !== doc.aF) && (_VirtualDom_doc.title = title = doc.aF);
 			});
 		}
 	);
@@ -4053,12 +4053,12 @@ function _Browser_makeAnimator(model, draw)
 
 function _Browser_application(impl)
 {
-	var onUrlChange = impl.cB;
-	var onUrlRequest = impl.cC;
+	var onUrlChange = impl.cM;
+	var onUrlRequest = impl.cN;
 	var key = function() { key.a(onUrlChange(_Browser_getUrl())); };
 
 	return _Browser_document({
-		aA: function(sendToApp)
+		aC: function(sendToApp)
 		{
 			key.a = sendToApp;
 			_Browser_window.addEventListener('popstate', key);
@@ -4074,9 +4074,9 @@ function _Browser_application(impl)
 					var next = $elm$url$Url$fromString(href).a;
 					sendToApp(onUrlRequest(
 						(next
-							&& curr.be === next.be
-							&& curr.a_ === next.a_
-							&& curr.ba.a === next.ba.a
+							&& curr.bh === next.bh
+							&& curr.a1 === next.a1
+							&& curr.bd.a === next.bd.a
 						)
 							? $elm$browser$Browser$Internal(next)
 							: $elm$browser$Browser$External(href)
@@ -4084,13 +4084,13 @@ function _Browser_application(impl)
 				}
 			});
 		},
-		cq: function(flags)
+		cy: function(flags)
 		{
-			return A3(impl.cq, flags, _Browser_getUrl(), key);
+			return A3(impl.cy, flags, _Browser_getUrl(), key);
 		},
-		dG: impl.dG,
-		dw: impl.dw,
-		dd: impl.dd
+		dR: impl.dR,
+		dI: impl.dI,
+		$7: impl.$7
 	});
 }
 
@@ -4156,17 +4156,17 @@ var _Browser_decodeEvent = F2(function(decoder, event)
 function _Browser_visibilityInfo()
 {
 	return (typeof _VirtualDom_doc.hidden !== 'undefined')
-		? { co: 'hidden', bU: 'visibilitychange' }
+		? { cw: 'hidden', b_: 'visibilitychange' }
 		:
 	(typeof _VirtualDom_doc.mozHidden !== 'undefined')
-		? { co: 'mozHidden', bU: 'mozvisibilitychange' }
+		? { cw: 'mozHidden', b_: 'mozvisibilitychange' }
 		:
 	(typeof _VirtualDom_doc.msHidden !== 'undefined')
-		? { co: 'msHidden', bU: 'msvisibilitychange' }
+		? { cw: 'msHidden', b_: 'msvisibilitychange' }
 		:
 	(typeof _VirtualDom_doc.webkitHidden !== 'undefined')
-		? { co: 'webkitHidden', bU: 'webkitvisibilitychange' }
-		: { co: 'hidden', bU: 'visibilitychange' };
+		? { cw: 'webkitHidden', b_: 'webkitvisibilitychange' }
+		: { cw: 'hidden', b_: 'visibilitychange' };
 }
 
 
@@ -4247,12 +4247,12 @@ var _Browser_call = F2(function(functionName, id)
 function _Browser_getViewport()
 {
 	return {
-		bl: _Browser_getScene(),
-		bD: {
-			bF: _Browser_window.pageXOffset,
-			bG: _Browser_window.pageYOffset,
-			bE: _Browser_doc.documentElement.clientWidth,
-			aZ: _Browser_doc.documentElement.clientHeight
+		bo: _Browser_getScene(),
+		bI: {
+			bK: _Browser_window.pageXOffset,
+			bL: _Browser_window.pageYOffset,
+			bJ: _Browser_doc.documentElement.clientWidth,
+			a0: _Browser_doc.documentElement.clientHeight
 		}
 	};
 }
@@ -4262,8 +4262,8 @@ function _Browser_getScene()
 	var body = _Browser_doc.body;
 	var elem = _Browser_doc.documentElement;
 	return {
-		bE: Math.max(body.scrollWidth, body.offsetWidth, elem.scrollWidth, elem.offsetWidth, elem.clientWidth),
-		aZ: Math.max(body.scrollHeight, body.offsetHeight, elem.scrollHeight, elem.offsetHeight, elem.clientHeight)
+		bJ: Math.max(body.scrollWidth, body.offsetWidth, elem.scrollWidth, elem.offsetWidth, elem.clientWidth),
+		a0: Math.max(body.scrollHeight, body.offsetHeight, elem.scrollHeight, elem.offsetHeight, elem.clientHeight)
 	};
 }
 
@@ -4286,15 +4286,15 @@ function _Browser_getViewportOf(id)
 	return _Browser_withNode(id, function(node)
 	{
 		return {
-			bl: {
-				bE: node.scrollWidth,
-				aZ: node.scrollHeight
+			bo: {
+				bJ: node.scrollWidth,
+				a0: node.scrollHeight
 			},
-			bD: {
-				bF: node.scrollLeft,
-				bG: node.scrollTop,
-				bE: node.clientWidth,
-				aZ: node.clientHeight
+			bI: {
+				bK: node.scrollLeft,
+				bL: node.scrollTop,
+				bJ: node.clientWidth,
+				a0: node.clientHeight
 			}
 		};
 	});
@@ -4324,18 +4324,18 @@ function _Browser_getElement(id)
 		var x = _Browser_window.pageXOffset;
 		var y = _Browser_window.pageYOffset;
 		return {
-			bl: _Browser_getScene(),
-			bD: {
-				bF: x,
-				bG: y,
-				bE: _Browser_doc.documentElement.clientWidth,
-				aZ: _Browser_doc.documentElement.clientHeight
+			bo: _Browser_getScene(),
+			bI: {
+				bK: x,
+				bL: y,
+				bJ: _Browser_doc.documentElement.clientWidth,
+				a0: _Browser_doc.documentElement.clientHeight
 			},
-			cc: {
-				bF: x + rect.left,
-				bG: y + rect.top,
-				bE: rect.width,
-				aZ: rect.height
+			ck: {
+				bK: x + rect.left,
+				bL: y + rect.top,
+				bJ: rect.width,
+				a0: rect.height
 			}
 		};
 	});
@@ -4380,13 +4380,13 @@ var _Http_toTask = F3(function(router, toTask, request)
 	return _Scheduler_binding(function(callback)
 	{
 		function done(response) {
-			callback(toTask(request.e.a(response)));
+			callback(toTask(request.d.a(response)));
 		}
 
 		var xhr = new XMLHttpRequest();
 		xhr.addEventListener('error', function() { done($elm$http$Http$NetworkError_); });
 		xhr.addEventListener('timeout', function() { done($elm$http$Http$Timeout_); });
-		xhr.addEventListener('load', function() { done(_Http_toResponse(request.e.b, xhr)); });
+		xhr.addEventListener('load', function() { done(_Http_toResponse(request.d.b, xhr)); });
 		$elm$core$Maybe$isJust(request.P) && _Http_track(router, xhr, request.P.a);
 
 		try {
@@ -4414,8 +4414,8 @@ function _Http_configureRequest(xhr, request)
 		xhr.setRequestHeader(headers.a.a, headers.a.b);
 	}
 	xhr.timeout = request.O.a || 0;
-	xhr.responseType = request.e.d;
-	xhr.withCredentials = request.bK;
+	xhr.responseType = request.d.d;
+	xhr.withCredentials = request.bP;
 }
 
 
@@ -4437,8 +4437,8 @@ function _Http_toMetadata(xhr)
 {
 	return {
 		f: xhr.responseURL,
-		c9: xhr.status,
-		da: xhr.statusText,
+		dk: xhr.status,
+		dl: xhr.statusText,
 		L: _Http_parseHeaders(xhr.getAllResponseHeaders())
 	};
 }
@@ -4534,15 +4534,15 @@ function _Http_track(router, xhr, tracker)
 	xhr.upload.addEventListener('progress', function(event) {
 		if (xhr.c) { return; }
 		_Scheduler_rawSpawn(A2($elm$core$Platform$sendToSelf, router, _Utils_Tuple2(tracker, $elm$http$Http$Sending({
-			cZ: event.loaded,
-			bq: event.total
+			c8: event.loaded,
+			bu: event.total
 		}))));
 	});
 	xhr.addEventListener('progress', function(event) {
 		if (xhr.c) { return; }
 		_Scheduler_rawSpawn(A2($elm$core$Platform$sendToSelf, router, _Utils_Tuple2(tracker, $elm$http$Http$Receiving({
-			cS: event.loaded,
-			bq: event.lengthComputable ? $elm$core$Maybe$Just(event.total) : $elm$core$Maybe$Nothing
+			c1: event.loaded,
+			bu: event.lengthComputable ? $elm$core$Maybe$Just(event.total) : $elm$core$Maybe$Nothing
 		}))));
 	});
 }
@@ -4563,13 +4563,13 @@ function _Url_percentDecode(string)
 		return $elm$core$Maybe$Nothing;
 	}
 }var $author$project$Types$ClickedLink = function (a) {
-	return {$: 25, a: a};
+	return {$: 26, a: a};
 };
 var $author$project$Types$CopyDone = function (a) {
-	return {$: 23, a: a};
+	return {$: 24, a: a};
 };
 var $author$project$Types$UrlChanged = function (a) {
-	return {$: 24, a: a};
+	return {$: 25, a: a};
 };
 var $elm$core$Basics$EQ = 1;
 var $elm$core$Basics$GT = 2;
@@ -4988,7 +4988,7 @@ var $elm$core$Array$builderToArray = F2(
 			var treeLen = builder.a * $elm$core$Array$branchFactor;
 			var depth = $elm$core$Basics$floor(
 				A2($elm$core$Basics$logBase, $elm$core$Array$branchFactor, treeLen - 1));
-			var correctNodeList = reverseNodeList ? $elm$core$List$reverse(builder.d) : builder.d;
+			var correctNodeList = reverseNodeList ? $elm$core$List$reverse(builder.e) : builder.e;
 			var tree = A2($elm$core$Array$treeFromBuilder, correctNodeList, builder.a);
 			return A4(
 				$elm$core$Array$Array_elm_builtin,
@@ -5008,7 +5008,7 @@ var $elm$core$Array$initializeHelp = F5(
 				return A2(
 					$elm$core$Array$builderToArray,
 					false,
-					{d: nodeList, a: (len / $elm$core$Array$branchFactor) | 0, c: tail});
+					{e: nodeList, a: (len / $elm$core$Array$branchFactor) | 0, c: tail});
 			} else {
 				var leaf = $elm$core$Array$Leaf(
 					A3($elm$core$Elm$JsArray$initialize, $elm$core$Array$branchFactor, fromIndex, fn));
@@ -5075,7 +5075,7 @@ var $elm$url$Url$Http = 0;
 var $elm$url$Url$Https = 1;
 var $elm$url$Url$Url = F6(
 	function (protocol, host, port_, path, query, fragment) {
-		return {ch: fragment, a_: host, l: path, ba: port_, be: protocol, h: query};
+		return {cp: fragment, a1: host, l: path, bd: port_, bh: protocol, h: query};
 	});
 var $elm$core$String$contains = _String_contains;
 var $elm$core$String$length = _String_length;
@@ -5364,19 +5364,19 @@ var $author$project$Types$GotHealth = function (a) {
 	return {$: 1, a: a};
 };
 var $author$project$Types$GotLeaderboard = function (a) {
-	return {$: 7, a: a};
+	return {$: 8, a: a};
 };
 var $author$project$Types$GotMe = function (a) {
-	return {$: 32, a: a};
+	return {$: 33, a: a};
 };
 var $author$project$Types$GotTokens = function (a) {
-	return {$: 35, a: a};
+	return {$: 36, a: a};
 };
 var $author$project$Types$GotToolchains = function (a) {
-	return {$: 10, a: a};
+	return {$: 11, a: a};
 };
 var $author$project$Types$GotTransparencyLog = function (a) {
-	return {$: 11, a: a};
+	return {$: 12, a: a};
 };
 var $author$project$Types$Ready = F2(
 	function (a, b) {
@@ -5396,46 +5396,47 @@ var $author$project$Main$detailFor = function (route) {
 };
 var $author$project$Types$Health = F9(
 	function (status, total_seeds, total_code_seeds, total_programs, total_roots, verified_seeds, verified_together_seeds, total_downloads, toolchains) {
-		return {c8: status, aE: toolchains, di: total_code_seeds, dj: total_downloads, dl: total_programs, dn: total_roots, dp: total_seeds, dC: verified_seeds, dD: verified_together_seeds};
+		return {dj: status, aG: toolchains, du: total_code_seeds, dv: total_downloads, dx: total_programs, dz: total_roots, dB: total_seeds, dN: verified_seeds, dO: verified_together_seeds};
 	});
 var $author$project$Main$placeholderHealth = A9($author$project$Types$Health, 'ok', 0, 0, 0, 0, 0, 0, 0, 0);
 var $author$project$Main$emptyData = function (route) {
 	return {
-		aH: _List_Nil,
-		ac: _List_Nil,
-		ad: false,
-		ap: '',
+		aJ: _List_Nil,
+		af: _List_Nil,
+		ag: false,
+		ar: '',
 		R: $elm$core$Maybe$Nothing,
 		S: '',
-		aq: 0,
-		ae: '',
-		ar: false,
-		aL: '',
-		aQ: $elm$core$Maybe$Nothing,
-		af: $elm$core$Maybe$Nothing,
-		ag: $elm$core$Maybe$Nothing,
-		ah: 0,
-		aY: $author$project$Main$placeholderHealth,
+		as: 0,
+		ah: '',
+		at: false,
+		aN: '',
+		aS: $elm$core$Maybe$Nothing,
+		ai: $elm$core$Maybe$Nothing,
+		aj: $elm$core$Maybe$Nothing,
+		ak: 0,
+		a$: $author$project$Main$placeholderHealth,
 		s: $elm$core$Maybe$Nothing,
-		a4: $elm$core$Maybe$Nothing,
+		a7: $elm$core$Maybe$Nothing,
 		V: '',
 		h: '',
 		i: route,
-		W: _List_Nil,
-		X: $author$project$Main$detailFor(route),
-		Y: $elm$core$Maybe$Nothing,
+		X: _List_Nil,
+		Y: $author$project$Main$detailFor(route),
+		Z: $elm$core$Maybe$Nothing,
 		x: 0,
-		am: _List_Nil,
-		bp: 0,
+		_: $elm$core$Maybe$Nothing,
+		ap: _List_Nil,
+		bt: 0,
 		q: $elm$core$Maybe$Nothing,
-		an: false,
+		aq: false,
 		m: 0,
 		v: false,
 		n: $elm$core$Maybe$Nothing,
-		aE: _List_Nil,
-		bA: $elm$core$Maybe$Nothing,
+		aG: _List_Nil,
+		bE: $elm$core$Maybe$Nothing,
 		j: false,
-		aF: false
+		aH: false
 	};
 };
 var $elm$url$Url$Builder$toQueryPair = function (_v0) {
@@ -5469,7 +5470,7 @@ var $author$project$Api$apiUrl = F2(
 	});
 var $author$project$Types$BenchmarkLeaderboard = F5(
 	function (total_runs, benchmarked_seeds, head_to_head_seeds, faster_or_par_seeds, entries) {
-		return {bP: benchmarked_seeds, au: entries, cg: faster_or_par_seeds, cn: head_to_head_seeds, $7: total_runs};
+		return {bV: benchmarked_seeds, aw: entries, co: faster_or_par_seeds, cv: head_to_head_seeds, dA: total_runs};
 	});
 var $author$project$Types$andMap = $elm$json$Json$Decode$map2($elm$core$Basics$apR);
 var $author$project$Types$BenchmarkLeaderboardItem = function (seed_name) {
@@ -5491,7 +5492,7 @@ var $author$project$Types$BenchmarkLeaderboardItem = function (seed_name) {
 																return function (hardware_arch) {
 																	return function (submitted_by) {
 																		return function (created_at) {
-																			return {aJ: baseline_name, aK: baseline_ns_per_op, bO: benchmarked_fns, J: created_at, at: description, aV: _function, aW: hardware_arch, aX: hardware_cpu, aj: kind, a2: label, a7: ns_per_op, ak: proof_tier, al: proof_tier_label, az: proved, bn: seed_name, bo: seed_version, bs: speedup_x, bt: submitted_by, bx: throughput_mb_s};
+																			return {aL: baseline_name, aM: baseline_ns_per_op, bU: benchmarked_fns, J: created_at, av: description, aX: _function, aZ: hardware_arch, a_: hardware_cpu, am: kind, a5: label, ba: ns_per_op, W: proof_tier, an: proof_tier_label, aB: proved, br: seed_name, bs: seed_version, bw: speedup_x, bx: submitted_by, bB: throughput_mb_s};
 																		};
 																	};
 																};
@@ -6279,7 +6280,7 @@ var $elm$http$Http$resolve = F2(
 			case 3:
 				var metadata = response.a;
 				return $elm$core$Result$Err(
-					$elm$http$Http$BadStatus(metadata.c9));
+					$elm$http$Http$BadStatus(metadata.dk));
 			default:
 				var body = response.b;
 				return A2(
@@ -6307,7 +6308,7 @@ var $elm$http$Http$Request = function (a) {
 };
 var $elm$http$Http$State = F2(
 	function (reqs, subs) {
-		return {bi: reqs, bu: subs};
+		return {bl: reqs, by: subs};
 	});
 var $elm$http$Http$init = $elm$core$Task$succeed(
 	A2($elm$http$Http$State, $elm$core$Dict$empty, _List_Nil));
@@ -6381,7 +6382,7 @@ var $elm$http$Http$onEffects = F4(
 				return $elm$core$Task$succeed(
 					A2($elm$http$Http$State, reqs, subs));
 			},
-			A3($elm$http$Http$updateReqs, router, cmds, state.bi));
+			A3($elm$http$Http$updateReqs, router, cmds, state.bl));
 	});
 var $elm$core$List$maybeCons = F3(
 	function (f, mx, xs) {
@@ -6424,7 +6425,7 @@ var $elm$http$Http$onSelfMsg = F3(
 				A2(
 					$elm$core$List$filterMap,
 					A3($elm$http$Http$maybeSend, router, tracker, progress),
-					state.bu)));
+					state.by)));
 	});
 var $elm$http$Http$Cancel = function (a) {
 	return {$: 0, a: a};
@@ -6438,9 +6439,9 @@ var $elm$http$Http$cmdMap = F2(
 			var r = cmd.a;
 			return $elm$http$Http$Request(
 				{
-					bK: r.bK,
+					bP: r.bP,
 					A: r.A,
-					e: A2(_Http_mapExpect, func, r.e),
+					d: A2(_Http_mapExpect, func, r.d),
 					L: r.L,
 					M: r.M,
 					O: r.O,
@@ -6468,16 +6469,16 @@ var $elm$http$Http$subscription = _Platform_leaf('Http');
 var $elm$http$Http$request = function (r) {
 	return $elm$http$Http$command(
 		$elm$http$Http$Request(
-			{bK: false, A: r.A, e: r.e, L: r.L, M: r.M, O: r.O, P: r.P, f: r.f}));
+			{bP: false, A: r.A, d: r.d, L: r.L, M: r.M, O: r.O, P: r.P, f: r.f}));
 };
 var $elm$http$Http$get = function (r) {
 	return $elm$http$Http$request(
-		{A: $elm$http$Http$emptyBody, e: r.e, L: _List_Nil, M: 'GET', O: $elm$core$Maybe$Nothing, P: $elm$core$Maybe$Nothing, f: r.f});
+		{A: $elm$http$Http$emptyBody, d: r.d, L: _List_Nil, M: 'GET', O: $elm$core$Maybe$Nothing, P: $elm$core$Maybe$Nothing, f: r.f});
 };
 var $author$project$Api$fetchBenchmarkLeaderboard = function (toMsg) {
 	return $elm$http$Http$get(
 		{
-			e: A2($elm$http$Http$expectJson, toMsg, $author$project$Types$benchmarkLeaderboardDecoder),
+			d: A2($elm$http$Http$expectJson, toMsg, $author$project$Types$benchmarkLeaderboardDecoder),
 			f: A2(
 				$author$project$Api$apiUrl,
 				_List_fromArray(
@@ -6512,8 +6513,10 @@ var $author$project$Api$searchQuery = F5(
 				case 0:
 					return 'downloads';
 				case 1:
-					return 'speed';
+					return 'score';
 				case 2:
+					return 'speed';
+				case 3:
 					return 'name';
 				default:
 					return 'updated';
@@ -6564,7 +6567,7 @@ var $author$project$Api$searchQuery = F5(
 	});
 var $author$project$Types$SeedSearchResponse = F2(
 	function (seeds, total) {
-		return {am: seeds, dh: total};
+		return {ap: seeds, dt: total};
 	});
 var $author$project$Types$SeedSummary = function (name) {
 	return function (latest_version) {
@@ -6587,7 +6590,11 @@ var $author$project$Types$SeedSummary = function (name) {
 																		return function (best_speedup_x) {
 																			return function (best_baseline_name) {
 																				return function (best_ns_per_op) {
-																					return {aI: axioms, aM: best_baseline_name, aN: best_ns_per_op, aO: best_speedup_x, bY: closure_size, at: description, ai: downloads, a1: keywords, aj: kind, a3: latest_version, a5: license, F: name, bd: proof_holes, ak: proof_tier, al: proof_tier_label, az: proved, bh: repository, bw: tests_passed, bz: transitive_axioms, dx: updated_at, bC: verified_together};
+																					return function (score) {
+																						return function (grade) {
+																							return {aK: axioms, aO: best_baseline_name, aP: best_ns_per_op, aQ: best_speedup_x, b2: closure_size, av: description, al: downloads, aY: grade, a4: keywords, am: kind, a6: latest_version, a8: license, F: name, bg: proof_holes, W: proof_tier, an: proof_tier_label, aB: proved, bk: repository, ao: score, bA: tests_passed, bD: transitive_axioms, dJ: updated_at, bH: verified_together};
+																						};
+																					};
 																				};
 																			};
 																		};
@@ -6614,22 +6621,16 @@ var $author$project$Types$seedSummaryDecoder = A2(
 	$elm$json$Json$Decode$oneOf(
 		_List_fromArray(
 			[
-				A2(
-				$elm$json$Json$Decode$field,
-				'best_ns_per_op',
-				$elm$json$Json$Decode$nullable($elm$json$Json$Decode$float)),
-				$elm$json$Json$Decode$succeed($elm$core$Maybe$Nothing)
+				A2($elm$json$Json$Decode$field, 'grade', $elm$json$Json$Decode$string),
+				$elm$json$Json$Decode$succeed('')
 			])),
 	A2(
 		$author$project$Types$andMap,
 		$elm$json$Json$Decode$oneOf(
 			_List_fromArray(
 				[
-					A2(
-					$elm$json$Json$Decode$field,
-					'best_baseline_name',
-					$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string)),
-					$elm$json$Json$Decode$succeed($elm$core$Maybe$Nothing)
+					A2($elm$json$Json$Decode$field, 'score', $elm$json$Json$Decode$int),
+					$elm$json$Json$Decode$succeed(0)
 				])),
 		A2(
 			$author$project$Types$andMap,
@@ -6638,7 +6639,7 @@ var $author$project$Types$seedSummaryDecoder = A2(
 					[
 						A2(
 						$elm$json$Json$Decode$field,
-						'best_speedup_x',
+						'best_ns_per_op',
 						$elm$json$Json$Decode$nullable($elm$json$Json$Decode$float)),
 						$elm$json$Json$Decode$succeed($elm$core$Maybe$Nothing)
 					])),
@@ -6647,84 +6648,106 @@ var $author$project$Types$seedSummaryDecoder = A2(
 				$elm$json$Json$Decode$oneOf(
 					_List_fromArray(
 						[
-							A2($elm$json$Json$Decode$field, 'proof_tier_label', $elm$json$Json$Decode$string),
-							$elm$json$Json$Decode$succeed('')
+							A2(
+							$elm$json$Json$Decode$field,
+							'best_baseline_name',
+							$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string)),
+							$elm$json$Json$Decode$succeed($elm$core$Maybe$Nothing)
 						])),
 				A2(
 					$author$project$Types$andMap,
 					$elm$json$Json$Decode$oneOf(
 						_List_fromArray(
 							[
-								A2($elm$json$Json$Decode$field, 'proof_tier', $elm$json$Json$Decode$string),
-								$elm$json$Json$Decode$succeed('')
+								A2(
+								$elm$json$Json$Decode$field,
+								'best_speedup_x',
+								$elm$json$Json$Decode$nullable($elm$json$Json$Decode$float)),
+								$elm$json$Json$Decode$succeed($elm$core$Maybe$Nothing)
 							])),
 					A2(
 						$author$project$Types$andMap,
 						$elm$json$Json$Decode$oneOf(
 							_List_fromArray(
 								[
-									A2($elm$json$Json$Decode$field, 'transitive_axioms', $elm$json$Json$Decode$int),
-									A2($elm$json$Json$Decode$field, 'axioms', $elm$json$Json$Decode$int)
+									A2($elm$json$Json$Decode$field, 'proof_tier_label', $elm$json$Json$Decode$string),
+									$elm$json$Json$Decode$succeed('')
 								])),
 						A2(
 							$author$project$Types$andMap,
 							$elm$json$Json$Decode$oneOf(
 								_List_fromArray(
 									[
-										A2($elm$json$Json$Decode$field, 'closure_size', $elm$json$Json$Decode$int),
-										$elm$json$Json$Decode$succeed(1)
+										A2($elm$json$Json$Decode$field, 'proof_tier', $elm$json$Json$Decode$string),
+										$elm$json$Json$Decode$succeed('')
 									])),
 							A2(
 								$author$project$Types$andMap,
 								$elm$json$Json$Decode$oneOf(
 									_List_fromArray(
 										[
-											A2($elm$json$Json$Decode$field, 'verified_together', $elm$json$Json$Decode$bool),
-											A2($elm$json$Json$Decode$field, 'proved', $elm$json$Json$Decode$bool)
+											A2($elm$json$Json$Decode$field, 'transitive_axioms', $elm$json$Json$Decode$int),
+											A2($elm$json$Json$Decode$field, 'axioms', $elm$json$Json$Decode$int)
 										])),
 								A2(
 									$author$project$Types$andMap,
-									A2($elm$json$Json$Decode$field, 'updated_at', $elm$json$Json$Decode$string),
+									$elm$json$Json$Decode$oneOf(
+										_List_fromArray(
+											[
+												A2($elm$json$Json$Decode$field, 'closure_size', $elm$json$Json$Decode$int),
+												$elm$json$Json$Decode$succeed(1)
+											])),
 									A2(
 										$author$project$Types$andMap,
-										A2($elm$json$Json$Decode$field, 'tests_passed', $elm$json$Json$Decode$int),
+										$elm$json$Json$Decode$oneOf(
+											_List_fromArray(
+												[
+													A2($elm$json$Json$Decode$field, 'verified_together', $elm$json$Json$Decode$bool),
+													A2($elm$json$Json$Decode$field, 'proved', $elm$json$Json$Decode$bool)
+												])),
 										A2(
 											$author$project$Types$andMap,
-											A2($elm$json$Json$Decode$field, 'proof_holes', $elm$json$Json$Decode$int),
+											A2($elm$json$Json$Decode$field, 'updated_at', $elm$json$Json$Decode$string),
 											A2(
 												$author$project$Types$andMap,
-												A2($elm$json$Json$Decode$field, 'axioms', $elm$json$Json$Decode$int),
+												A2($elm$json$Json$Decode$field, 'tests_passed', $elm$json$Json$Decode$int),
 												A2(
 													$author$project$Types$andMap,
-													A2($elm$json$Json$Decode$field, 'proved', $elm$json$Json$Decode$bool),
+													A2($elm$json$Json$Decode$field, 'proof_holes', $elm$json$Json$Decode$int),
 													A2(
 														$author$project$Types$andMap,
-														A2($elm$json$Json$Decode$field, 'downloads', $elm$json$Json$Decode$int),
+														A2($elm$json$Json$Decode$field, 'axioms', $elm$json$Json$Decode$int),
 														A2(
 															$author$project$Types$andMap,
-															A2(
-																$elm$json$Json$Decode$field,
-																'keywords',
-																$elm$json$Json$Decode$list($elm$json$Json$Decode$string)),
+															A2($elm$json$Json$Decode$field, 'proved', $elm$json$Json$Decode$bool),
 															A2(
 																$author$project$Types$andMap,
-																A2($elm$json$Json$Decode$field, 'repository', $elm$json$Json$Decode$string),
+																A2($elm$json$Json$Decode$field, 'downloads', $elm$json$Json$Decode$int),
 																A2(
 																	$author$project$Types$andMap,
-																	A2($elm$json$Json$Decode$field, 'license', $elm$json$Json$Decode$string),
+																	A2(
+																		$elm$json$Json$Decode$field,
+																		'keywords',
+																		$elm$json$Json$Decode$list($elm$json$Json$Decode$string)),
 																	A2(
 																		$author$project$Types$andMap,
-																		A2($elm$json$Json$Decode$field, 'description', $elm$json$Json$Decode$string),
+																		A2($elm$json$Json$Decode$field, 'repository', $elm$json$Json$Decode$string),
 																		A2(
 																			$author$project$Types$andMap,
-																			A2($elm$json$Json$Decode$field, 'kind', $elm$json$Json$Decode$string),
+																			A2($elm$json$Json$Decode$field, 'license', $elm$json$Json$Decode$string),
 																			A2(
 																				$author$project$Types$andMap,
-																				A2($elm$json$Json$Decode$field, 'latest_version', $elm$json$Json$Decode$string),
+																				A2($elm$json$Json$Decode$field, 'description', $elm$json$Json$Decode$string),
 																				A2(
 																					$author$project$Types$andMap,
-																					A2($elm$json$Json$Decode$field, 'name', $elm$json$Json$Decode$string),
-																					$elm$json$Json$Decode$succeed($author$project$Types$SeedSummary))))))))))))))))))))));
+																					A2($elm$json$Json$Decode$field, 'kind', $elm$json$Json$Decode$string),
+																					A2(
+																						$author$project$Types$andMap,
+																						A2($elm$json$Json$Decode$field, 'latest_version', $elm$json$Json$Decode$string),
+																						A2(
+																							$author$project$Types$andMap,
+																							A2($elm$json$Json$Decode$field, 'name', $elm$json$Json$Decode$string),
+																							$elm$json$Json$Decode$succeed($author$project$Types$SeedSummary))))))))))))))))))))))));
 var $author$project$Types$seedSearchDecoder = A3(
 	$elm$json$Json$Decode$map2,
 	$author$project$Types$SeedSearchResponse,
@@ -6737,7 +6760,7 @@ var $author$project$Api$fetchSeeds = F6(
 	function (q, verifiedOnly, keyword, kind, sort, toMsg) {
 		return $elm$http$Http$get(
 			{
-				e: A2($elm$http$Http$expectJson, toMsg, $author$project$Types$seedSearchDecoder),
+				d: A2($elm$http$Http$expectJson, toMsg, $author$project$Types$seedSearchDecoder),
 				f: A2(
 					$author$project$Api$apiUrl,
 					_List_fromArray(
@@ -6819,7 +6842,7 @@ var $author$project$Types$healthDecoder = A2(
 var $author$project$Api$fetchHealth = function (toMsg) {
 	return $elm$http$Http$get(
 		{
-			e: A2($elm$http$Http$expectJson, toMsg, $author$project$Types$healthDecoder),
+			d: A2($elm$http$Http$expectJson, toMsg, $author$project$Types$healthDecoder),
 			f: A2(
 				$author$project$Api$apiUrl,
 				_List_fromArray(
@@ -6861,7 +6884,7 @@ var $author$project$Api$expectJsonWithError = F2(
 							return $elm$core$Result$Err(msg);
 						} else {
 							return $elm$core$Result$Err(
-								'Request failed (HTTP ' + ($elm$core$String$fromInt(meta.c9) + ').'));
+								'Request failed (HTTP ' + ($elm$core$String$fromInt(meta.dk) + ').'));
 						}
 					default:
 						var body = response.b;
@@ -6879,7 +6902,7 @@ var $author$project$Api$expectJsonWithError = F2(
 	});
 var $author$project$Types$UserProfile = F7(
 	function (id, username, email, is_admin, created_at, seeds, active_tokens) {
-		return {bI: active_tokens, J: created_at, aS: email, T: id, a$: is_admin, am: seeds, bB: username};
+		return {bN: active_tokens, J: created_at, aU: email, T: id, a2: is_admin, ap: seeds, bF: username};
 	});
 var $author$project$Types$userProfileDecoder = A2(
 	$author$project$Types$andMap,
@@ -6911,7 +6934,7 @@ var $author$project$Api$fetchMe = F2(
 		return $elm$http$Http$request(
 			{
 				A: $elm$http$Http$emptyBody,
-				e: A2($author$project$Api$expectJsonWithError, toMsg, $author$project$Types$userProfileDecoder),
+				d: A2($author$project$Api$expectJsonWithError, toMsg, $author$project$Types$userProfileDecoder),
 				L: _List_fromArray(
 					[
 						$author$project$Api$authHeader(sessionToken)
@@ -6928,7 +6951,7 @@ var $author$project$Api$fetchMe = F2(
 	});
 var $author$project$Types$ApiTokenInfo = F7(
 	function (id, name, token_prefix, scope, created_at, last_used_at, revoked_at) {
-		return {J: created_at, T: id, cs: last_used_at, F: name, cV: revoked_at, bm: scope, by: token_prefix};
+		return {J: created_at, T: id, cA: last_used_at, F: name, c4: revoked_at, bp: scope, bC: token_prefix};
 	});
 var $author$project$Types$apiTokenInfoDecoder = A2(
 	$author$project$Types$andMap,
@@ -6963,7 +6986,7 @@ var $author$project$Api$fetchTokens = F2(
 		return $elm$http$Http$request(
 			{
 				A: $elm$http$Http$emptyBody,
-				e: A2(
+				d: A2(
 					$author$project$Api$expectJsonWithError,
 					toMsg,
 					A2(
@@ -6985,7 +7008,7 @@ var $author$project$Api$fetchTokens = F2(
 			});
 	});
 var $author$project$Types$ToolchainResponse = function (toolchains) {
-	return {aE: toolchains};
+	return {aG: toolchains};
 };
 var $author$project$Types$Toolchain = function (version) {
 	return function (target) {
@@ -7001,7 +7024,7 @@ var $author$project$Types$Toolchain = function (version) {
 											return function (source_repo) {
 												return function (credit) {
 													return function (caveat) {
-														return {bL: antt_sha256, bM: archive_sha256, bS: build_mode, bT: caveat, b6: credit, ca: download_url, ai: downloads, cf: external_url, bf: published_at, cO: rattle_sha256, br: size_bytes, c3: source_repo, df: target, ao: version};
+														return {bQ: antt_sha256, bR: archive_sha256, bY: build_mode, bZ: caveat, cc: credit, ch: download_url, al: downloads, cn: external_url, bi: published_at, cZ: rattle_sha256, bv: size_bytes, de: source_repo, dr: target, ae: version};
 													};
 												};
 											};
@@ -7094,7 +7117,7 @@ var $author$project$Types$toolchainResponseDecoder = A2(
 var $author$project$Api$fetchToolchains = function (toMsg) {
 	return $elm$http$Http$get(
 		{
-			e: A2($elm$http$Http$expectJson, toMsg, $author$project$Types$toolchainResponseDecoder),
+			d: A2($elm$http$Http$expectJson, toMsg, $author$project$Types$toolchainResponseDecoder),
 			f: A2(
 				$author$project$Api$apiUrl,
 				_List_fromArray(
@@ -7104,11 +7127,11 @@ var $author$project$Api$fetchToolchains = function (toMsg) {
 };
 var $author$project$Types$LogEntriesResponse = F3(
 	function (checkpoint, total, entries) {
-		return {bW: checkpoint, au: entries, dh: total};
+		return {b0: checkpoint, aw: entries, dt: total};
 	});
 var $author$project$Types$LogEntry = F8(
 	function (seq, ts, kind, subject, version, sha256, actor, leaf_hash) {
-		return {bJ: actor, aj: kind, ct: leaf_hash, c_: seq, c0: sha256, dc: subject, dr: ts, ao: version};
+		return {bO: actor, am: kind, cB: leaf_hash, c9: seq, db: sha256, dn: subject, dD: ts, ae: version};
 	});
 var $author$project$Types$logEntryDecoder = A2(
 	$author$project$Types$andMap,
@@ -7138,7 +7161,7 @@ var $author$project$Types$logEntryDecoder = A2(
 var $elm$json$Json$Decode$map3 = _Json_map3;
 var $author$project$Types$SignedCheckpoint = F7(
 	function (origin, tree_size, root_hash, key_id, public_key_hex, signature_hex, signed_at) {
-		return {cr: key_id, cF: origin, cL: public_key_hex, cW: root_hash, c1: signature_hex, c2: signed_at, dq: tree_size};
+		return {cz: key_id, cQ: origin, cW: public_key_hex, c6: root_hash, dc: signature_hex, dd: signed_at, dC: tree_size};
 	});
 var $author$project$Types$signedCheckpointDecoder = A2(
 	$author$project$Types$andMap,
@@ -7174,7 +7197,7 @@ var $author$project$Types$logEntriesResponseDecoder = A4(
 var $author$project$Api$fetchTransparencyLog = function (toMsg) {
 	return $elm$http$Http$get(
 		{
-			e: A2($elm$http$Http$expectJson, toMsg, $author$project$Types$logEntriesResponseDecoder),
+			d: A2($elm$http$Http$expectJson, toMsg, $author$project$Types$logEntriesResponseDecoder),
 			f: A2(
 				$author$project$Api$apiUrl,
 				_List_fromArray(
@@ -7194,9 +7217,12 @@ var $author$project$Types$GotSeedDetail = function (a) {
 var $author$project$Types$GotSeedInterface = function (a) {
 	return {$: 5, a: a};
 };
+var $author$project$Types$GotSeedScore = function (a) {
+	return {$: 7, a: a};
+};
 var $author$project$Types$BenchmarksResponse = F2(
 	function (seed, benchmarks) {
-		return {bQ: benchmarks, cY: seed};
+		return {bW: benchmarks, bq: seed};
 	});
 var $author$project$Types$BenchmarkRun = function (id) {
 	return function (seed_name) {
@@ -7210,7 +7236,7 @@ var $author$project$Types$BenchmarkRun = function (id) {
 									return function (notes) {
 										return function (entries) {
 											return function (created_at) {
-												return {as: compiler_sha256, J: created_at, au: entries, aW: hardware_arch, ck: hardware_cores, aX: hardware_cpu, cl: hardware_os, T: id, cA: notes, bn: seed_name, bo: seed_version, bt: submitted_by};
+												return {au: compiler_sha256, J: created_at, aw: entries, aZ: hardware_arch, cs: hardware_cores, a_: hardware_cpu, ct: hardware_os, T: id, cL: notes, br: seed_name, bs: seed_version, bx: submitted_by};
 											};
 										};
 									};
@@ -7225,7 +7251,7 @@ var $author$project$Types$BenchmarkRun = function (id) {
 };
 var $author$project$Types$BenchmarkEntry = F7(
 	function (_function, label, ns_per_op, throughput_mb_s, baseline_name, baseline_ns_per_op, speedup_x) {
-		return {aJ: baseline_name, aK: baseline_ns_per_op, aV: _function, a2: label, a7: ns_per_op, bs: speedup_x, bx: throughput_mb_s};
+		return {aL: baseline_name, aM: baseline_ns_per_op, aX: _function, a5: label, ba: ns_per_op, bw: speedup_x, bB: throughput_mb_s};
 	});
 var $author$project$Types$benchmarkEntryDecoder = A2(
 	$author$project$Types$andMap,
@@ -7345,7 +7371,7 @@ var $author$project$Api$fetchSeedBenchmarks = F2(
 	function (name, toMsg) {
 		return $elm$http$Http$get(
 			{
-				e: A2($elm$http$Http$expectJson, toMsg, $author$project$Types$benchmarksResponseDecoder),
+				d: A2($elm$http$Http$expectJson, toMsg, $author$project$Types$benchmarksResponseDecoder),
 				f: A2(
 					$author$project$Api$apiUrl,
 					_List_fromArray(
@@ -7366,7 +7392,9 @@ var $author$project$Types$SeedDetailData = function (name) {
 										return function (versions) {
 											return function (closure) {
 												return function (owner) {
-													return {bX: closure, at: description, ai: downloads, a1: keywords, aj: kind, a3: latest_version, a5: license, F: name, cG: owner, cQ: readme, bh: repository, cU: reverse_dependencies, dF: versions};
+													return function (score) {
+														return {b1: closure, av: description, al: downloads, a4: keywords, am: kind, a6: latest_version, a8: license, F: name, cR: owner, c$: readme, bk: repository, c3: reverse_dependencies, ao: score, dQ: versions};
+													};
 												};
 											};
 										};
@@ -7382,7 +7410,7 @@ var $author$project$Types$SeedDetailData = function (name) {
 };
 var $author$project$Types$ClosureVerification = F7(
 	function (verified_together, same_compiler, compiler_sha256, checked_packages, transitive_axioms, total_proof_holes, missing_dependencies) {
-		return {bV: checked_packages, as: compiler_sha256, cu: missing_dependencies, cX: same_compiler, dm: total_proof_holes, bz: transitive_axioms, bC: verified_together};
+		return {b$: checked_packages, au: compiler_sha256, cF: missing_dependencies, c7: same_compiler, dy: total_proof_holes, bD: transitive_axioms, bH: verified_together};
 	});
 var $author$project$Types$closureDecoder = A2(
 	$author$project$Types$andMap,
@@ -7412,13 +7440,73 @@ var $author$project$Types$closureDecoder = A2(
 							$author$project$Types$andMap,
 							A2($elm$json$Json$Decode$field, 'verified_together', $elm$json$Json$Decode$bool),
 							$elm$json$Json$Decode$succeed($author$project$Types$ClosureVerification))))))));
+var $author$project$Types$SeedScoreData = F7(
+	function (seed, version, score, max_score, grade, proof_tier, dimensions) {
+		return {cf: dimensions, aY: grade, cE: max_score, W: proof_tier, ao: score, bq: seed, ae: version};
+	});
+var $author$project$Types$ScoreDimensions = F4(
+	function (verification, audit, rigor, ecosystem) {
+		return {bT: audit, ci: ecosystem, c5: rigor, bG: verification};
+	});
+var $author$project$Types$ScoreDimension = F4(
+	function (score, max, level, summary) {
+		return {cC: level, cD: max, ao: score, dp: summary};
+	});
+var $author$project$Types$scoreDimensionDecoder = A2(
+	$author$project$Types$andMap,
+	A2($elm$json$Json$Decode$field, 'summary', $elm$json$Json$Decode$string),
+	A2(
+		$author$project$Types$andMap,
+		A2($elm$json$Json$Decode$field, 'level', $elm$json$Json$Decode$string),
+		A2(
+			$author$project$Types$andMap,
+			A2($elm$json$Json$Decode$field, 'max', $elm$json$Json$Decode$int),
+			A2(
+				$author$project$Types$andMap,
+				A2($elm$json$Json$Decode$field, 'score', $elm$json$Json$Decode$int),
+				$elm$json$Json$Decode$succeed($author$project$Types$ScoreDimension)))));
+var $author$project$Types$scoreDimensionsDecoder = A2(
+	$author$project$Types$andMap,
+	A2($elm$json$Json$Decode$field, 'ecosystem', $author$project$Types$scoreDimensionDecoder),
+	A2(
+		$author$project$Types$andMap,
+		A2($elm$json$Json$Decode$field, 'rigor', $author$project$Types$scoreDimensionDecoder),
+		A2(
+			$author$project$Types$andMap,
+			A2($elm$json$Json$Decode$field, 'audit', $author$project$Types$scoreDimensionDecoder),
+			A2(
+				$author$project$Types$andMap,
+				A2($elm$json$Json$Decode$field, 'verification', $author$project$Types$scoreDimensionDecoder),
+				$elm$json$Json$Decode$succeed($author$project$Types$ScoreDimensions)))));
+var $author$project$Types$seedScoreDecoder = A2(
+	$author$project$Types$andMap,
+	A2($elm$json$Json$Decode$field, 'dimensions', $author$project$Types$scoreDimensionsDecoder),
+	A2(
+		$author$project$Types$andMap,
+		A2($elm$json$Json$Decode$field, 'proof_tier', $elm$json$Json$Decode$string),
+		A2(
+			$author$project$Types$andMap,
+			A2($elm$json$Json$Decode$field, 'grade', $elm$json$Json$Decode$string),
+			A2(
+				$author$project$Types$andMap,
+				A2($elm$json$Json$Decode$field, 'max_score', $elm$json$Json$Decode$int),
+				A2(
+					$author$project$Types$andMap,
+					A2($elm$json$Json$Decode$field, 'score', $elm$json$Json$Decode$int),
+					A2(
+						$author$project$Types$andMap,
+						A2($elm$json$Json$Decode$field, 'version', $elm$json$Json$Decode$string),
+						A2(
+							$author$project$Types$andMap,
+							A2($elm$json$Json$Decode$field, 'seed', $elm$json$Json$Decode$string),
+							$elm$json$Json$Decode$succeed($author$project$Types$SeedScoreData))))))));
 var $author$project$Types$SeedVersion = F8(
 	function (version, edition, tarball_sha256, size_bytes, downloads, published_at, dependencies, verification) {
-		return {b8: dependencies, ai: downloads, cb: edition, bf: published_at, br: size_bytes, de: tarball_sha256, dA: verification, ao: version};
+		return {ce: dependencies, al: downloads, cj: edition, bi: published_at, bv: size_bytes, dq: tarball_sha256, bG: verification, ae: version};
 	});
 var $author$project$Types$Dependency = F3(
 	function (name, version_req, optional) {
-		return {F: name, cE: optional, dE: version_req};
+		return {F: name, cP: optional, dP: version_req};
 	});
 var $author$project$Types$dependencyDecoder = A4(
 	$elm$json$Json$Decode$map3,
@@ -7455,7 +7543,7 @@ var $author$project$Types$Verification = function (proved) {
 																										return function (best_speedup_x) {
 																											return function (best_baseline_name) {
 																												return function (best_ns_per_op) {
-																													return {aI: axioms, aM: best_baseline_name, aN: best_ns_per_op, aO: best_speedup_x, as: compiler_sha256, b$: core_kernel_verified, b0: couplet_checked_fns, b1: couplet_couplets, b2: couplet_impossible, b3: couplet_one_liners, b4: couplet_version, ce: extern_fns, cv: mutation_killed, cw: mutation_survived, cx: mutation_tested, cH: proof_files, bd: proof_holes, ak: proof_tier, al: proof_tier_label, az: proved, cM: rattle_guard_blocking, cN: rattle_guard_version, cP: rattle_version, c4: spec_files, bw: tests_passed, dt: unconfined_fns, du: unproved_modules, dv: unsafe_blocks, dB: verified_at};
+																													return {aK: axioms, aO: best_baseline_name, aP: best_ns_per_op, aQ: best_speedup_x, au: compiler_sha256, b5: core_kernel_verified, b6: couplet_checked_fns, b7: couplet_couplets, b8: couplet_impossible, b9: couplet_one_liners, ca: couplet_version, cm: extern_fns, cG: mutation_killed, cH: mutation_survived, cI: mutation_tested, cS: proof_files, bg: proof_holes, W: proof_tier, an: proof_tier_label, aB: proved, cX: rattle_guard_blocking, cY: rattle_guard_version, c_: rattle_version, df: spec_files, bA: tests_passed, dF: unconfined_fns, dG: unproved_modules, dH: unsafe_blocks, dM: verified_at};
 																												};
 																											};
 																										};
@@ -7710,60 +7798,71 @@ var $author$project$Types$seedDetailDecoder = A2(
 	$elm$json$Json$Decode$oneOf(
 		_List_fromArray(
 			[
-				A2($elm$json$Json$Decode$field, 'owner', $elm$json$Json$Decode$string),
-				$elm$json$Json$Decode$succeed('maraca-official')
+				A2(
+				$elm$json$Json$Decode$field,
+				'score',
+				$elm$json$Json$Decode$nullable($author$project$Types$seedScoreDecoder)),
+				$elm$json$Json$Decode$succeed($elm$core$Maybe$Nothing)
 			])),
 	A2(
 		$author$project$Types$andMap,
-		A2($elm$json$Json$Decode$field, 'closure', $author$project$Types$closureDecoder),
+		$elm$json$Json$Decode$oneOf(
+			_List_fromArray(
+				[
+					A2($elm$json$Json$Decode$field, 'owner', $elm$json$Json$Decode$string),
+					$elm$json$Json$Decode$succeed('maraca-official')
+				])),
 		A2(
 			$author$project$Types$andMap,
-			A2(
-				$elm$json$Json$Decode$field,
-				'versions',
-				$elm$json$Json$Decode$list($author$project$Types$seedVersionDecoder)),
+			A2($elm$json$Json$Decode$field, 'closure', $author$project$Types$closureDecoder),
 			A2(
 				$author$project$Types$andMap,
 				A2(
 					$elm$json$Json$Decode$field,
-					'reverse_dependencies',
-					$elm$json$Json$Decode$list($elm$json$Json$Decode$string)),
+					'versions',
+					$elm$json$Json$Decode$list($author$project$Types$seedVersionDecoder)),
 				A2(
 					$author$project$Types$andMap,
-					A2($elm$json$Json$Decode$field, 'readme', $elm$json$Json$Decode$string),
+					A2(
+						$elm$json$Json$Decode$field,
+						'reverse_dependencies',
+						$elm$json$Json$Decode$list($elm$json$Json$Decode$string)),
 					A2(
 						$author$project$Types$andMap,
-						A2($elm$json$Json$Decode$field, 'latest_version', $elm$json$Json$Decode$string),
+						A2($elm$json$Json$Decode$field, 'readme', $elm$json$Json$Decode$string),
 						A2(
 							$author$project$Types$andMap,
-							A2($elm$json$Json$Decode$field, 'downloads', $elm$json$Json$Decode$int),
+							A2($elm$json$Json$Decode$field, 'latest_version', $elm$json$Json$Decode$string),
 							A2(
 								$author$project$Types$andMap,
-								A2(
-									$elm$json$Json$Decode$field,
-									'keywords',
-									$elm$json$Json$Decode$list($elm$json$Json$Decode$string)),
+								A2($elm$json$Json$Decode$field, 'downloads', $elm$json$Json$Decode$int),
 								A2(
 									$author$project$Types$andMap,
-									A2($elm$json$Json$Decode$field, 'repository', $elm$json$Json$Decode$string),
+									A2(
+										$elm$json$Json$Decode$field,
+										'keywords',
+										$elm$json$Json$Decode$list($elm$json$Json$Decode$string)),
 									A2(
 										$author$project$Types$andMap,
-										A2($elm$json$Json$Decode$field, 'license', $elm$json$Json$Decode$string),
+										A2($elm$json$Json$Decode$field, 'repository', $elm$json$Json$Decode$string),
 										A2(
 											$author$project$Types$andMap,
-											A2($elm$json$Json$Decode$field, 'description', $elm$json$Json$Decode$string),
+											A2($elm$json$Json$Decode$field, 'license', $elm$json$Json$Decode$string),
 											A2(
 												$author$project$Types$andMap,
-												A2($elm$json$Json$Decode$field, 'kind', $elm$json$Json$Decode$string),
+												A2($elm$json$Json$Decode$field, 'description', $elm$json$Json$Decode$string),
 												A2(
 													$author$project$Types$andMap,
-													A2($elm$json$Json$Decode$field, 'name', $elm$json$Json$Decode$string),
-													$elm$json$Json$Decode$succeed($author$project$Types$SeedDetailData))))))))))))));
+													A2($elm$json$Json$Decode$field, 'kind', $elm$json$Json$Decode$string),
+													A2(
+														$author$project$Types$andMap,
+														A2($elm$json$Json$Decode$field, 'name', $elm$json$Json$Decode$string),
+														$elm$json$Json$Decode$succeed($author$project$Types$SeedDetailData)))))))))))))));
 var $author$project$Api$fetchSeedDetail = F2(
 	function (name, toMsg) {
 		return $elm$http$Http$get(
 			{
-				e: A2($elm$http$Http$expectJson, toMsg, $author$project$Types$seedDetailDecoder),
+				d: A2($elm$http$Http$expectJson, toMsg, $author$project$Types$seedDetailDecoder),
 				f: A2(
 					$author$project$Api$apiUrl,
 					_List_fromArray(
@@ -7773,7 +7872,7 @@ var $author$project$Api$fetchSeedDetail = F2(
 	});
 var $author$project$Types$SeedInterfaceData = F5(
 	function (name, version, proof_summary, specs, specs_truncated) {
-		return {F: name, cI: proof_summary, c6: specs, c7: specs_truncated, ao: version};
+		return {F: name, cT: proof_summary, dh: specs, di: specs_truncated, ae: version};
 	});
 var $author$project$Types$ProofSummary = function (proof_tier) {
 	return function (proof_tier_label) {
@@ -7792,7 +7891,7 @@ var $author$project$Types$ProofSummary = function (proof_tier) {
 														return function (contract_fns) {
 															return function (weak_contract_fns) {
 																return function (spec_theorems) {
-																	return {bR: bounds_only_fn_count, b_: contract_fns, b5: crate_total, ci: full_spec_fn_count, cj: guarantees, cm: has_unsafe, cy: never_panics_fn_count, cz: not_proven, ak: proof_tier, cJ: proof_tier_explanation, al: proof_tier_label, cK: pub_fn_count, c5: spec_theorems, dk: total_fn_count, ds: unconfined_fn_count, dz: vacuous_fn_count, dH: weak_contract_fns};
+																	return {bX: bounds_only_fn_count, b4: contract_fns, cb: crate_total, cq: full_spec_fn_count, cr: guarantees, cu: has_unsafe, cJ: never_panics_fn_count, cK: not_proven, W: proof_tier, cU: proof_tier_explanation, an: proof_tier_label, cV: pub_fn_count, dg: spec_theorems, dw: total_fn_count, dE: unconfined_fn_count, dL: vacuous_fn_count, dS: weak_contract_fns};
 																};
 															};
 														};
@@ -7812,7 +7911,7 @@ var $author$project$Types$ProofSummary = function (proof_tier) {
 };
 var $author$project$Types$ProofItem = F2(
 	function (file, declaration) {
-		return {b7: declaration, av: file};
+		return {cd: declaration, ax: file};
 	});
 var $author$project$Types$proofItemDecoder = A3(
 	$elm$json$Json$Decode$map2,
@@ -7821,7 +7920,7 @@ var $author$project$Types$proofItemDecoder = A3(
 	A2($elm$json$Json$Decode$field, 'declaration', $elm$json$Json$Decode$string));
 var $author$project$Types$WeakContractFn = F4(
 	function (file, name, strength, reason) {
-		return {av: file, F: name, cR: reason, db: strength};
+		return {ax: file, F: name, c0: reason, dm: strength};
 	});
 var $elm$json$Json$Decode$map4 = _Json_map4;
 var $author$project$Types$weakContractFnDecoder = A5(
@@ -7940,7 +8039,7 @@ var $author$project$Types$proofSummaryDecoder = A2(
 																	$elm$json$Json$Decode$succeed($author$project$Types$ProofSummary))))))))))))))))));
 var $author$project$Types$SpecFile = F2(
 	function (file, content) {
-		return {bZ: content, av: file};
+		return {b3: content, ax: file};
 	});
 var $author$project$Types$specFileDecoder = A3(
 	$elm$json$Json$Decode$map2,
@@ -7970,11 +8069,23 @@ var $author$project$Api$fetchSeedInterface = F2(
 	function (name, toMsg) {
 		return $elm$http$Http$get(
 			{
-				e: A2($elm$http$Http$expectJson, toMsg, $author$project$Types$seedInterfaceDecoder),
+				d: A2($elm$http$Http$expectJson, toMsg, $author$project$Types$seedInterfaceDecoder),
 				f: A2(
 					$author$project$Api$apiUrl,
 					_List_fromArray(
 						['seeds', name, 'interface']),
+					_List_Nil)
+			});
+	});
+var $author$project$Api$fetchSeedScore = F2(
+	function (name, toMsg) {
+		return $elm$http$Http$get(
+			{
+				d: A2($elm$http$Http$expectJson, toMsg, $author$project$Types$seedScoreDecoder),
+				f: A2(
+					$author$project$Api$apiUrl,
+					_List_fromArray(
+						['seeds', name, 'score']),
 					_List_Nil)
 			});
 	});
@@ -7988,7 +8099,8 @@ var $author$project$Main$loadDetail = function (route) {
 					[
 						A2($author$project$Api$fetchSeedDetail, name, $author$project$Types$GotSeedDetail),
 						A2($author$project$Api$fetchSeedInterface, name, $author$project$Types$GotSeedInterface),
-						A2($author$project$Api$fetchSeedBenchmarks, name, $author$project$Types$GotSeedBenchmarks)
+						A2($author$project$Api$fetchSeedBenchmarks, name, $author$project$Types$GotSeedBenchmarks),
+						A2($author$project$Api$fetchSeedScore, name, $author$project$Types$GotSeedScore)
 					]));
 		case 7:
 			return $author$project$Api$fetchTransparencyLog($author$project$Types$GotTransparencyLog);
@@ -8024,7 +8136,7 @@ var $elm$core$List$filter = F2(
 var $elm$core$Basics$not = _Basics_not;
 var $author$project$Main$parseRoute = function (url) {
 	var raw = function () {
-		var _v3 = url.ch;
+		var _v3 = url.cp;
 		if (!_v3.$) {
 			var frag = _v3.a;
 			return $elm$core$String$isEmpty(frag) ? url.l : frag;
@@ -8145,19 +8257,19 @@ var $author$project$Types$DetailFailed = function (a) {
 	return {$: 2, a: a};
 };
 var $author$project$Types$GotAuthResult = function (a) {
-	return {$: 31, a: a};
+	return {$: 32, a: a};
 };
 var $author$project$Types$GotCreatedToken = function (a) {
-	return {$: 38, a: a};
+	return {$: 39, a: a};
 };
 var $author$project$Types$GotDeleteSeed = function (a) {
-	return {$: 42, a: a};
+	return {$: 43, a: a};
 };
 var $author$project$Types$GotLogout = function (a) {
-	return {$: 34, a: a};
+	return {$: 35, a: a};
 };
 var $author$project$Types$GotRevokeToken = function (a) {
-	return {$: 40, a: a};
+	return {$: 41, a: a};
 };
 var $author$project$Types$Loaded = function (a) {
 	return {$: 3, a: a};
@@ -8166,7 +8278,7 @@ var $elm$json$Json$Encode$string = _Json_wrap;
 var $author$project$Main$copyToClipboard = _Platform_outgoingPort('copyToClipboard', $elm$json$Json$Encode$string);
 var $author$project$Types$CreatedApiToken = F6(
 	function (id, name, token, token_prefix, scope, created_at) {
-		return {J: created_at, T: id, F: name, bm: scope, dg: token, by: token_prefix};
+		return {J: created_at, T: id, F: name, bp: scope, ds: token, bC: token_prefix};
 	});
 var $author$project$Types$createdApiTokenDecoder = A2(
 	$author$project$Types$andMap,
@@ -8218,7 +8330,7 @@ var $author$project$Api$createApiToken = F3(
 								'name',
 								$elm$json$Json$Encode$string(name))
 							]))),
-				e: A2($author$project$Api$expectJsonWithError, toMsg, $author$project$Types$createdApiTokenDecoder),
+				d: A2($author$project$Api$expectJsonWithError, toMsg, $author$project$Types$createdApiTokenDecoder),
 				L: _List_fromArray(
 					[
 						$author$project$Api$authHeader(sessionToken)
@@ -8238,7 +8350,7 @@ var $author$project$Api$deleteSeed = F3(
 		return $elm$http$Http$request(
 			{
 				A: $elm$http$Http$emptyBody,
-				e: A2(
+				d: A2(
 					$author$project$Api$expectJsonWithError,
 					toMsg,
 					$elm$json$Json$Decode$succeed(name)),
@@ -8259,11 +8371,11 @@ var $author$project$Api$deleteSeed = F3(
 var $elm$browser$Browser$Navigation$load = _Browser_load;
 var $author$project$Types$AuthResponse = F2(
 	function (user, session_token) {
-		return {c$: session_token, dy: user};
+		return {da: session_token, dK: user};
 	});
 var $author$project$Types$UserPublic = F5(
 	function (id, username, email, is_admin, created_at) {
-		return {J: created_at, aS: email, T: id, a$: is_admin, bB: username};
+		return {J: created_at, aU: email, T: id, a2: is_admin, bF: username};
 	});
 var $author$project$Types$userPublicDecoder = A2(
 	$author$project$Types$andMap,
@@ -8288,7 +8400,7 @@ var $author$project$Types$authResponseDecoder = A3(
 	A2($elm$json$Json$Decode$field, 'session_token', $elm$json$Json$Decode$string));
 var $elm$http$Http$post = function (r) {
 	return $elm$http$Http$request(
-		{A: r.A, e: r.e, L: _List_Nil, M: 'POST', O: $elm$core$Maybe$Nothing, P: $elm$core$Maybe$Nothing, f: r.f});
+		{A: r.A, d: r.d, L: _List_Nil, M: 'POST', O: $elm$core$Maybe$Nothing, P: $elm$core$Maybe$Nothing, f: r.f});
 };
 var $author$project$Api$loginUser = F3(
 	function (identifier, password, toMsg) {
@@ -8305,7 +8417,7 @@ var $author$project$Api$loginUser = F3(
 								'password',
 								$elm$json$Json$Encode$string(password))
 							]))),
-				e: A2($author$project$Api$expectJsonWithError, toMsg, $author$project$Types$authResponseDecoder),
+				d: A2($author$project$Api$expectJsonWithError, toMsg, $author$project$Types$authResponseDecoder),
 				f: A2(
 					$author$project$Api$apiUrl,
 					_List_fromArray(
@@ -8335,7 +8447,7 @@ var $author$project$Api$logoutUser = F2(
 		return $elm$http$Http$request(
 			{
 				A: $elm$http$Http$emptyBody,
-				e: $elm$http$Http$expectWhatever(toMsg),
+				d: $elm$http$Http$expectWhatever(toMsg),
 				L: _List_fromArray(
 					[
 						$author$project$Api$authHeader(sessionToken)
@@ -8370,7 +8482,7 @@ var $author$project$Api$registerUser = F4(
 								'password',
 								$elm$json$Json$Encode$string(password))
 							]))),
-				e: A2($author$project$Api$expectJsonWithError, toMsg, $author$project$Types$authResponseDecoder),
+				d: A2($author$project$Api$expectJsonWithError, toMsg, $author$project$Types$authResponseDecoder),
 				f: A2(
 					$author$project$Api$apiUrl,
 					_List_fromArray(
@@ -8383,7 +8495,7 @@ var $author$project$Api$revokeApiToken = F3(
 		return $elm$http$Http$request(
 			{
 				A: $elm$http$Http$emptyBody,
-				e: A2(
+				d: A2(
 					$author$project$Api$expectJsonWithError,
 					toMsg,
 					$elm$json$Json$Decode$succeed(id)),
@@ -8452,7 +8564,7 @@ var $elm$url$Url$addPrefixed = F3(
 	});
 var $elm$url$Url$toString = function (url) {
 	var http = function () {
-		var _v0 = url.be;
+		var _v0 = url.bh;
 		if (!_v0) {
 			return 'http://';
 		} else {
@@ -8462,7 +8574,7 @@ var $elm$url$Url$toString = function (url) {
 	return A3(
 		$elm$url$Url$addPrefixed,
 		'#',
-		url.ch,
+		url.cp,
 		A3(
 			$elm$url$Url$addPrefixed,
 			'?',
@@ -8470,8 +8582,8 @@ var $elm$url$Url$toString = function (url) {
 			_Utils_ap(
 				A2(
 					$elm$url$Url$addPort,
-					url.ba,
-					_Utils_ap(http, url.a_)),
+					url.bd,
+					_Utils_ap(http, url.a1)),
 				url.l)));
 };
 var $author$project$Main$readyUpdate = F3(
@@ -8481,7 +8593,7 @@ var $author$project$Main$readyUpdate = F3(
 				return _Utils_Tuple2(
 					A2($author$project$Types$Ready, key, data),
 					$elm$core$Platform$Cmd$none);
-			case 24:
+			case 25:
 				var url = msg.a;
 				var route = $author$project$Main$parseRoute(url);
 				return _Utils_Tuple2(
@@ -8491,11 +8603,12 @@ var $author$project$Main$readyUpdate = F3(
 						_Utils_update(
 							data,
 							{
-								ah: 0,
+								ak: 0,
 								i: route,
-								W: _List_Nil,
-								X: $author$project$Main$detailFor(route),
-								Y: $elm$core$Maybe$Nothing
+								X: _List_Nil,
+								Y: $author$project$Main$detailFor(route),
+								Z: $elm$core$Maybe$Nothing,
+								_: $elm$core$Maybe$Nothing
 							})),
 					$elm$core$Platform$Cmd$batch(
 						_List_fromArray(
@@ -8514,7 +8627,7 @@ var $author$project$Main$readyUpdate = F3(
 								}
 							}()
 							])));
-			case 25:
+			case 26:
 				var request = msg.a;
 				if (!request.$) {
 					var url = request.a;
@@ -8533,7 +8646,7 @@ var $author$project$Main$readyUpdate = F3(
 						A2($author$project$Types$Ready, key, data),
 						$elm$browser$Browser$Navigation$load(url));
 				}
-			case 21:
+			case 22:
 				var route = msg.a;
 				var keepQuery = function () {
 					switch (route.$) {
@@ -8554,13 +8667,14 @@ var $author$project$Main$readyUpdate = F3(
 						_Utils_update(
 							data,
 							{
-								ah: 0,
+								ak: 0,
 								s: $elm$core$Maybe$Nothing,
 								h: keepQuery,
 								i: route,
-								W: _List_Nil,
-								X: $author$project$Main$detailFor(route),
-								Y: $elm$core$Maybe$Nothing
+								X: _List_Nil,
+								Y: $author$project$Main$detailFor(route),
+								Z: $elm$core$Maybe$Nothing,
+								_: $elm$core$Maybe$Nothing
 							})),
 					$elm$core$Platform$Cmd$batch(
 						_List_fromArray(
@@ -8583,7 +8697,7 @@ var $author$project$Main$readyUpdate = F3(
 								}
 							}()
 							])));
-			case 17:
+			case 18:
 				var targetRoute = msg.a;
 				var kw = msg.b;
 				return _Utils_Tuple2(
@@ -8621,7 +8735,7 @@ var $author$project$Main$readyUpdate = F3(
 							key,
 							_Utils_update(
 								data,
-								{aY: health})),
+								{a$: health})),
 						$elm$core$Platform$Cmd$none);
 				} else {
 					return _Utils_Tuple2(
@@ -8637,7 +8751,7 @@ var $author$project$Main$readyUpdate = F3(
 							key,
 							_Utils_update(
 								data,
-								{aH: resp.am})),
+								{aJ: resp.ap})),
 						$elm$core$Platform$Cmd$none);
 				} else {
 					return _Utils_Tuple2(
@@ -8653,7 +8767,7 @@ var $author$project$Main$readyUpdate = F3(
 							key,
 							_Utils_update(
 								data,
-								{am: resp.am, bp: resp.dh})),
+								{ap: resp.ap, bt: resp.dt})),
 						$elm$core$Platform$Cmd$none);
 				} else {
 					return _Utils_Tuple2(
@@ -8670,8 +8784,8 @@ var $author$project$Main$readyUpdate = F3(
 							_Utils_update(
 								data,
 								{
-									X: $author$project$Types$Loaded(detail),
-									an: false
+									Y: $author$project$Types$Loaded(detail),
+									aq: false
 								})),
 						$elm$core$Platform$Cmd$none);
 				} else {
@@ -8683,7 +8797,7 @@ var $author$project$Main$readyUpdate = F3(
 							_Utils_update(
 								data,
 								{
-									X: $author$project$Types$DetailFailed(err)
+									Y: $author$project$Types$DetailFailed(err)
 								})),
 						$elm$core$Platform$Cmd$none);
 				}
@@ -8697,7 +8811,7 @@ var $author$project$Main$readyUpdate = F3(
 							_Utils_update(
 								data,
 								{
-									Y: $elm$core$Maybe$Just(iface)
+									Z: $elm$core$Maybe$Just(iface)
 								})),
 						$elm$core$Platform$Cmd$none);
 				} else {
@@ -8707,7 +8821,7 @@ var $author$project$Main$readyUpdate = F3(
 							key,
 							_Utils_update(
 								data,
-								{Y: $elm$core$Maybe$Nothing})),
+								{Z: $elm$core$Maybe$Nothing})),
 						$elm$core$Platform$Cmd$none);
 				}
 			case 6:
@@ -8719,7 +8833,7 @@ var $author$project$Main$readyUpdate = F3(
 							key,
 							_Utils_update(
 								data,
-								{W: resp.bQ})),
+								{X: resp.bW})),
 						$elm$core$Platform$Cmd$none);
 				} else {
 					return _Utils_Tuple2(
@@ -8728,10 +8842,33 @@ var $author$project$Main$readyUpdate = F3(
 							key,
 							_Utils_update(
 								data,
-								{W: _List_Nil})),
+								{X: _List_Nil})),
 						$elm$core$Platform$Cmd$none);
 				}
 			case 7:
+				if (!msg.a.$) {
+					var sc = msg.a.a;
+					return _Utils_Tuple2(
+						A2(
+							$author$project$Types$Ready,
+							key,
+							_Utils_update(
+								data,
+								{
+									_: $elm$core$Maybe$Just(sc)
+								})),
+						$elm$core$Platform$Cmd$none);
+				} else {
+					return _Utils_Tuple2(
+						A2(
+							$author$project$Types$Ready,
+							key,
+							_Utils_update(
+								data,
+								{_: $elm$core$Maybe$Nothing})),
+						$elm$core$Platform$Cmd$none);
+				}
+			case 8:
 				if (!msg.a.$) {
 					var lb = msg.a.a;
 					return _Utils_Tuple2(
@@ -8741,7 +8878,7 @@ var $author$project$Main$readyUpdate = F3(
 							_Utils_update(
 								data,
 								{
-									a4: $elm$core$Maybe$Just(lb)
+									a7: $elm$core$Maybe$Just(lb)
 								})),
 						$elm$core$Platform$Cmd$none);
 				} else {
@@ -8749,7 +8886,7 @@ var $author$project$Main$readyUpdate = F3(
 						A2($author$project$Types$Ready, key, data),
 						$elm$core$Platform$Cmd$none);
 				}
-			case 8:
+			case 9:
 				var q = msg.a;
 				return _Utils_Tuple2(
 					A2(
@@ -8757,33 +8894,17 @@ var $author$project$Main$readyUpdate = F3(
 						key,
 						_Utils_update(
 							data,
-							{aL: q})),
+							{aN: q})),
 					$elm$core$Platform$Cmd$none);
-			case 9:
+			case 10:
 				return _Utils_Tuple2(
 					A2(
 						$author$project$Types$Ready,
 						key,
 						_Utils_update(
 							data,
-							{ar: !data.ar})),
+							{at: !data.at})),
 					$elm$core$Platform$Cmd$none);
-			case 10:
-				if (!msg.a.$) {
-					var resp = msg.a.a;
-					return _Utils_Tuple2(
-						A2(
-							$author$project$Types$Ready,
-							key,
-							_Utils_update(
-								data,
-								{aE: resp.aE})),
-						$elm$core$Platform$Cmd$none);
-				} else {
-					return _Utils_Tuple2(
-						A2($author$project$Types$Ready, key, data),
-						$elm$core$Platform$Cmd$none);
-				}
 			case 11:
 				if (!msg.a.$) {
 					var resp = msg.a.a;
@@ -8793,9 +8914,7 @@ var $author$project$Main$readyUpdate = F3(
 							key,
 							_Utils_update(
 								data,
-								{
-									bA: $elm$core$Maybe$Just(resp)
-								})),
+								{aG: resp.aG})),
 						$elm$core$Platform$Cmd$none);
 				} else {
 					return _Utils_Tuple2(
@@ -8803,6 +8922,24 @@ var $author$project$Main$readyUpdate = F3(
 						$elm$core$Platform$Cmd$none);
 				}
 			case 12:
+				if (!msg.a.$) {
+					var resp = msg.a.a;
+					return _Utils_Tuple2(
+						A2(
+							$author$project$Types$Ready,
+							key,
+							_Utils_update(
+								data,
+								{
+									bE: $elm$core$Maybe$Just(resp)
+								})),
+						$elm$core$Platform$Cmd$none);
+				} else {
+					return _Utils_Tuple2(
+						A2($author$project$Types$Ready, key, data),
+						$elm$core$Platform$Cmd$none);
+				}
+			case 13:
 				var q = msg.a;
 				var targetRoute = function () {
 					var _v5 = data.i;
@@ -8834,7 +8971,7 @@ var $author$project$Main$readyUpdate = F3(
 								$author$project$Views$routeToHash(targetRoute)) : $elm$core$Platform$Cmd$none,
 								A5($author$project$Main$fetchForRoute, targetRoute, q, data.j, data.s, data.m)
 							])));
-			case 13:
+			case 14:
 				var targetRoute = function () {
 					var _v6 = data.i;
 					switch (_v6.$) {
@@ -8862,7 +8999,7 @@ var $author$project$Main$readyUpdate = F3(
 								$author$project$Views$routeToHash(targetRoute)),
 								A5($author$project$Main$fetchForRoute, targetRoute, data.h, data.j, data.s, data.m)
 							])));
-			case 14:
+			case 15:
 				var v = !data.j;
 				return _Utils_Tuple2(
 					A2(
@@ -8872,16 +9009,16 @@ var $author$project$Main$readyUpdate = F3(
 							data,
 							{x: data.x + 1, j: v})),
 					A5($author$project$Main$fetchForRoute, data.i, data.h, v, data.s, data.m));
-			case 15:
+			case 16:
 				return _Utils_Tuple2(
 					A2(
 						$author$project$Types$Ready,
 						key,
 						_Utils_update(
 							data,
-							{aF: !data.aF})),
+							{aH: !data.aH})),
 					$elm$core$Platform$Cmd$none);
-			case 16:
+			case 17:
 				var kw = msg.a;
 				return _Utils_Tuple2(
 					A2(
@@ -8891,7 +9028,7 @@ var $author$project$Main$readyUpdate = F3(
 							data,
 							{s: kw, x: data.x + 1})),
 					A5($author$project$Main$fetchForRoute, data.i, data.h, data.j, kw, data.m));
-			case 18:
+			case 19:
 				var s = msg.a;
 				return _Utils_Tuple2(
 					A2(
@@ -8901,7 +9038,7 @@ var $author$project$Main$readyUpdate = F3(
 							data,
 							{x: data.x + 1, m: s})),
 					A5($author$project$Main$fetchForRoute, data.i, data.h, data.j, data.s, s));
-			case 19:
+			case 20:
 				var tab = msg.a;
 				return _Utils_Tuple2(
 					A2(
@@ -8909,18 +9046,18 @@ var $author$project$Main$readyUpdate = F3(
 						key,
 						_Utils_update(
 							data,
-							{ah: tab})),
+							{ak: tab})),
 					$elm$core$Platform$Cmd$none);
-			case 20:
+			case 21:
 				return _Utils_Tuple2(
 					A2(
 						$author$project$Types$Ready,
 						key,
 						_Utils_update(
 							data,
-							{an: !data.an})),
+							{aq: !data.aq})),
 					$elm$core$Platform$Cmd$none);
-			case 22:
+			case 23:
 				var cmd = msg.a;
 				return _Utils_Tuple2(
 					A2(
@@ -8929,14 +9066,14 @@ var $author$project$Main$readyUpdate = F3(
 						_Utils_update(
 							data,
 							{
-								aQ: $elm$core$Maybe$Just(cmd)
+								aS: $elm$core$Maybe$Just(cmd)
 							})),
 					$author$project$Main$copyToClipboard(cmd));
-			case 23:
+			case 24:
 				return _Utils_Tuple2(
 					A2($author$project$Types$Ready, key, data),
 					$elm$core$Platform$Cmd$none);
-			case 26:
+			case 27:
 				var tab = msg.a;
 				return _Utils_Tuple2(
 					A2(
@@ -8944,17 +9081,7 @@ var $author$project$Main$readyUpdate = F3(
 						key,
 						_Utils_update(
 							data,
-							{R: $elm$core$Maybe$Nothing, aq: tab})),
-					$elm$core$Platform$Cmd$none);
-			case 27:
-				var s = msg.a;
-				return _Utils_Tuple2(
-					A2(
-						$author$project$Types$Ready,
-						key,
-						_Utils_update(
-							data,
-							{ae: s})),
+							{R: $elm$core$Maybe$Nothing, as: tab})),
 					$elm$core$Platform$Cmd$none);
 			case 28:
 				var s = msg.a;
@@ -8964,7 +9091,7 @@ var $author$project$Main$readyUpdate = F3(
 						key,
 						_Utils_update(
 							data,
-							{ap: s})),
+							{ah: s})),
 					$elm$core$Platform$Cmd$none);
 			case 29:
 				var s = msg.a;
@@ -8974,15 +9101,25 @@ var $author$project$Main$readyUpdate = F3(
 						key,
 						_Utils_update(
 							data,
-							{S: s})),
+							{ar: s})),
 					$elm$core$Platform$Cmd$none);
 			case 30:
+				var s = msg.a;
+				return _Utils_Tuple2(
+					A2(
+						$author$project$Types$Ready,
+						key,
+						_Utils_update(
+							data,
+							{S: s})),
+					$elm$core$Platform$Cmd$none);
+			case 31:
 				var cmd = function () {
-					var _v7 = data.aq;
+					var _v7 = data.as;
 					if (!_v7) {
-						return A3($author$project$Api$loginUser, data.ae, data.S, $author$project$Types$GotAuthResult);
+						return A3($author$project$Api$loginUser, data.ah, data.S, $author$project$Types$GotAuthResult);
 					} else {
-						return A4($author$project$Api$registerUser, data.ae, data.ap, data.S, $author$project$Types$GotAuthResult);
+						return A4($author$project$Api$registerUser, data.ah, data.ar, data.S, $author$project$Types$GotAuthResult);
 					}
 				}();
 				return _Utils_Tuple2(
@@ -8991,12 +9128,12 @@ var $author$project$Main$readyUpdate = F3(
 						key,
 						_Utils_update(
 							data,
-							{ad: true, R: $elm$core$Maybe$Nothing})),
+							{ag: true, R: $elm$core$Maybe$Nothing})),
 					cmd);
-			case 31:
+			case 32:
 				if (!msg.a.$) {
 					var resp = msg.a.a;
-					var tok = resp.c$;
+					var tok = resp.da;
 					return _Utils_Tuple2(
 						A2(
 							$author$project$Types$Ready,
@@ -9004,10 +9141,10 @@ var $author$project$Main$readyUpdate = F3(
 							_Utils_update(
 								data,
 								{
-									ad: false,
+									ag: false,
 									R: $elm$core$Maybe$Nothing,
 									S: '',
-									af: $elm$core$Maybe$Nothing,
+									ai: $elm$core$Maybe$Nothing,
 									q: $elm$core$Maybe$Just(tok)
 								})),
 						$elm$core$Platform$Cmd$batch(
@@ -9026,12 +9163,12 @@ var $author$project$Main$readyUpdate = F3(
 							_Utils_update(
 								data,
 								{
-									ad: false,
+									ag: false,
 									R: $elm$core$Maybe$Just(err)
 								})),
 						$elm$core$Platform$Cmd$none);
 				}
-			case 32:
+			case 33:
 				if (!msg.a.$) {
 					var profile = msg.a.a;
 					return _Utils_Tuple2(
@@ -9041,7 +9178,7 @@ var $author$project$Main$readyUpdate = F3(
 							_Utils_update(
 								data,
 								{
-									ag: $elm$core$Maybe$Just(profile)
+									aj: $elm$core$Maybe$Just(profile)
 								})),
 						$elm$core$Platform$Cmd$none);
 				} else {
@@ -9051,10 +9188,10 @@ var $author$project$Main$readyUpdate = F3(
 							key,
 							_Utils_update(
 								data,
-								{ac: _List_Nil, ag: $elm$core$Maybe$Nothing, q: $elm$core$Maybe$Nothing})),
+								{af: _List_Nil, aj: $elm$core$Maybe$Nothing, q: $elm$core$Maybe$Nothing})),
 						$author$project$Main$saveSession(''));
 				}
-			case 33:
+			case 34:
 				var logoutCmd = function () {
 					var _v8 = data.q;
 					if (!_v8.$) {
@@ -9070,18 +9207,18 @@ var $author$project$Main$readyUpdate = F3(
 						key,
 						_Utils_update(
 							data,
-							{ac: _List_Nil, af: $elm$core$Maybe$Nothing, ag: $elm$core$Maybe$Nothing, q: $elm$core$Maybe$Nothing, n: $elm$core$Maybe$Nothing})),
+							{af: _List_Nil, ai: $elm$core$Maybe$Nothing, aj: $elm$core$Maybe$Nothing, q: $elm$core$Maybe$Nothing, n: $elm$core$Maybe$Nothing})),
 					$elm$core$Platform$Cmd$batch(
 						_List_fromArray(
 							[
 								$author$project$Main$saveSession(''),
 								logoutCmd
 							])));
-			case 34:
+			case 35:
 				return _Utils_Tuple2(
 					A2($author$project$Types$Ready, key, data),
 					$elm$core$Platform$Cmd$none);
-			case 35:
+			case 36:
 				if (!msg.a.$) {
 					var toks = msg.a.a;
 					return _Utils_Tuple2(
@@ -9090,14 +9227,14 @@ var $author$project$Main$readyUpdate = F3(
 							key,
 							_Utils_update(
 								data,
-								{ac: toks})),
+								{af: toks})),
 						$elm$core$Platform$Cmd$none);
 				} else {
 					return _Utils_Tuple2(
 						A2($author$project$Types$Ready, key, data),
 						$elm$core$Platform$Cmd$none);
 				}
-			case 36:
+			case 37:
 				var s = msg.a;
 				return _Utils_Tuple2(
 					A2(
@@ -9107,7 +9244,7 @@ var $author$project$Main$readyUpdate = F3(
 							data,
 							{V: s})),
 					$elm$core$Platform$Cmd$none);
-			case 37:
+			case 38:
 				var _v9 = data.q;
 				if (!_v9.$) {
 					var tok = _v9.a;
@@ -9145,7 +9282,7 @@ var $author$project$Main$readyUpdate = F3(
 								})),
 						$elm$core$Platform$Cmd$none);
 				}
-			case 38:
+			case 39:
 				if (!msg.a.$) {
 					var created = msg.a.a;
 					var refreshCmd = function () {
@@ -9169,7 +9306,7 @@ var $author$project$Main$readyUpdate = F3(
 							_Utils_update(
 								data,
 								{
-									af: $elm$core$Maybe$Just(created),
+									ai: $elm$core$Maybe$Just(created),
 									V: '',
 									v: false,
 									n: $elm$core$Maybe$Nothing
@@ -9189,7 +9326,7 @@ var $author$project$Main$readyUpdate = F3(
 								})),
 						$elm$core$Platform$Cmd$none);
 				}
-			case 39:
+			case 40:
 				var id = msg.a;
 				var _v11 = data.q;
 				if (!_v11.$) {
@@ -9207,7 +9344,7 @@ var $author$project$Main$readyUpdate = F3(
 						A2($author$project$Types$Ready, key, data),
 						$elm$core$Platform$Cmd$none);
 				}
-			case 40:
+			case 41:
 				if (!msg.a.$) {
 					var refreshCmd = function () {
 						var _v12 = data.q;
@@ -9245,7 +9382,7 @@ var $author$project$Main$readyUpdate = F3(
 								})),
 						$elm$core$Platform$Cmd$none);
 				}
-			case 41:
+			case 42:
 				var seedName = msg.a;
 				var _v13 = data.q;
 				if (!_v13.$) {
@@ -9404,7 +9541,7 @@ var $author$project$Views$disclaimerBar = A2(
 				]))
 		]));
 var $author$project$Types$NavigateTo = function (a) {
-	return {$: 21, a: a};
+	return {$: 22, a: a};
 };
 var $elm$html$Html$footer = _VirtualDom_node('footer');
 var $elm$virtual_dom$VirtualDom$Normal = function (a) {
@@ -9492,7 +9629,7 @@ var $author$project$Views$footerView = function (model) {
 								_List_fromArray(
 									[
 										$elm$html$Html$text(
-										$elm$core$String$fromInt(model.aY.dC) + ('/' + ($elm$core$String$fromInt(model.aY.dp) + ' proved')))
+										$elm$core$String$fromInt(model.a$.dN) + ('/' + ($elm$core$String$fromInt(model.a$.dB) + ' proved')))
 									]))
 							])),
 						A2(
@@ -9616,17 +9753,17 @@ var $author$project$Views$DirPrograms = 1;
 var $author$project$Views$DirRoots = 2;
 var $author$project$Views$DirSeeds = 0;
 var $author$project$Types$ClickDeleteSeed = function (a) {
-	return {$: 41, a: a};
+	return {$: 42, a: a};
 };
-var $author$project$Types$ClickLogout = {$: 33};
+var $author$project$Types$ClickLogout = {$: 34};
 var $author$project$Types$NewTokenNameChanged = function (a) {
-	return {$: 36, a: a};
+	return {$: 37, a: a};
 };
-var $author$project$Types$SubmitCreateToken = {$: 37};
+var $author$project$Types$SubmitCreateToken = {$: 38};
 var $elm$html$Html$button = _VirtualDom_node('button');
 var $elm$html$Html$code = _VirtualDom_node('code');
 var $author$project$Types$CopyInstall = function (a) {
-	return {$: 22, a: a};
+	return {$: 23, a: a};
 };
 var $elm$html$Html$Attributes$title = $elm$html$Html$Attributes$stringProperty('title');
 var $elm$html$Html$Attributes$type_ = $elm$html$Html$Attributes$stringProperty('type');
@@ -9750,14 +9887,14 @@ var $elm$html$Html$Attributes$required = $elm$html$Html$Attributes$boolProperty(
 var $elm$virtual_dom$VirtualDom$style = _VirtualDom_style;
 var $elm$html$Html$Attributes$style = $elm$virtual_dom$VirtualDom$style;
 var $author$project$Types$ClickRevokeToken = function (a) {
-	return {$: 39, a: a};
+	return {$: 40, a: a};
 };
 var $elm$core$Basics$ge = _Utils_ge;
 var $author$project$Views$shortTimestamp = function (ts) {
 	return ($elm$core$String$length(ts) >= 16) ? (A2($elm$core$String$left, 10, ts) + (' ' + (A3($elm$core$String$slice, 11, 16, ts) + ' UTC'))) : ts;
 };
 var $author$project$Views$tokenRowView = function (tok) {
-	var isRevoked = !_Utils_eq(tok.cV, $elm$core$Maybe$Nothing);
+	var isRevoked = !_Utils_eq(tok.c4, $elm$core$Maybe$Nothing);
 	return A2(
 		$elm$html$Html$div,
 		_List_fromArray(
@@ -9798,7 +9935,7 @@ var $author$project$Views$tokenRowView = function (tok) {
 									]),
 								_List_fromArray(
 									[
-										$elm$html$Html$text(tok.by + '…')
+										$elm$html$Html$text(tok.bC + '…')
 									])),
 								A2(
 								$elm$html$Html$span,
@@ -9808,7 +9945,7 @@ var $author$project$Views$tokenRowView = function (tok) {
 									]),
 								_List_fromArray(
 									[
-										$elm$html$Html$text(tok.bm)
+										$elm$html$Html$text(tok.bp)
 									])),
 								isRevoked ? A2(
 								$elm$html$Html$span,
@@ -9840,7 +9977,7 @@ var $author$project$Views$tokenRowView = function (tok) {
 							[
 								$elm$html$Html$text(
 								'Created ' + ($author$project$Views$shortTimestamp(tok.J) + function () {
-									var _v0 = tok.cs;
+									var _v0 = tok.cA;
 									if (!_v0.$) {
 										var lu = _v0.a;
 										return ' · Last used ' + $author$project$Views$shortTimestamp(lu);
@@ -9901,8 +10038,8 @@ var $author$project$Views$accountDashboardView = F2(
 										]),
 									_List_fromArray(
 										[
-											$elm$html$Html$text('@' + user.bB),
-											user.a$ ? A2(
+											$elm$html$Html$text('@' + user.bF),
+											user.a2 ? A2(
 											$elm$html$Html$span,
 											_List_fromArray(
 												[
@@ -9923,8 +10060,8 @@ var $author$project$Views$accountDashboardView = F2(
 									_List_fromArray(
 										[
 											$elm$html$Html$text(
-											user.aS + (' · ' + ($elm$core$String$fromInt(
-												$elm$core$List$length(user.am)) + (' published seed(s) · ' + ($elm$core$String$fromInt(user.bI) + ' active token(s)')))))
+											user.aU + (' · ' + ($elm$core$String$fromInt(
+												$elm$core$List$length(user.ap)) + (' published seed(s) · ' + ($elm$core$String$fromInt(user.bN) + ' active token(s)')))))
 										]))
 								])),
 							A2(
@@ -9941,7 +10078,7 @@ var $author$project$Views$accountDashboardView = F2(
 								]))
 						])),
 					function () {
-					var _v0 = model.af;
+					var _v0 = model.ai;
 					if (!_v0.$) {
 						var created = _v0.a;
 						return A2(
@@ -9988,7 +10125,7 @@ var $author$project$Views$accountDashboardView = F2(
 										[
 											$elm$html$Html$text('Copy this token now — for your security, maraca.dev only stores its SHA-256 hash and will never show the full token again.')
 										])),
-									A2($author$project$Views$copySnippet, model.aQ, created.dg),
+									A2($author$project$Views$copySnippet, model.aS, created.ds),
 									A2(
 									$elm$html$Html$p,
 									_List_fromArray(
@@ -9999,7 +10136,7 @@ var $author$project$Views$accountDashboardView = F2(
 										[
 											$elm$html$Html$text('Run this in your terminal to log in with maraca:')
 										])),
-									A2($author$project$Views$copySnippet, model.aQ, 'maraca login --token ' + created.dg)
+									A2($author$project$Views$copySnippet, model.aS, 'maraca login --token ' + created.ds)
 								]));
 					} else {
 						return $elm$html$Html$text('');
@@ -10110,7 +10247,7 @@ var $author$project$Views$accountDashboardView = F2(
 													model.v ? 'Creating…' : 'Generate Token')
 												]))
 										])),
-									$elm$core$List$isEmpty(model.ac) ? A2(
+									$elm$core$List$isEmpty(model.af) ? A2(
 									$elm$html$Html$div,
 									_List_fromArray(
 										[
@@ -10125,7 +10262,7 @@ var $author$project$Views$accountDashboardView = F2(
 										[
 											$elm$html$Html$Attributes$class('tokens-table')
 										]),
-									A2($elm$core$List$map, $author$project$Views$tokenRowView, model.ac))
+									A2($elm$core$List$map, $author$project$Views$tokenRowView, model.af))
 								])),
 							A2(
 							$elm$html$Html$div,
@@ -10145,7 +10282,7 @@ var $author$project$Views$accountDashboardView = F2(
 										[
 											$elm$html$Html$text('Your Published Seeds')
 										])),
-									$elm$core$List$isEmpty(user.am) ? A2(
+									$elm$core$List$isEmpty(user.ap) ? A2(
 									$elm$html$Html$div,
 									_List_fromArray(
 										[
@@ -10217,30 +10354,30 @@ var $author$project$Views$accountDashboardView = F2(
 															]))
 													]));
 										},
-										user.am))
+										user.ap))
 								]))
 						]))
 				]));
 	});
 var $author$project$Types$AuthEmailChanged = function (a) {
-	return {$: 28, a: a};
+	return {$: 29, a: a};
 };
 var $author$project$Types$AuthPasswordChanged = function (a) {
-	return {$: 29, a: a};
+	return {$: 30, a: a};
 };
 var $author$project$Types$AuthRegister = 1;
 var $author$project$Types$AuthUsernameChanged = function (a) {
-	return {$: 27, a: a};
+	return {$: 28, a: a};
 };
 var $author$project$Types$SelectAuthTab = function (a) {
-	return {$: 26, a: a};
+	return {$: 27, a: a};
 };
-var $author$project$Types$SubmitAuth = {$: 30};
+var $author$project$Types$SubmitAuth = {$: 31};
 var $elm$html$Html$label = _VirtualDom_node('label');
 var $elm$html$Html$ol = _VirtualDom_node('ol');
 var $elm$html$Html$pre = _VirtualDom_node('pre');
 var $author$project$Views$authPageView = function (model) {
-	var isReg = model.aq === 1;
+	var isReg = model.as === 1;
 	return A2(
 		$elm$html$Html$div,
 		_List_fromArray(
@@ -10377,7 +10514,7 @@ var $author$project$Views$authPageView = function (model) {
 														$elm$html$Html$Attributes$type_('text'),
 														$elm$html$Html$Attributes$placeholder(
 														isReg ? 'e.g. alice' : 'alice or alice@example.com'),
-														$elm$html$Html$Attributes$value(model.ae),
+														$elm$html$Html$Attributes$value(model.ah),
 														$elm$html$Html$Events$onInput($author$project$Types$AuthUsernameChanged),
 														$elm$html$Html$Attributes$required(true)
 													]),
@@ -10408,7 +10545,7 @@ var $author$project$Views$authPageView = function (model) {
 														$elm$html$Html$Attributes$class('form-input'),
 														$elm$html$Html$Attributes$type_('email'),
 														$elm$html$Html$Attributes$placeholder('alice@example.com'),
-														$elm$html$Html$Attributes$value(model.ap),
+														$elm$html$Html$Attributes$value(model.ar),
 														$elm$html$Html$Events$onInput($author$project$Types$AuthEmailChanged),
 														$elm$html$Html$Attributes$required(true)
 													]),
@@ -10452,12 +10589,12 @@ var $author$project$Views$authPageView = function (model) {
 											[
 												$elm$html$Html$Attributes$class('btn-primary-full auth-submit'),
 												$elm$html$Html$Attributes$type_('submit'),
-												$elm$html$Html$Attributes$disabled(model.ad)
+												$elm$html$Html$Attributes$disabled(model.ag)
 											]),
 										_List_fromArray(
 											[
 												$elm$html$Html$text(
-												model.ad ? 'Working…' : (isReg ? 'Create Account & Continue' : 'Sign In'))
+												model.ag ? 'Working…' : (isReg ? 'Create Account & Continue' : 'Sign In'))
 											]))
 									]))
 							])),
@@ -10564,7 +10701,7 @@ var $author$project$Views$authPageView = function (model) {
 			]));
 };
 var $author$project$Views$accountView = function (model) {
-	var _v0 = model.ag;
+	var _v0 = model.aj;
 	if (_v0.$ === 1) {
 		return $author$project$Views$authPageView(model);
 	} else {
@@ -10573,9 +10710,9 @@ var $author$project$Views$accountView = function (model) {
 	}
 };
 var $author$project$Types$BenchQueryChanged = function (a) {
-	return {$: 8, a: a};
+	return {$: 9, a: a};
 };
-var $author$project$Types$ToggleBenchH2hOnly = {$: 9};
+var $author$project$Types$ToggleBenchH2hOnly = {$: 10};
 var $elm$html$Html$Attributes$checked = $elm$html$Html$Attributes$boolProperty('checked');
 var $elm$html$Html$h3 = _VirtualDom_node('h3');
 var $author$project$Views$heroStat = F3(
@@ -10673,7 +10810,7 @@ var $author$project$Views$tierInlineMeta = F3(
 	});
 var $elm$html$Html$tr = _VirtualDom_node('tr');
 var $author$project$Views$leaderboardRow = function (item) {
-	var _v0 = A3($author$project$Views$tierInlineMeta, item.az, item.ak, item.al);
+	var _v0 = A3($author$project$Views$tierInlineMeta, item.aB, item.W, item.an);
 	var tierCls = _v0.a;
 	var tierLabel = _v0.b;
 	var tierTip = _v0.c;
@@ -10705,14 +10842,14 @@ var $author$project$Views$leaderboardRow = function (item) {
 										$elm$html$Html$Attributes$class('pkg-name'),
 										$elm$html$Html$Attributes$href(
 										$author$project$Views$routeToHash(
-											$author$project$Types$SeedDetail(item.bn))),
+											$author$project$Types$SeedDetail(item.br))),
 										$elm$html$Html$Events$onClick(
 										$author$project$Types$NavigateTo(
-											$author$project$Types$SeedDetail(item.bn)))
+											$author$project$Types$SeedDetail(item.br)))
 									]),
 								_List_fromArray(
 									[
-										$elm$html$Html$text(item.bn)
+										$elm$html$Html$text(item.br)
 									])),
 								A2(
 								$elm$html$Html$span,
@@ -10722,7 +10859,7 @@ var $author$project$Views$leaderboardRow = function (item) {
 									]),
 								_List_fromArray(
 									[
-										$elm$html$Html$text('v' + item.bo)
+										$elm$html$Html$text('v' + item.bs)
 									])),
 								A2(
 								$elm$html$Html$span,
@@ -10736,7 +10873,7 @@ var $author$project$Views$leaderboardRow = function (item) {
 										$elm$html$Html$text(tierLabel)
 									]))
 							])),
-						(item.bO > 1) ? A2(
+						(item.bU > 1) ? A2(
 						$elm$html$Html$div,
 						_List_fromArray(
 							[
@@ -10747,7 +10884,7 @@ var $author$project$Views$leaderboardRow = function (item) {
 						_List_fromArray(
 							[
 								$elm$html$Html$text(
-								$elm$core$String$fromInt(item.bO) + ' pub fns benchmarked')
+								$elm$core$String$fromInt(item.bU) + ' pub fns benchmarked')
 							])) : $elm$html$Html$text('')
 					])),
 				A2(
@@ -10763,9 +10900,9 @@ var $author$project$Views$leaderboardRow = function (item) {
 						_List_Nil,
 						_List_fromArray(
 							[
-								$elm$html$Html$text(item.aV)
+								$elm$html$Html$text(item.aX)
 							])),
-						$elm$core$String$isEmpty(item.a2) ? $elm$html$Html$text('') : A2(
+						$elm$core$String$isEmpty(item.a5) ? $elm$html$Html$text('') : A2(
 						$elm$html$Html$div,
 						_List_fromArray(
 							[
@@ -10774,7 +10911,7 @@ var $author$project$Views$leaderboardRow = function (item) {
 							]),
 						_List_fromArray(
 							[
-								$elm$html$Html$text(item.a2)
+								$elm$html$Html$text(item.a5)
 							]))
 					])),
 				A2(
@@ -10792,10 +10929,10 @@ var $author$project$Views$leaderboardRow = function (item) {
 						_List_fromArray(
 							[
 								$elm$html$Html$text(
-								$author$project$Views$formatLatency(item.a7))
+								$author$project$Views$formatLatency(item.ba))
 							])),
 						function () {
-						var _v1 = item.bx;
+						var _v1 = item.bB;
 						if (!_v1.$) {
 							var mb = _v1.a;
 							return A2(
@@ -10825,7 +10962,7 @@ var $author$project$Views$leaderboardRow = function (item) {
 				_List_fromArray(
 					[
 						function () {
-						var _v2 = item.aK;
+						var _v2 = item.aM;
 						if (!_v2.$) {
 							var bns = _v2.a;
 							return $elm$html$Html$text(
@@ -10850,7 +10987,7 @@ var $author$project$Views$leaderboardRow = function (item) {
 				_List_fromArray(
 					[
 						function () {
-						var _v3 = item.bs;
+						var _v3 = item.bw;
 						if (!_v3.$) {
 							var sx = _v3.a;
 							return A2(
@@ -10863,7 +11000,7 @@ var $author$project$Views$leaderboardRow = function (item) {
 								_List_fromArray(
 									[
 										$elm$html$Html$text(
-										'⚡ ' + ($author$project$Views$format2(sx) + ('×' + ($elm$core$String$isEmpty(item.aJ) ? '' : (' vs ' + item.aJ)))))
+										'⚡ ' + ($author$project$Views$format2(sx) + ('×' + ($elm$core$String$isEmpty(item.aL) ? '' : (' vs ' + item.aL)))))
 									]));
 						} else {
 							return A2(
@@ -10875,7 +11012,7 @@ var $author$project$Views$leaderboardRow = function (item) {
 								_List_fromArray(
 									[
 										$elm$html$Html$text(
-										$elm$core$String$isEmpty(item.aJ) ? 'Rattle latency only' : item.aJ)
+										$elm$core$String$isEmpty(item.aL) ? 'Rattle latency only' : item.aL)
 									]));
 						}
 					}()
@@ -10891,8 +11028,8 @@ var $author$project$Views$leaderboardRow = function (item) {
 					[
 						$elm$html$Html$text(
 						_Utils_ap(
-							item.aX,
-							$elm$core$String$isEmpty(item.aW) ? '' : (' · ' + item.aW)))
+							item.a_,
+							$elm$core$String$isEmpty(item.aZ) ? '' : (' · ' + item.aZ)))
 					]))
 			]));
 };
@@ -10946,7 +11083,7 @@ var $author$project$Views$benchmarksLeaderboardView = function (model) {
 							]))
 					])),
 				function () {
-				var _v0 = model.a4;
+				var _v0 = model.a7;
 				if (_v0.$ === 1) {
 					return A2(
 						$elm$html$Html$div,
@@ -10961,25 +11098,25 @@ var $author$project$Views$benchmarksLeaderboardView = function (model) {
 				} else {
 					var lb = _v0.a;
 					var q = $elm$core$String$toLower(
-						$elm$core$String$trim(model.aL));
+						$elm$core$String$trim(model.aN));
 					var filtered = A2(
 						$elm$core$List$filter,
 						function (item) {
-							return ((!model.ar) || (!_Utils_eq(item.bs, $elm$core$Maybe$Nothing))) && ($elm$core$String$isEmpty(q) || (A2(
+							return ((!model.at) || (!_Utils_eq(item.bw, $elm$core$Maybe$Nothing))) && ($elm$core$String$isEmpty(q) || (A2(
 								$elm$core$String$contains,
 								q,
-								$elm$core$String$toLower(item.bn)) || (A2(
+								$elm$core$String$toLower(item.br)) || (A2(
 								$elm$core$String$contains,
 								q,
-								$elm$core$String$toLower(item.aV)) || (A2(
+								$elm$core$String$toLower(item.aX)) || (A2(
 								$elm$core$String$contains,
 								q,
-								$elm$core$String$toLower(item.aJ)) || A2(
+								$elm$core$String$toLower(item.aL)) || A2(
 								$elm$core$String$contains,
 								q,
-								$elm$core$String$toLower(item.at))))));
+								$elm$core$String$toLower(item.av))))));
 						},
-						lb.au);
+						lb.aw);
 					return A2(
 						$elm$html$Html$div,
 						_List_Nil,
@@ -10997,22 +11134,22 @@ var $author$project$Views$benchmarksLeaderboardView = function (model) {
 									[
 										A3(
 										$author$project$Views$heroStat,
-										$elm$core$String$fromInt(lb.bP),
+										$elm$core$String$fromInt(lb.bV),
 										'Benchmarked Seeds',
 										'hardware-tagged runs'),
 										A3(
 										$author$project$Views$heroStat,
-										$elm$core$String$fromInt(lb.cn),
+										$elm$core$String$fromInt(lb.cv),
 										'Head-to-Head vs Rust/C',
 										'identical workload comparisons'),
 										A3(
 										$author$project$Views$heroStat,
-										$elm$core$String$fromInt(lb.cg),
+										$elm$core$String$fromInt(lb.co),
 										'Faster / On-Par (≥1.0×)',
 										'beating or matching -O3 native'),
 										A3(
 										$author$project$Views$heroStat,
-										$elm$core$String$fromInt(lb.$7),
+										$elm$core$String$fromInt(lb.dA),
 										'Total Runs Logged',
 										'across CPUs & versions')
 									])),
@@ -11049,7 +11186,7 @@ var $author$project$Views$benchmarksLeaderboardView = function (model) {
 														A2($elm$html$Html$Attributes$style, 'border', '1px solid #d1d5db'),
 														$elm$html$Html$Attributes$type_('search'),
 														$elm$html$Html$Attributes$placeholder('Filter by seed, function, or baseline (e.g. lz4, sha256, serde_json)…'),
-														$elm$html$Html$Attributes$value(model.aL),
+														$elm$html$Html$Attributes$value(model.aN),
 														$elm$html$Html$Events$onInput($author$project$Types$BenchQueryChanged)
 													]),
 												_List_Nil),
@@ -11067,7 +11204,7 @@ var $author$project$Views$benchmarksLeaderboardView = function (model) {
 														_List_fromArray(
 															[
 																$elm$html$Html$Attributes$type_('checkbox'),
-																$elm$html$Html$Attributes$checked(model.ar),
+																$elm$html$Html$Attributes$checked(model.at),
 																$elm$html$Html$Events$onClick($author$project$Types$ToggleBenchH2hOnly)
 															]),
 														_List_Nil),
@@ -11089,7 +11226,7 @@ var $author$project$Views$benchmarksLeaderboardView = function (model) {
 													[
 														$elm$html$Html$text(
 														'Showing ' + ($elm$core$String$fromInt(
-															$elm$core$List$length(filtered)) + (' of ' + ($elm$core$String$fromInt(lb.bP) + ' benchmarked seeds'))))
+															$elm$core$List$length(filtered)) + (' of ' + ($elm$core$String$fromInt(lb.bV) + ' benchmarked seeds'))))
 													]))
 											]))
 									])),
@@ -11199,7 +11336,7 @@ var $author$project$Views$benchmarksLeaderboardView = function (model) {
 											[
 												$elm$html$Html$text('Submit your own hardware-tagged head-to-head benchmarks')
 											])),
-										A2($author$project$Views$copySnippet, model.aQ, 'maraca bench --from-json bench-results.json --publish')
+										A2($author$project$Views$copySnippet, model.aS, 'maraca bench --from-json bench-results.json --publish')
 									]))
 							]));
 				}
@@ -11240,7 +11377,7 @@ var $author$project$Views$bannerTierMeta = F3(
 		}
 	});
 var $author$project$Types$SelectDetailTab = function (a) {
-	return {$: 19, a: a};
+	return {$: 20, a: a};
 };
 var $author$project$Views$formatSpeedup = function (x) {
 	return (x >= 1.0) ? ($author$project$Views$format2(x) + '× faster') : ($author$project$Views$format2(x) + '×');
@@ -11376,10 +11513,10 @@ var $author$project$Views$benchHighlightStrip = function (run) {
 		$elm$core$List$map,
 		function (e) {
 			var sp = function () {
-				var _v0 = e.bs;
+				var _v0 = e.bw;
 				if (!_v0.$) {
 					var x = _v0.a;
-					return (!$elm$core$String$isEmpty(e.aJ)) ? (' (' + ($author$project$Views$formatSpeedup(x) + (' vs ' + (e.aJ + ')')))) : (' (' + ($author$project$Views$formatSpeedup(x) + ')'));
+					return (!$elm$core$String$isEmpty(e.aL)) ? (' (' + ($author$project$Views$formatSpeedup(x) + (' vs ' + (e.aL + ')')))) : (' (' + ($author$project$Views$formatSpeedup(x) + ')'));
 				} else {
 					return '';
 				}
@@ -11397,13 +11534,13 @@ var $author$project$Views$benchHighlightStrip = function (run) {
 						_List_Nil,
 						_List_fromArray(
 							[
-								$elm$html$Html$text(e.aV)
+								$elm$html$Html$text(e.aX)
 							])),
 						$elm$html$Html$text(
-						': ' + ($author$project$Views$formatLatency(e.a7) + sp))
+						': ' + ($author$project$Views$formatLatency(e.ba) + sp))
 					]));
 		},
-		A2($elm$core$List$take, 3, run.au));
+		A2($elm$core$List$take, 3, run.aw));
 	return A2(
 		$elm$html$Html$div,
 		_List_fromArray(
@@ -11438,7 +11575,7 @@ var $author$project$Views$benchHighlightStrip = function (run) {
 							]),
 						_List_fromArray(
 							[
-								$elm$html$Html$text(run.aX + (' · ' + run.aW))
+								$elm$html$Html$text(run.a_ + (' · ' + run.aZ))
 							])),
 						A2(
 						$elm$html$Html$div,
@@ -11477,7 +11614,7 @@ var $author$project$Views$benchmarkEntryRow = function (e) {
 					]),
 				_List_fromArray(
 					[
-						$elm$html$Html$text(e.aV)
+						$elm$html$Html$text(e.aX)
 					])),
 				A2(
 				$elm$html$Html$td,
@@ -11485,7 +11622,7 @@ var $author$project$Views$benchmarkEntryRow = function (e) {
 				_List_fromArray(
 					[
 						$elm$html$Html$text(
-						$elm$core$String$isEmpty(e.a2) ? '—' : e.a2)
+						$elm$core$String$isEmpty(e.a5) ? '—' : e.a5)
 					])),
 				A2(
 				$elm$html$Html$td,
@@ -11496,7 +11633,7 @@ var $author$project$Views$benchmarkEntryRow = function (e) {
 				_List_fromArray(
 					[
 						$elm$html$Html$text(
-						$author$project$Views$formatLatency(e.a7))
+						$author$project$Views$formatLatency(e.ba))
 					])),
 				A2(
 				$elm$html$Html$td,
@@ -11508,7 +11645,7 @@ var $author$project$Views$benchmarkEntryRow = function (e) {
 					[
 						$elm$html$Html$text(
 						function () {
-							var _v0 = e.bx;
+							var _v0 = e.bB;
 							if (!_v0.$) {
 								var mb = _v0.a;
 								return $author$project$Views$formatThroughput(mb);
@@ -11524,8 +11661,8 @@ var $author$project$Views$benchmarkEntryRow = function (e) {
 					[
 						function () {
 						var _v1 = _Utils_Tuple2(
-							e.bs,
-							$elm$core$String$isEmpty(e.aJ));
+							e.bw,
+							$elm$core$String$isEmpty(e.aL));
 						if (!_v1.a.$) {
 							if (!_v1.b) {
 								var x = _v1.a.a;
@@ -11539,7 +11676,7 @@ var $author$project$Views$benchmarkEntryRow = function (e) {
 									_List_fromArray(
 										[
 											$elm$html$Html$text(
-											$author$project$Views$formatSpeedup(x) + (' vs ' + e.aJ))
+											$author$project$Views$formatSpeedup(x) + (' vs ' + e.aL))
 										]));
 							} else {
 								var x = _v1.a.a;
@@ -11565,7 +11702,7 @@ var $author$project$Views$benchmarkEntryRow = function (e) {
 								_List_fromArray(
 									[
 										$elm$html$Html$text(
-										$elm$core$String$isEmpty(e.aJ) ? '—' : e.aJ)
+										$elm$core$String$isEmpty(e.aL) ? '—' : e.aL)
 									]));
 						}
 					}()
@@ -11605,7 +11742,7 @@ var $author$project$Views$benchmarkRunCard = function (run) {
 									]),
 								_List_fromArray(
 									[
-										$elm$html$Html$text(run.aX)
+										$elm$html$Html$text(run.a_)
 									])),
 								A2(
 								$elm$html$Html$span,
@@ -11615,9 +11752,9 @@ var $author$project$Views$benchmarkRunCard = function (run) {
 									]),
 								_List_fromArray(
 									[
-										$elm$html$Html$text(run.aW)
+										$elm$html$Html$text(run.aZ)
 									])),
-								(run.ck > 0) ? A2(
+								(run.cs > 0) ? A2(
 								$elm$html$Html$span,
 								_List_fromArray(
 									[
@@ -11626,7 +11763,7 @@ var $author$project$Views$benchmarkRunCard = function (run) {
 								_List_fromArray(
 									[
 										$elm$html$Html$text(
-										$elm$core$String$fromInt(run.ck) + ' cores')
+										$elm$core$String$fromInt(run.cs) + ' cores')
 									])) : $elm$html$Html$text(''),
 								A2(
 								$elm$html$Html$span,
@@ -11636,7 +11773,7 @@ var $author$project$Views$benchmarkRunCard = function (run) {
 									]),
 								_List_fromArray(
 									[
-										$elm$html$Html$text(run.cl)
+										$elm$html$Html$text(run.ct)
 									]))
 							])),
 						A2(
@@ -11656,9 +11793,9 @@ var $author$project$Views$benchmarkRunCard = function (run) {
 								_List_fromArray(
 									[
 										$elm$html$Html$text(
-										'v' + (run.bo + (' · @' + (run.bt + (' · ' + $author$project$Views$shortTimestamp(run.J))))))
+										'v' + (run.bs + (' · @' + (run.bx + (' · ' + $author$project$Views$shortTimestamp(run.J))))))
 									])),
-								$elm$core$String$isEmpty(run.as) ? $elm$html$Html$text('') : A2(
+								$elm$core$String$isEmpty(run.au) ? $elm$html$Html$text('') : A2(
 								$elm$html$Html$span,
 								_List_fromArray(
 									[
@@ -11667,11 +11804,11 @@ var $author$project$Views$benchmarkRunCard = function (run) {
 								_List_fromArray(
 									[
 										$elm$html$Html$text(
-										'rattle:' + A2($elm$core$String$left, 10, run.as))
+										'rattle:' + A2($elm$core$String$left, 10, run.au))
 									]))
 							]))
 					])),
-				$elm$core$String$isEmpty(run.cA) ? $elm$html$Html$text('') : A2(
+				$elm$core$String$isEmpty(run.cL) ? $elm$html$Html$text('') : A2(
 				$elm$html$Html$p,
 				_List_fromArray(
 					[
@@ -11679,7 +11816,7 @@ var $author$project$Views$benchmarkRunCard = function (run) {
 					]),
 				_List_fromArray(
 					[
-						$elm$html$Html$text(run.cA)
+						$elm$html$Html$text(run.cL)
 					])),
 				A2(
 				$elm$html$Html$div,
@@ -11747,7 +11884,7 @@ var $author$project$Views$benchmarkRunCard = function (run) {
 								A2(
 								$elm$html$Html$tbody,
 								_List_Nil,
-								A2($elm$core$List$map, $author$project$Views$benchmarkEntryRow, run.au))
+								A2($elm$core$List$map, $author$project$Views$benchmarkEntryRow, run.aw))
 							]))
 					]))
 			]));
@@ -11876,9 +12013,9 @@ var $author$project$Views$benchmarksPanel = F3(
 	});
 var $author$project$Views$compactCertStrip = F3(
 	function (isRoot, closure, v) {
-		var ver = v.dA;
-		var pkgCount = $elm$core$List$length(closure.bV);
-		var _v0 = A3($author$project$Views$tierInlineMeta, ver.az, ver.ak, ver.al);
+		var ver = v.bG;
+		var pkgCount = $elm$core$List$length(closure.b$);
+		var _v0 = A3($author$project$Views$tierInlineMeta, ver.aB, ver.W, ver.an);
 		var tierCls = _v0.a;
 		var tierShort = _v0.b;
 		var tierTip = _v0.c;
@@ -11887,7 +12024,7 @@ var $author$project$Views$compactCertStrip = F3(
 			_List_fromArray(
 				[
 					$elm$html$Html$Attributes$class(
-					ver.az ? 'cert-strip' : 'cert-strip cert-strip-warn')
+					ver.aB ? 'cert-strip' : 'cert-strip cert-strip-warn')
 				]),
 			_List_fromArray(
 				[
@@ -11910,7 +12047,7 @@ var $author$project$Views$compactCertStrip = F3(
 								[
 									$elm$html$Html$text(tierShort)
 								])),
-							(ver.az && (closure.bC && (pkgCount > 1))) ? A2(
+							(ver.aB && (closure.bH && (pkgCount > 1))) ? A2(
 							$elm$html$Html$span,
 							_List_fromArray(
 								[
@@ -11927,7 +12064,7 @@ var $author$project$Views$compactCertStrip = F3(
 											$elm$core$String$fromInt(pkgCount) + ('/' + $elm$core$String$fromInt(pkgCount)))
 										])),
 									$elm$html$Html$text(' pkgs same build')
-								])) : ((ver.az && (!closure.bC)) ? A2(
+								])) : ((ver.aB && (!closure.bH)) ? A2(
 							$elm$html$Html$span,
 							_List_fromArray(
 								[
@@ -11937,7 +12074,7 @@ var $author$project$Views$compactCertStrip = F3(
 								[
 									$elm$html$Html$text('! Closure Incomplete')
 								])) : $elm$html$Html$text('')),
-							(closure.bz > 0) ? A2(
+							(closure.bD > 0) ? A2(
 							$elm$html$Html$span,
 							_List_fromArray(
 								[
@@ -11951,7 +12088,7 @@ var $author$project$Views$compactCertStrip = F3(
 									_List_fromArray(
 										[
 											$elm$html$Html$text(
-											$elm$core$String$fromInt(closure.bz))
+											$elm$core$String$fromInt(closure.bD))
 										])),
 									$elm$html$Html$text(' axioms')
 								])) : $elm$html$Html$text(''),
@@ -11969,7 +12106,7 @@ var $author$project$Views$compactCertStrip = F3(
 									_List_fromArray(
 										[
 											$elm$html$Html$text(
-											$elm$core$String$fromInt(closure.dm))
+											$elm$core$String$fromInt(closure.dy))
 										])),
 									$elm$html$Html$text(' holes')
 								])),
@@ -11987,7 +12124,7 @@ var $author$project$Views$compactCertStrip = F3(
 									_List_fromArray(
 										[
 											$elm$html$Html$text(
-											$elm$core$String$fromInt(ver.bw))
+											$elm$core$String$fromInt(ver.bA))
 										])),
 									$elm$html$Html$text(
 									isRoot ? ' declarations' : ' tests')
@@ -12001,7 +12138,7 @@ var $author$project$Views$compactCertStrip = F3(
 							_List_fromArray(
 								[
 									$elm$html$Html$text(
-									'sha256:' + A2($elm$core$String$left, 10, ver.as))
+									'sha256:' + A2($elm$core$String$left, 10, ver.au))
 								]))
 						])),
 					A2(
@@ -12046,7 +12183,7 @@ var $author$project$Views$dependenciesPanel = F2(
 			A2(
 				$elm$core$Maybe$map,
 				function ($) {
-					return $.b8;
+					return $.ce;
 				},
 				latest));
 		return A2(
@@ -12119,7 +12256,7 @@ var $author$project$Views$dependenciesPanel = F2(
 											]),
 										_List_fromArray(
 											[
-												$elm$html$Html$text(dep.dE)
+												$elm$html$Html$text(dep.dP)
 											]))
 									]));
 						},
@@ -12134,9 +12271,9 @@ var $author$project$Views$dependenciesPanel = F2(
 						[
 							$elm$html$Html$text(
 							'Dependents (' + ($elm$core$String$fromInt(
-								$elm$core$List$length(d.cU)) + ')'))
+								$elm$core$List$length(d.c3)) + ')'))
 						])),
-					$elm$core$List$isEmpty(d.cU) ? A2(
+					$elm$core$List$isEmpty(d.c3) ? A2(
 					$elm$html$Html$p,
 					_List_fromArray(
 						[
@@ -12180,7 +12317,7 @@ var $author$project$Views$dependenciesPanel = F2(
 											]))
 									]));
 						},
-						d.cU))
+						d.c3))
 				]));
 	});
 var $elm$html$Html$dl = _VirtualDom_node('dl');
@@ -12229,12 +12366,12 @@ var $author$project$Views$certCell = F2(
 				]));
 	});
 var $author$project$Views$proofInline = function (ver) {
-	var axSuffix = (ver.aI > 0) ? (' · ' + ($elm$core$String$fromInt(ver.aI) + ' axioms')) : '';
-	var _v0 = A3($author$project$Views$tierInlineMeta, ver.az, ver.ak, ver.al);
+	var axSuffix = (ver.aK > 0) ? (' · ' + ($elm$core$String$fromInt(ver.aK) + ' axioms')) : '';
+	var _v0 = A3($author$project$Views$tierInlineMeta, ver.aB, ver.W, ver.an);
 	var cls = _v0.a;
 	var shortLabel = _v0.b;
 	var tip = _v0.c;
-	var finalCls = (ver.aI > 0) ? 'proof-inline proof-axioms' : cls;
+	var finalCls = (ver.aK > 0) ? 'proof-inline proof-axioms' : cls;
 	return A2(
 		$elm$html$Html$span,
 		_List_fromArray(
@@ -12250,7 +12387,7 @@ var $author$project$Views$proofInline = function (ver) {
 };
 var $author$project$Views$proofTierBadge = function (ps) {
 	var _v0 = function () {
-		var _v1 = ps.ak;
+		var _v1 = ps.W;
 		switch (_v1) {
 			case 'full_spec':
 				return _Utils_Tuple2('proof-tier-pill proof-tier-functional', '★ ');
@@ -12283,11 +12420,11 @@ var $author$project$Views$proofTierBadge = function (ps) {
 		_List_fromArray(
 			[
 				$elm$html$Html$text(
-				_Utils_ap(icon, ps.al))
+				_Utils_ap(icon, ps.an))
 			]));
 };
 var $author$project$Views$provenDetailsSection = function (iface) {
-	var ps = iface.cI;
+	var ps = iface.cT;
 	return A2(
 		$elm$html$Html$div,
 		_List_Nil,
@@ -12322,7 +12459,7 @@ var $author$project$Views$provenDetailsSection = function (iface) {
 									])),
 								$author$project$Views$proofTierBadge(ps)
 							])),
-						$elm$core$String$isEmpty(ps.cJ) ? $elm$html$Html$text('') : A2(
+						$elm$core$String$isEmpty(ps.cU) ? $elm$html$Html$text('') : A2(
 						$elm$html$Html$p,
 						_List_fromArray(
 							[
@@ -12330,7 +12467,7 @@ var $author$project$Views$provenDetailsSection = function (iface) {
 							]),
 						_List_fromArray(
 							[
-								$elm$html$Html$text(ps.cJ)
+								$elm$html$Html$text(ps.cU)
 							])),
 						A2(
 						$elm$html$Html$ul,
@@ -12368,8 +12505,8 @@ var $author$project$Views$provenDetailsSection = function (iface) {
 												]))
 										]));
 							},
-							ps.cj)),
-						($elm$core$List$isEmpty(ps.cz) && $elm$core$List$isEmpty(ps.dH)) ? $elm$html$Html$text('') : A2(
+							ps.cr)),
+						($elm$core$List$isEmpty(ps.cK) && $elm$core$List$isEmpty(ps.dS)) ? $elm$html$Html$text('') : A2(
 						$elm$html$Html$div,
 						_List_fromArray(
 							[
@@ -12424,7 +12561,7 @@ var $author$project$Views$provenDetailsSection = function (iface) {
 															]))
 													]));
 										},
-										ps.cz),
+										ps.cK),
 									A2(
 										$elm$core$List$map,
 										function (wf) {
@@ -12458,14 +12595,14 @@ var $author$project$Views$provenDetailsSection = function (iface) {
 																	[
 																		$elm$html$Html$text(wf.F)
 																	])),
-																$elm$html$Html$text(' [' + (wf.av + (', ' + (wf.db + (']: ' + wf.cR)))))
+																$elm$html$Html$text(' [' + (wf.ax + (', ' + (wf.dm + (']: ' + wf.c0)))))
 															]))
 													]));
 										},
-										ps.dH)))
+										ps.dS)))
 							]))
 					])),
-				$elm$core$List$isEmpty(ps.b_) ? $elm$html$Html$text('') : A2(
+				$elm$core$List$isEmpty(ps.b4) ? $elm$html$Html$text('') : A2(
 				$elm$html$Html$div,
 				_List_fromArray(
 					[
@@ -12483,7 +12620,7 @@ var $author$project$Views$provenDetailsSection = function (iface) {
 							[
 								$elm$html$Html$text(
 								'Proved Public Contracts (' + ($elm$core$String$fromInt(
-									$elm$core$List$length(ps.b_)) + ')'))
+									$elm$core$List$length(ps.b4)) + ')'))
 							])),
 						A2(
 						$elm$html$Html$p,
@@ -12520,7 +12657,7 @@ var $author$project$Views$provenDetailsSection = function (iface) {
 												]),
 											_List_fromArray(
 												[
-													$elm$html$Html$text(item.av)
+													$elm$html$Html$text(item.ax)
 												])),
 											A2(
 											$elm$html$Html$pre,
@@ -12535,14 +12672,14 @@ var $author$project$Views$provenDetailsSection = function (iface) {
 													_List_Nil,
 													_List_fromArray(
 														[
-															$elm$html$Html$text(item.b7)
+															$elm$html$Html$text(item.cd)
 														]))
 												]))
 										]));
 							},
-							ps.b_))
+							ps.b4))
 					])),
-				$elm$core$List$isEmpty(ps.c5) ? $elm$html$Html$text('') : A2(
+				$elm$core$List$isEmpty(ps.dg) ? $elm$html$Html$text('') : A2(
 				$elm$html$Html$div,
 				_List_fromArray(
 					[
@@ -12560,7 +12697,7 @@ var $author$project$Views$provenDetailsSection = function (iface) {
 							[
 								$elm$html$Html$text(
 								'AnTT Specifications & Theorems (' + ($elm$core$String$fromInt(
-									$elm$core$List$length(ps.c5)) + ')'))
+									$elm$core$List$length(ps.dg)) + ')'))
 							])),
 						A2(
 						$elm$html$Html$p,
@@ -12597,7 +12734,7 @@ var $author$project$Views$provenDetailsSection = function (iface) {
 												]),
 											_List_fromArray(
 												[
-													$elm$html$Html$text(item.av)
+													$elm$html$Html$text(item.ax)
 												])),
 											A2(
 											$elm$html$Html$pre,
@@ -12612,19 +12749,19 @@ var $author$project$Views$provenDetailsSection = function (iface) {
 													_List_Nil,
 													_List_fromArray(
 														[
-															$elm$html$Html$text(item.b7)
+															$elm$html$Html$text(item.cd)
 														]))
 												]))
 										]));
 							},
-							ps.c5))
+							ps.dg))
 					]))
 			]));
 };
 var $elm$html$Html$Attributes$rel = _VirtualDom_attribute('rel');
 var $author$project$Views$fullCertificatePanel = F4(
 	function (isRoot, closure, v, maybeIface) {
-		var ver = v.dA;
+		var ver = v.bG;
 		return A2(
 			$elm$html$Html$div,
 			_List_Nil,
@@ -12674,8 +12811,8 @@ var $author$project$Views$fullCertificatePanel = F4(
 											$elm$html$Html$text('Compositional Closure Guarantee: ')
 										])),
 									$elm$html$Html$text(
-									closure.bC ? ('This package and every transitive dependency (' + ($elm$core$String$fromInt(
-										$elm$core$List$length(closure.bV)) + (' total) were machine-checked under the identical ' + ((isRoot ? 'AnTT prover' : 'Stage-5 Rattle compiler') + ' binary with zero proof holes and zero interface skew.')))) : 'One or more transitive dependencies are missing, unproved, or were checked with a different compiler SHA-256.')
+									closure.bH ? ('This package and every transitive dependency (' + ($elm$core$String$fromInt(
+										$elm$core$List$length(closure.b$)) + (' total) were machine-checked under the identical ' + ((isRoot ? 'AnTT prover' : 'Stage-5 Rattle compiler') + ' binary with zero proof holes and zero interface skew.')))) : 'One or more transitive dependencies are missing, unproved, or were checked with a different compiler SHA-256.')
 								])),
 							A2(
 							$elm$html$Html$div,
@@ -12703,7 +12840,7 @@ var $author$project$Views$fullCertificatePanel = F4(
 												$elm$html$Html$text('✓ ' + pkg)
 											]));
 								},
-								closure.bV)),
+								closure.b$)),
 							A2(
 							$elm$html$Html$div,
 							_List_fromArray(
@@ -12715,28 +12852,28 @@ var $author$project$Views$fullCertificatePanel = F4(
 									A2(
 									$author$project$Views$certCell,
 									'Proof Tier',
-									$elm$core$String$isEmpty(ver.al) ? (ver.az ? 'Memory & Bounds Safe' : 'Compiled (Unproved)') : ver.al),
+									$elm$core$String$isEmpty(ver.an) ? (ver.aB ? 'Memory & Bounds Safe' : 'Compiled (Unproved)') : ver.an),
 									A2(
 									$author$project$Views$certCell,
 									'Closure Verified Together',
-									closure.bC ? ('Yes (' + ($elm$core$String$fromInt(
-										$elm$core$List$length(closure.bV)) + ' pkgs, same build)')) : 'No'),
+									closure.bH ? ('Yes (' + ($elm$core$String$fromInt(
+										$elm$core$List$length(closure.b$)) + ' pkgs, same build)')) : 'No'),
 									A2(
 									$author$project$Views$certCell,
 									'Unproved Modules',
-									$elm$core$String$fromInt(ver.du)),
+									$elm$core$String$fromInt(ver.dG)),
 									A2(
 									$author$project$Views$certCell,
 									'Proof Holes (Closure)',
-									$elm$core$String$fromInt(closure.dm)),
+									$elm$core$String$fromInt(closure.dy)),
 									A2(
 									$author$project$Views$certCell,
 									'Unsafe / Extern FFI',
-									$elm$core$String$fromInt(ver.dv) + (' unsafe · ' + ($elm$core$String$fromInt(ver.ce) + ' extern'))),
+									$elm$core$String$fromInt(ver.dH) + (' unsafe · ' + ($elm$core$String$fromInt(ver.cm) + ' extern'))),
 									A2(
 									$author$project$Views$certCell,
 									'Proof Mutation Check',
-									(ver.cx > 0) ? ($elm$core$String$fromInt(ver.cv) + ('/' + ($elm$core$String$fromInt(ver.cx) + (' killed' + ((ver.cw > 0) ? (' (' + ($elm$core$String$fromInt(ver.cw) + ' survived!)')) : ' ✓'))))) : 'Static + AnTT'),
+									(ver.cI > 0) ? ($elm$core$String$fromInt(ver.cG) + ('/' + ($elm$core$String$fromInt(ver.cI) + (' killed' + ((ver.cH > 0) ? (' (' + ($elm$core$String$fromInt(ver.cH) + ' survived!)')) : ' ✓'))))) : 'Static + AnTT'),
 									A2(
 									$elm$html$Html$div,
 									_List_fromArray(
@@ -12779,7 +12916,7 @@ var $author$project$Views$fullCertificatePanel = F4(
 											_List_fromArray(
 												[
 													$elm$html$Html$text(
-													(ver.b2 > 0) ? ('✘ ' + ($elm$core$String$fromInt(ver.b2) + ' WRITER\'S BLOCK (impossible)')) : ((ver.b1 > 0) ? ('⚠ ' + ($elm$core$String$fromInt(ver.b1) + ' COUPLET (loose — blocks full_spec)')) : ((ver.b3 > 0) ? ($elm$core$String$fromInt(ver.b3) + ('/' + ($elm$core$String$fromInt(ver.b0) + ' ONE-LINER ✓'))) : ((!$elm$core$String$isEmpty(ver.b4)) ? ('Checked (v' + (ver.b4 + ', 0 loose) ✓')) : 'Required on next publish'))))
+													(ver.b8 > 0) ? ('✘ ' + ($elm$core$String$fromInt(ver.b8) + ' WRITER\'S BLOCK (impossible)')) : ((ver.b7 > 0) ? ('⚠ ' + ($elm$core$String$fromInt(ver.b7) + ' COUPLET (loose — blocks full_spec)')) : ((ver.b9 > 0) ? ($elm$core$String$fromInt(ver.b9) + ('/' + ($elm$core$String$fromInt(ver.b6) + ' ONE-LINER ✓'))) : ((!$elm$core$String$isEmpty(ver.ca)) ? ('Checked (v' + (ver.ca + ', 0 loose) ✓')) : 'Required on next publish'))))
 												]))
 										])),
 									A2(
@@ -12824,29 +12961,29 @@ var $author$project$Views$fullCertificatePanel = F4(
 											_List_fromArray(
 												[
 													$elm$html$Html$text(
-													(ver.cM > 0) ? ('⚠ ' + ($elm$core$String$fromInt(ver.cM) + ' blocking finding(s) (blocks full_spec)')) : ((!$elm$core$String$isEmpty(ver.cN)) ? ('Clean (v' + (ver.cN + ', 0 Trojan/blocking) ✓')) : 'Checked on next publish'))
+													(ver.cX > 0) ? ('⚠ ' + ($elm$core$String$fromInt(ver.cX) + ' blocking finding(s) (blocks full_spec)')) : ((!$elm$core$String$isEmpty(ver.cY)) ? ('Clean (v' + (ver.cY + ', 0 Trojan/blocking) ✓')) : 'Checked on next publish'))
 												]))
 										])),
 									A2(
 									$author$project$Views$certCell,
 									'antt-core Proved Kernel',
-									ver.b$ ? 'Rechecked ✓' : (isRoot ? 'Pending' : 'Rattle AnTT')),
+									ver.b5 ? 'Rechecked ✓' : (isRoot ? 'Pending' : 'Rattle AnTT')),
 									A2(
 									$author$project$Views$certCell,
 									isRoot ? 'Declarations Admitted' : 'Unit Tests Passed',
-									$elm$core$String$fromInt(ver.bw)),
+									$elm$core$String$fromInt(ver.bA)),
 									A2(
 									$author$project$Views$certCell,
 									isRoot ? 'AnTT Modules' : 'Spec Files',
-									$elm$core$String$fromInt(ver.c4)),
+									$elm$core$String$fromInt(ver.df)),
 									A2(
 									$author$project$Views$certCell,
 									'Proof Files',
-									$elm$core$String$fromInt(ver.cH)),
+									$elm$core$String$fromInt(ver.cS)),
 									A2(
 									$author$project$Views$certCell,
 									'Verified At',
-									$author$project$Views$shortTimestamp(ver.dB))
+									$author$project$Views$shortTimestamp(ver.dM))
 								])),
 							A2(
 							$elm$html$Html$div,
@@ -12883,7 +13020,7 @@ var $author$project$Views$fullCertificatePanel = F4(
 												]),
 											_List_fromArray(
 												[
-													$elm$html$Html$text(ver.as)
+													$elm$html$Html$text(ver.au)
 												]))
 										])),
 									A2(
@@ -12912,7 +13049,7 @@ var $author$project$Views$fullCertificatePanel = F4(
 												]),
 											_List_fromArray(
 												[
-													$elm$html$Html$text(v.de)
+													$elm$html$Html$text(v.dq)
 												]))
 										]))
 								]))
@@ -12999,7 +13136,7 @@ var $author$project$Views$metaRow = F2(
 						]))
 				]));
 	});
-var $author$project$Types$ToggleClaimPanel = {$: 20};
+var $author$project$Types$ToggleClaimPanel = {$: 21};
 var $elm$html$Html$h4 = _VirtualDom_node('h4');
 var $elm$core$Basics$negate = function (n) {
 	return -n;
@@ -13010,9 +13147,9 @@ var $elm$core$String$dropRight = F2(
 	});
 var $elm$core$String$endsWith = _String_endsWith;
 var $author$project$Views$mirroredGitHubSlug = function (d) {
-	var trimmed = $elm$core$String$trim(d.bh);
+	var trimmed = $elm$core$String$trim(d.bk);
 	var cleaned = A2($elm$core$String$endsWith, '.git', trimmed) ? A2($elm$core$String$dropRight, 4, trimmed) : (A2($elm$core$String$endsWith, '/', trimmed) ? A2($elm$core$String$dropRight, 1, trimmed) : trimmed);
-	if ((d.cG === 'maraca-official') && (A2($elm$core$String$startsWith, 'https://github.com/', cleaned) && (!A2($elm$core$String$startsWith, 'https://github.com/apenugon/', cleaned)))) {
+	if ((d.cR === 'maraca-official') && (A2($elm$core$String$startsWith, 'https://github.com/', cleaned) && (!A2($elm$core$String$startsWith, 'https://github.com/apenugon/', cleaned)))) {
 		var slug = A2(
 			$elm$core$String$dropLeft,
 			$elm$core$String$length('https://github.com/'),
@@ -13082,7 +13219,7 @@ var $author$project$Views$mirrorClaimBanner = F2(
 														$elm$html$Html$a,
 														_List_fromArray(
 															[
-																$elm$html$Html$Attributes$href(d.bh),
+																$elm$html$Html$Attributes$href(d.bk),
 																$elm$html$Html$Attributes$target('_blank'),
 																$elm$html$Html$Attributes$class('inline-link')
 															]),
@@ -13104,10 +13241,10 @@ var $author$project$Views$mirrorClaimBanner = F2(
 										_List_fromArray(
 											[
 												$elm$html$Html$text(
-												model.an ? 'Hide claim options' : 'Author? Claim or remove')
+												model.aq ? 'Hide claim options' : 'Author? Claim or remove')
 											]))
 									])),
-								model.an ? A2(
+								model.aq ? A2(
 								$elm$html$Html$div,
 								_List_fromArray(
 									[
@@ -13169,7 +13306,7 @@ var $author$project$Views$mirrorClaimBanner = F2(
 																	])),
 																$elm$html$Html$text('). maraca.dev verifies GitHub\'s RS256 OIDC signature, transfers publishing rights to your repo automatically, and records the claim in the signed transparency log.')
 															])),
-														A2($author$project$Views$copySnippet, model.aQ, 'maraca init --ci && maraca publish --oidc')
+														A2($author$project$Views$copySnippet, model.aS, 'maraca init --ci && maraca publish --oidc')
 													])),
 												A2(
 												$elm$html$Html$div,
@@ -13221,9 +13358,9 @@ var $author$project$Views$mirrorClaimBanner = F2(
 		}
 	});
 var $author$project$Views$provenSummaryCard = function (iface) {
-	var ps = iface.cI;
-	var specCount = $elm$core$List$length(ps.c5);
-	var contractCount = $elm$core$List$length(ps.b_);
+	var ps = iface.cT;
+	var specCount = $elm$core$List$length(ps.dg);
+	var contractCount = $elm$core$List$length(ps.b4);
 	var inspectLabel = ((contractCount > 0) && (specCount > 0)) ? ('Inspect ' + ($elm$core$String$fromInt(contractCount) + (' contracts & ' + ($elm$core$String$fromInt(specCount) + ' specs →')))) : ((contractCount > 0) ? ('Inspect ' + ($elm$core$String$fromInt(contractCount) + ' proved contracts →')) : ((specCount > 0) ? ('Inspect ' + ($elm$core$String$fromInt(specCount) + ' AnTT specs →')) : 'Full proofs & certificate →'));
 	return A2(
 		$elm$html$Html$div,
@@ -13275,7 +13412,7 @@ var $author$project$Views$provenSummaryCard = function (iface) {
 								$elm$html$Html$text(inspectLabel)
 							]))
 					])),
-				$elm$core$String$isEmpty(ps.cJ) ? $elm$html$Html$text('') : A2(
+				$elm$core$String$isEmpty(ps.cU) ? $elm$html$Html$text('') : A2(
 				$elm$html$Html$p,
 				_List_fromArray(
 					[
@@ -13283,7 +13420,7 @@ var $author$project$Views$provenSummaryCard = function (iface) {
 					]),
 				_List_fromArray(
 					[
-						$elm$html$Html$text(ps.cJ)
+						$elm$html$Html$text(ps.cU)
 					])),
 				A2(
 				$elm$html$Html$ul,
@@ -13321,8 +13458,8 @@ var $author$project$Views$provenSummaryCard = function (iface) {
 										]))
 								]));
 					},
-					ps.cj)),
-				($elm$core$List$isEmpty(ps.cz) && $elm$core$List$isEmpty(ps.dH)) ? $elm$html$Html$text('') : A2(
+					ps.cr)),
+				($elm$core$List$isEmpty(ps.cK) && $elm$core$List$isEmpty(ps.dS)) ? $elm$html$Html$text('') : A2(
 				$elm$html$Html$div,
 				_List_fromArray(
 					[
@@ -13377,7 +13514,7 @@ var $author$project$Views$provenSummaryCard = function (iface) {
 													]))
 											]));
 								},
-								ps.cz),
+								ps.cK),
 							A2(
 								$elm$core$List$map,
 								function (wf) {
@@ -13411,11 +13548,11 @@ var $author$project$Views$provenSummaryCard = function (iface) {
 															[
 																$elm$html$Html$text(wf.F)
 															])),
-														$elm$html$Html$text(' (' + (wf.db + ('): ' + wf.cR)))
+														$elm$html$Html$text(' (' + (wf.dm + ('): ' + wf.c0)))
 													]))
 											]));
 								},
-								A2($elm$core$List$take, 8, ps.dH))))
+								A2($elm$core$List$take, 8, ps.dS))))
 					]))
 			]));
 };
@@ -13991,6 +14128,154 @@ var $author$project$Views$renderMarkdown = function (md) {
 			A3($elm$core$String$replace, '\r\n', '\n', md)),
 		_List_Nil);
 };
+var $elm$virtual_dom$VirtualDom$node = function (tag) {
+	return _VirtualDom_node(
+		_VirtualDom_noScript(tag));
+};
+var $elm$html$Html$node = $elm$virtual_dom$VirtualDom$node;
+var $elm$core$Basics$min = F2(
+	function (x, y) {
+		return (_Utils_cmp(x, y) < 0) ? x : y;
+	});
+var $author$project$Views$scoreDimRow = F2(
+	function (label, dim) {
+		var pct = (dim.cD <= 0) ? 0 : A2($elm$core$Basics$min, 100, ((dim.ao * 100) / dim.cD) | 0);
+		var fillCls = (pct >= 80) ? 'score-dim-fill' : ((pct >= 45) ? 'score-dim-fill score-dim-fill-mid' : 'score-dim-fill score-dim-fill-low');
+		return A2(
+			$elm$html$Html$div,
+			_List_fromArray(
+				[
+					$elm$html$Html$Attributes$class('score-dim-row')
+				]),
+			_List_fromArray(
+				[
+					A2(
+					$elm$html$Html$div,
+					_List_fromArray(
+						[
+							$elm$html$Html$Attributes$class('score-dim-head')
+						]),
+					_List_fromArray(
+						[
+							A2(
+							$elm$html$Html$span,
+							_List_Nil,
+							_List_fromArray(
+								[
+									$elm$html$Html$text(label)
+								])),
+							A2(
+							$elm$html$Html$span,
+							_List_fromArray(
+								[
+									$elm$html$Html$Attributes$class('mono')
+								]),
+							_List_fromArray(
+								[
+									$elm$html$Html$text(
+									$elm$core$String$fromInt(dim.ao) + ('/' + $elm$core$String$fromInt(dim.cD)))
+								]))
+						])),
+					A2(
+					$elm$html$Html$div,
+					_List_fromArray(
+						[
+							$elm$html$Html$Attributes$class('score-dim-track')
+						]),
+					_List_fromArray(
+						[
+							A2(
+							$elm$html$Html$div,
+							_List_fromArray(
+								[
+									$elm$html$Html$Attributes$class(fillCls),
+									A2(
+									$elm$html$Html$Attributes$style,
+									'width',
+									$elm$core$String$fromInt(pct) + '%')
+								]),
+							_List_Nil)
+						])),
+					A2(
+					$elm$html$Html$div,
+					_List_fromArray(
+						[
+							$elm$html$Html$Attributes$class('score-dim-summary')
+						]),
+					_List_fromArray(
+						[
+							$elm$html$Html$text(dim.dp)
+						]))
+				]));
+	});
+var $author$project$Views$scoreGradeClass = function (grade) {
+	return A2($elm$core$String$startsWith, 'A', grade) ? 'score-pill-a' : (A2($elm$core$String$startsWith, 'B', grade) ? 'score-pill-b' : (A2($elm$core$String$startsWith, 'C', grade) ? 'score-pill-c' : 'score-pill-d'));
+};
+var $author$project$Views$scoreBreakdownSideCard = function (sc) {
+	return A2(
+		$elm$html$Html$div,
+		_List_fromArray(
+			[
+				$elm$html$Html$Attributes$class('side-card')
+			]),
+		_List_fromArray(
+			[
+				A2(
+				$elm$html$Html$h3,
+				_List_fromArray(
+					[
+						$elm$html$Html$Attributes$class('side-title')
+					]),
+				_List_fromArray(
+					[
+						$elm$html$Html$text('Quality Score')
+					])),
+				A2(
+				$elm$html$Html$div,
+				_List_fromArray(
+					[
+						$elm$html$Html$Attributes$class('score-card-top')
+					]),
+				_List_fromArray(
+					[
+						A2(
+						$elm$html$Html$div,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('score-card-total')
+							]),
+						_List_fromArray(
+							[
+								$elm$html$Html$text(
+								$elm$core$String$fromInt(sc.ao)),
+								A3(
+								$elm$html$Html$node,
+								'small',
+								_List_Nil,
+								_List_fromArray(
+									[
+										$elm$html$Html$text(
+										'/' + $elm$core$String$fromInt(sc.cE))
+									]))
+							])),
+						A2(
+						$elm$html$Html$span,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class(
+								'score-pill ' + $author$project$Views$scoreGradeClass(sc.aY))
+							]),
+						_List_fromArray(
+							[
+								$elm$html$Html$text('Grade ' + sc.aY)
+							]))
+					])),
+				A2($author$project$Views$scoreDimRow, 'Verification', sc.cf.bG),
+				A2($author$project$Views$scoreDimRow, 'Audit & Closure', sc.cf.bT),
+				A2($author$project$Views$scoreDimRow, 'Rigor & Benchmarks', sc.cf.c5),
+				A2($author$project$Views$scoreDimRow, 'Ecosystem', sc.cf.ci)
+			]));
+};
 var $elm$html$Html$section = _VirtualDom_node('section');
 var $elm$html$Html$Attributes$src = function (url) {
 	return A2(
@@ -14119,7 +14404,7 @@ var $author$project$Views$versionsPanel = function (d) {
 														]),
 													_List_fromArray(
 														[
-															$elm$html$Html$text(v.ao)
+															$elm$html$Html$text(v.ae)
 														])),
 													A2(
 													$elm$html$Html$td,
@@ -14127,7 +14412,7 @@ var $author$project$Views$versionsPanel = function (d) {
 													_List_fromArray(
 														[
 															$elm$html$Html$text(
-															$author$project$Views$shortTimestamp(v.bf))
+															$author$project$Views$shortTimestamp(v.bi))
 														])),
 													A2(
 													$elm$html$Html$td,
@@ -14135,30 +14420,30 @@ var $author$project$Views$versionsPanel = function (d) {
 													_List_fromArray(
 														[
 															$elm$html$Html$text(
-															$author$project$Views$formatBytes(v.br))
+															$author$project$Views$formatBytes(v.bv))
 														])),
 													A2(
 													$elm$html$Html$td,
 													_List_Nil,
 													_List_fromArray(
 														[
-															$author$project$Views$proofInline(v.dA)
+															$author$project$Views$proofInline(v.bG)
 														])),
 													A2(
 													$elm$html$Html$td,
 													_List_fromArray(
 														[
 															$elm$html$Html$Attributes$class('mono muted-cell'),
-															$elm$html$Html$Attributes$title(v.de)
+															$elm$html$Html$Attributes$title(v.dq)
 														]),
 													_List_fromArray(
 														[
 															$elm$html$Html$text(
-															$author$project$Views$shortHash(v.de))
+															$author$project$Views$shortHash(v.dq))
 														]))
 												]));
 									},
-									$elm$core$List$reverse(d.dF)))
+									$elm$core$List$reverse(d.dQ)))
 							]))
 					]))
 			]));
@@ -14166,18 +14451,18 @@ var $author$project$Views$versionsPanel = function (d) {
 var $author$project$Views$detailView = F2(
 	function (model, d) {
 		var latest = $elm$core$List$head(
-			$elm$core$List$reverse(d.dF));
-		var isRoot = d.aj === 'root';
+			$elm$core$List$reverse(d.dQ));
+		var isRoot = d.am === 'root';
 		var depsCount = A2(
 			$elm$core$Maybe$withDefault,
 			0,
 			A2(
 				$elm$core$Maybe$map,
 				function (v) {
-					return $elm$core$List$length(v.b8);
+					return $elm$core$List$length(v.ce);
 				},
 				latest));
-		var cmd = A2($author$project$Views$installCmdFor, d.aj, d.F);
+		var cmd = A2($author$project$Views$installCmdFor, d.am, d.F);
 		return A2(
 			$elm$html$Html$div,
 			_List_Nil,
@@ -14239,15 +14524,15 @@ var $author$project$Views$detailView = F2(
 													_List_fromArray(
 														[
 															$elm$html$Html$Attributes$href(
-															isRoot ? '#/roots' : ((d.aj === 'bin') ? '#/programs' : '#/seeds')),
+															isRoot ? '#/roots' : ((d.am === 'bin') ? '#/programs' : '#/seeds')),
 															$elm$html$Html$Events$onClick(
 															$author$project$Types$NavigateTo(
-																isRoot ? $author$project$Types$Roots : ((d.aj === 'bin') ? $author$project$Types$Programs : $author$project$Types$SeedsList)))
+																isRoot ? $author$project$Types$Roots : ((d.am === 'bin') ? $author$project$Types$Programs : $author$project$Types$SeedsList)))
 														]),
 													_List_fromArray(
 														[
 															$elm$html$Html$text(
-															isRoot ? 'AnTT Roots' : ((d.aj === 'bin') ? 'Programs' : 'Seeds'))
+															isRoot ? 'AnTT Roots' : ((d.am === 'bin') ? 'Programs' : 'Seeds'))
 														])),
 													A2(
 													$elm$html$Html$span,
@@ -14283,16 +14568,16 @@ var $author$project$Views$detailView = F2(
 														]),
 													_List_fromArray(
 														[
-															$elm$html$Html$text(d.a3)
+															$elm$html$Html$text(d.a6)
 														])),
-													$author$project$Views$kindPill(d.aj),
+													$author$project$Views$kindPill(d.am),
 													function () {
 													if (!latest.$) {
 														var lv = latest.a;
-														var closureSuffix = (d.bX.bC && ($elm$core$List$length(d.bX.bV) > 1)) ? (' · ' + ($elm$core$String$fromInt(
-															$elm$core$List$length(d.bX.bV)) + ' pkgs')) : '';
-														var axSuffix = (!d.bX.bz) ? '' : (' · ' + ($elm$core$String$fromInt(d.bX.bz) + ' axioms'));
-														var _v1 = A3($author$project$Views$bannerTierMeta, lv.dA.az, lv.dA.ak, lv.dA.al);
+														var closureSuffix = (d.b1.bH && ($elm$core$List$length(d.b1.b$) > 1)) ? (' · ' + ($elm$core$String$fromInt(
+															$elm$core$List$length(d.b1.b$)) + ' pkgs')) : '';
+														var axSuffix = (!d.b1.bD) ? '' : (' · ' + ($elm$core$String$fromInt(d.b1.bD) + ' axioms'));
+														var _v1 = A3($author$project$Views$bannerTierMeta, lv.bG.aB, lv.bG.W, lv.bG.an);
 														var bCls = _v1.a;
 														var bLabel = _v1.b;
 														return A2(
@@ -14320,6 +14605,28 @@ var $author$project$Views$detailView = F2(
 																	$elm$html$Html$text('No Versions')
 																]));
 													}
+												}(),
+													function () {
+													var _v2 = d.ao;
+													if (!_v2.$) {
+														var sc = _v2.a;
+														return A2(
+															$elm$html$Html$span,
+															_List_fromArray(
+																[
+																	$elm$html$Html$Attributes$class(
+																	'score-pill ' + $author$project$Views$scoreGradeClass(sc.aY)),
+																	$elm$html$Html$Attributes$title(
+																	'Deterministic verification-first quality score: ' + ($elm$core$String$fromInt(sc.ao) + ('/100 (' + (sc.aY + ')'))))
+																]),
+															_List_fromArray(
+																[
+																	$elm$html$Html$text(
+																	'Score ' + (sc.aY + (' · ' + ($elm$core$String$fromInt(sc.ao) + '/100'))))
+																]));
+													} else {
+														return $elm$html$Html$text('');
+													}
 												}()
 												])),
 											A2(
@@ -14330,7 +14637,7 @@ var $author$project$Views$detailView = F2(
 												]),
 											_List_fromArray(
 												[
-													$elm$html$Html$text(d.at)
+													$elm$html$Html$text(d.av)
 												]))
 										])),
 									A2(
@@ -14341,7 +14648,7 @@ var $author$project$Views$detailView = F2(
 										]),
 									_List_fromArray(
 										[
-											A2($author$project$Views$copySnippet, model.aQ, cmd)
+											A2($author$project$Views$copySnippet, model.aS, cmd)
 										]))
 								]))
 						])),
@@ -14362,25 +14669,25 @@ var $author$project$Views$detailView = F2(
 								]),
 							_List_fromArray(
 								[
-									A3($author$project$Views$tabBtn, model.ah, 0, 'Readme'),
-									A3($author$project$Views$tabBtn, model.ah, 1, 'Proofs & Verification'),
+									A3($author$project$Views$tabBtn, model.ak, 0, 'Readme'),
+									A3($author$project$Views$tabBtn, model.ak, 1, 'Proofs & Verification'),
 									A3(
 									$author$project$Views$tabBtn,
-									model.ah,
+									model.ak,
 									2,
 									'Benchmarks (' + ($elm$core$String$fromInt(
-										$elm$core$List$length(model.W)) + ')')),
+										$elm$core$List$length(model.X)) + ')')),
 									A3(
 									$author$project$Views$tabBtn,
-									model.ah,
+									model.ak,
 									3,
 									'Dependencies (' + ($elm$core$String$fromInt(depsCount) + ')')),
 									A3(
 									$author$project$Views$tabBtn,
-									model.ah,
+									model.ak,
 									4,
 									'Versions (' + ($elm$core$String$fromInt(
-										$elm$core$List$length(d.dF)) + ')'))
+										$elm$core$List$length(d.dQ)) + ')'))
 								]))
 						])),
 					A2(
@@ -14400,8 +14707,8 @@ var $author$project$Views$detailView = F2(
 							_List_fromArray(
 								[
 									function () {
-									var _v2 = model.ah;
-									switch (_v2) {
+									var _v3 = model.ak;
+									switch (_v3) {
 										case 0:
 											return A2(
 												$elm$html$Html$div,
@@ -14411,31 +14718,31 @@ var $author$project$Views$detailView = F2(
 														function () {
 														if (!latest.$) {
 															var v = latest.a;
-															return A3($author$project$Views$compactCertStrip, isRoot, d.bX, v);
+															return A3($author$project$Views$compactCertStrip, isRoot, d.b1, v);
 														} else {
 															return $elm$html$Html$text('');
 														}
 													}(),
 														function () {
-														var _v4 = model.Y;
-														if (!_v4.$) {
-															var iface = _v4.a;
+														var _v5 = model.Z;
+														if (!_v5.$) {
+															var iface = _v5.a;
 															return _Utils_eq(iface.F, d.F) ? $author$project$Views$provenSummaryCard(iface) : $elm$html$Html$text('');
 														} else {
 															return $elm$html$Html$text('');
 														}
 													}(),
 														function () {
-														var _v5 = model.W;
-														if (_v5.b) {
-															var firstRun = _v5.a;
+														var _v6 = model.X;
+														if (_v6.b) {
+															var firstRun = _v6.a;
 															return $author$project$Views$benchHighlightStrip(firstRun);
 														} else {
 															return $elm$html$Html$text('');
 														}
 													}(),
 														$elm$core$String$isEmpty(
-														$elm$core$String$trim(d.cQ)) ? $elm$html$Html$text('') : A2(
+														$elm$core$String$trim(d.c$)) ? $elm$html$Html$text('') : A2(
 														$elm$html$Html$div,
 														_List_fromArray(
 															[
@@ -14449,13 +14756,13 @@ var $author$project$Views$detailView = F2(
 																	[
 																		$elm$html$Html$Attributes$class('readme-body')
 																	]),
-																$author$project$Views$renderMarkdown(d.cQ))
+																$author$project$Views$renderMarkdown(d.c$))
 															]))
 													]));
 										case 1:
 											if (!latest.$) {
 												var v = latest.a;
-												return A4($author$project$Views$fullCertificatePanel, isRoot, d.bX, v, model.Y);
+												return A4($author$project$Views$fullCertificatePanel, isRoot, d.b1, v, model.Z);
 											} else {
 												return A2(
 													$elm$html$Html$div,
@@ -14469,7 +14776,7 @@ var $author$project$Views$detailView = F2(
 														]));
 											}
 										case 2:
-											return A3($author$project$Views$benchmarksPanel, model.aQ, d, model.W);
+											return A3($author$project$Views$benchmarksPanel, model.aS, d, model.X);
 										case 3:
 											return A2($author$project$Views$dependenciesPanel, d, latest);
 										default:
@@ -14503,7 +14810,7 @@ var $author$project$Views$detailView = F2(
 												[
 													$elm$html$Html$text('Install')
 												])),
-											(d.aj === 'bin') ? A2(
+											(d.am === 'bin') ? A2(
 											$elm$html$Html$div,
 											_List_Nil,
 											_List_fromArray(
@@ -14518,7 +14825,7 @@ var $author$project$Views$detailView = F2(
 														[
 															$elm$html$Html$text('Install this Rattle executable globally to ~/.local/bin:')
 														])),
-													A2($author$project$Views$copySnippet, model.aQ, cmd)
+													A2($author$project$Views$copySnippet, model.aS, cmd)
 												])) : A2(
 											$elm$html$Html$div,
 											_List_Nil,
@@ -14534,7 +14841,7 @@ var $author$project$Views$detailView = F2(
 														[
 															$elm$html$Html$text('Run the following maraca command in your project directory:')
 														])),
-													A2($author$project$Views$copySnippet, model.aQ, cmd),
+													A2($author$project$Views$copySnippet, model.aS, cmd),
 													A2(
 													$elm$html$Html$p,
 													_List_fromArray(
@@ -14553,7 +14860,7 @@ var $author$project$Views$detailView = F2(
 														]),
 													_List_fromArray(
 														[
-															$elm$html$Html$text(d.F + (' = \"' + (d.a3 + '\"')))
+															$elm$html$Html$text(d.F + (' = \"' + (d.a6 + '\"')))
 														])),
 													A2(
 													$elm$html$Html$p,
@@ -14565,7 +14872,7 @@ var $author$project$Views$detailView = F2(
 														[
 															$elm$html$Html$text('Or via cargo-rattle (live RFC 0000 index):')
 														])),
-													A2($author$project$Views$copySnippet, model.aQ, 'cargo-rattle add ' + (d.F + ' --index https://maraca.dev/rattle-index/')),
+													A2($author$project$Views$copySnippet, model.aS, 'cargo-rattle add ' + (d.F + ' --index https://maraca.dev/rattle-index/')),
 													A2(
 													$elm$html$Html$p,
 													_List_fromArray(
@@ -14576,9 +14883,24 @@ var $author$project$Views$detailView = F2(
 														[
 															$elm$html$Html$text('Or via Bazel Bzlmod (live BCR — add common --registry=https://maraca.dev/bcr to .bazelrc):')
 														])),
-													A2($author$project$Views$copySnippet, model.aQ, 'bazel_dep(name = \"' + (d.F + ('\", version = \"' + (d.a3 + '\")'))))
+													A2($author$project$Views$copySnippet, model.aS, 'bazel_dep(name = \"' + (d.F + ('\", version = \"' + (d.a6 + '\")'))))
 												]))
 										])),
+									function () {
+									var _v8 = d.ao;
+									if (!_v8.$) {
+										var sc = _v8.a;
+										return $author$project$Views$scoreBreakdownSideCard(sc);
+									} else {
+										var _v9 = model._;
+										if (!_v9.$) {
+											var sc = _v9.a;
+											return _Utils_eq(sc.bq, d.F) ? $author$project$Views$scoreBreakdownSideCard(sc) : $elm$html$Html$text('');
+										} else {
+											return $elm$html$Html$text('');
+										}
+									}
+								}(),
 									A2(
 									$elm$html$Html$div,
 									_List_fromArray(
@@ -14605,7 +14927,7 @@ var $author$project$Views$detailView = F2(
 												]),
 											_List_fromArray(
 												[
-													$elm$html$Html$text('Embed live proof, download, and Couplet badges in your README:')
+													$elm$html$Html$text('Embed live proof, quality score, download, and Couplet badges in your README:')
 												])),
 											A2(
 											$elm$html$Html$div,
@@ -14630,6 +14952,14 @@ var $author$project$Views$detailView = F2(
 													$elm$html$Html$img,
 													_List_fromArray(
 														[
+															$elm$html$Html$Attributes$src('/badge/' + (d.F + '.svg?metric=score')),
+															$elm$html$Html$Attributes$alt('maraca.dev quality score for ' + d.F)
+														]),
+													_List_Nil),
+													A2(
+													$elm$html$Html$img,
+													_List_fromArray(
+														[
 															$elm$html$Html$Attributes$src('/badge/' + (d.F + '.svg?metric=downloads')),
 															$elm$html$Html$Attributes$alt('maraca.dev downloads for ' + d.F)
 														]),
@@ -14643,7 +14973,7 @@ var $author$project$Views$detailView = F2(
 														]),
 													_List_Nil)
 												])),
-											A2($author$project$Views$copySnippet, model.aQ, '[![maraca proof](https://maraca.dev/badge/' + (d.F + ('.svg)](https://maraca.dev/seeds/' + (d.F + (') [![maraca downloads](https://maraca.dev/badge/' + (d.F + ('.svg?metric=downloads)](https://maraca.dev/seeds/' + (d.F + ')'))))))))
+											A2($author$project$Views$copySnippet, model.aS, '[![maraca proof](https://maraca.dev/badge/' + (d.F + ('.svg)](https://maraca.dev/seeds/' + (d.F + (') [![maraca score](https://maraca.dev/badge/' + (d.F + ('.svg?metric=score)](https://maraca.dev/seeds/' + (d.F + (') [![maraca downloads](https://maraca.dev/badge/' + (d.F + ('.svg?metric=downloads)](https://maraca.dev/seeds/' + (d.F + ')'))))))))))))
 										])),
 									A2(
 									$elm$html$Html$div,
@@ -14671,24 +15001,24 @@ var $author$project$Views$detailView = F2(
 												]),
 											_List_fromArray(
 												[
-													A2($author$project$Views$metaRow, 'Version', d.a3),
-													A2($author$project$Views$metaRow, 'Owner', '@' + d.cG),
+													A2($author$project$Views$metaRow, 'Version', d.a6),
+													A2($author$project$Views$metaRow, 'Owner', '@' + d.cR),
 													A2(
 													$author$project$Views$metaRow,
 													'Kind',
-													isRoot ? 'AnTT Root (proof library)' : ('Rattle Seed (' + (d.aj + ')'))),
-													A2($author$project$Views$metaRow, 'License', d.a5),
+													isRoot ? 'AnTT Root (proof library)' : ('Rattle Seed (' + (d.am + ')'))),
+													A2($author$project$Views$metaRow, 'License', d.a8),
 													A2(
 													$author$project$Views$metaRow,
 													'Downloads',
-													$author$project$Views$formatCount(d.ai)),
+													$author$project$Views$formatCount(d.al)),
 													function () {
 													if (!latest.$) {
 														var v = latest.a;
 														return A2(
 															$author$project$Views$metaRow,
 															'Archive Size',
-															$author$project$Views$formatBytes(v.br));
+															$author$project$Views$formatBytes(v.bv));
 													} else {
 														return $elm$html$Html$text('');
 													}
@@ -14699,7 +15029,7 @@ var $author$project$Views$detailView = F2(
 														return A2(
 															$author$project$Views$metaRow,
 															'Verified',
-															$author$project$Views$shortTimestamp(v.dA.dB));
+															$author$project$Views$shortTimestamp(v.bG.dM));
 													} else {
 														return $elm$html$Html$text('');
 													}
@@ -14718,19 +15048,19 @@ var $author$project$Views$detailView = F2(
 													_List_fromArray(
 														[
 															$elm$html$Html$Attributes$class('btn-primary-full'),
-															$elm$html$Html$Attributes$href('/api/v1/seeds/' + (d.F + ('/' + (d.a3 + '/download')))),
+															$elm$html$Html$Attributes$href('/api/v1/seeds/' + (d.F + ('/' + (d.a6 + '/download')))),
 															$elm$html$Html$Attributes$target('_blank')
 														]),
 													_List_fromArray(
 														[
-															$elm$html$Html$text('Download ' + (d.F + ('-' + (d.a3 + '.tar.gz'))))
+															$elm$html$Html$text('Download ' + (d.F + ('-' + (d.a6 + '.tar.gz'))))
 														])),
-													$elm$core$String$isEmpty(d.bh) ? $elm$html$Html$text('') : A2(
+													$elm$core$String$isEmpty(d.bk) ? $elm$html$Html$text('') : A2(
 													$elm$html$Html$a,
 													_List_fromArray(
 														[
 															$elm$html$Html$Attributes$class('btn-secondary-full'),
-															$elm$html$Html$Attributes$href(d.bh),
+															$elm$html$Html$Attributes$href(d.bk),
 															$elm$html$Html$Attributes$target('_blank')
 														]),
 													_List_fromArray(
@@ -14757,9 +15087,9 @@ var $author$project$Views$detailView = F2(
 												[
 													$elm$html$Html$text(
 													'Used By (' + ($elm$core$String$fromInt(
-														$elm$core$List$length(d.cU)) + ')'))
+														$elm$core$List$length(d.c3)) + ')'))
 												])),
-											$elm$core$List$isEmpty(d.cU) ? A2(
+											$elm$core$List$isEmpty(d.c3) ? A2(
 											$elm$html$Html$p,
 											_List_fromArray(
 												[
@@ -14800,28 +15130,29 @@ var $author$project$Views$detailView = F2(
 																	]))
 															]));
 												},
-												d.cU))
+												d.c3))
 										]))
 								]))
 						]))
 				]));
 	});
-var $author$project$Types$ByName = 2;
-var $author$project$Types$BySpeed = 1;
-var $author$project$Types$ByUpdated = 3;
+var $author$project$Types$ByName = 3;
+var $author$project$Types$ByScore = 1;
+var $author$project$Types$BySpeed = 2;
+var $author$project$Types$ByUpdated = 4;
 var $author$project$Types$KeywordChanged = function (a) {
-	return {$: 16, a: a};
+	return {$: 17, a: a};
 };
-var $author$project$Types$ToggleVerifiedOnly = {$: 14};
-var $author$project$Types$ToggleZeroAxiomsOnly = {$: 15};
+var $author$project$Types$ToggleVerifiedOnly = {$: 15};
+var $author$project$Types$ToggleZeroAxiomsOnly = {$: 16};
 var $author$project$Views$proofInlineSummary = function (s) {
-	var closureSuffix = (s.bC && (s.bY > 1)) ? (' · ' + ($elm$core$String$fromInt(s.bY) + ' pkgs')) : '';
-	var axSuffix = (s.bz > 0) ? (' · ' + ($elm$core$String$fromInt(s.bz) + ' axioms')) : '';
-	var _v0 = A3($author$project$Views$tierInlineMeta, s.az, s.ak, s.al);
+	var closureSuffix = (s.bH && (s.b2 > 1)) ? (' · ' + ($elm$core$String$fromInt(s.b2) + ' pkgs')) : '';
+	var axSuffix = (s.bD > 0) ? (' · ' + ($elm$core$String$fromInt(s.bD) + ' axioms')) : '';
+	var _v0 = A3($author$project$Views$tierInlineMeta, s.aB, s.W, s.an);
 	var cls = _v0.a;
 	var shortLabel = _v0.b;
 	var tip = _v0.c;
-	var finalCls = (s.bz > 0) ? 'proof-inline proof-axioms' : cls;
+	var finalCls = (s.bD > 0) ? 'proof-inline proof-axioms' : cls;
 	return A2(
 		$elm$html$Html$span,
 		_List_fromArray(
@@ -14830,7 +15161,7 @@ var $author$project$Views$proofInlineSummary = function (s) {
 				$elm$html$Html$Attributes$title(
 				_Utils_ap(
 					tip,
-					(s.bC && (s.bY > 1)) ? (' Closure verified together (' + ($elm$core$String$fromInt(s.bY) + ' packages, same compiler SHA-256).')) : ''))
+					(s.bH && (s.b2 > 1)) ? (' Closure verified together (' + ($elm$core$String$fromInt(s.b2) + ' packages, same compiler SHA-256).')) : ''))
 			]),
 		_List_fromArray(
 			[
@@ -14840,13 +15171,30 @@ var $author$project$Views$proofInlineSummary = function (s) {
 					_Utils_ap(closureSuffix, axSuffix)))
 			]));
 };
+var $author$project$Views$scorePillSummary = F2(
+	function (score, grade) {
+		return ((score <= 0) || $elm$core$String$isEmpty(grade)) ? $elm$html$Html$text('') : A2(
+			$elm$html$Html$span,
+			_List_fromArray(
+				[
+					$elm$html$Html$Attributes$class(
+					'score-pill ' + $author$project$Views$scoreGradeClass(grade)),
+					$elm$html$Html$Attributes$title(
+					'Verification-first quality score: ' + ($elm$core$String$fromInt(score) + ('/100 (Grade ' + (grade + ')'))))
+				]),
+			_List_fromArray(
+				[
+					$elm$html$Html$text(
+					grade + (' · ' + $elm$core$String$fromInt(score)))
+				]));
+	});
 var $author$project$Views$speedPillSummary = function (s) {
-	var _v0 = s.aO;
+	var _v0 = s.aQ;
 	if (!_v0.$) {
 		var sx = _v0.a;
 		var cls = (sx >= 1.0) ? 'proof-inline proof-ok' : 'proof-inline proof-warn';
 		var baseSuffix = function () {
-			var _v1 = s.aM;
+			var _v1 = s.aO;
 			if (!_v1.$) {
 				var b = _v1.a;
 				return $elm$core$String$isEmpty(b) ? '' : (' vs ' + b);
@@ -14873,7 +15221,7 @@ var $author$project$Views$speedPillSummary = function (s) {
 };
 var $author$project$Views$fullListRow = F2(
 	function (copiedCmd, s) {
-		var cmd = A2($author$project$Views$installCmdFor, s.aj, s.F);
+		var cmd = A2($author$project$Views$installCmdFor, s.am, s.F);
 		return A2(
 			$elm$html$Html$div,
 			_List_fromArray(
@@ -14922,10 +15270,11 @@ var $author$project$Views$fullListRow = F2(
 										]),
 									_List_fromArray(
 										[
-											$elm$html$Html$text('v' + s.a3)
+											$elm$html$Html$text('v' + s.a6)
 										])),
-									$author$project$Views$kindPill(s.aj),
+									$author$project$Views$kindPill(s.am),
 									$author$project$Views$proofInlineSummary(s),
+									A2($author$project$Views$scorePillSummary, s.ao, s.aY),
 									$author$project$Views$speedPillSummary(s)
 								])),
 							A2(
@@ -14936,7 +15285,7 @@ var $author$project$Views$fullListRow = F2(
 								]),
 							_List_fromArray(
 								[
-									$elm$html$Html$text(s.at)
+									$elm$html$Html$text(s.av)
 								])),
 							A2(
 							$elm$html$Html$div,
@@ -14954,7 +15303,7 @@ var $author$project$Views$fullListRow = F2(
 										]),
 									_List_fromArray(
 										[
-											$elm$html$Html$text(s.a5)
+											$elm$html$Html$text(s.a8)
 										])),
 									A2(
 									$elm$html$Html$div,
@@ -14976,7 +15325,7 @@ var $author$project$Views$fullListRow = F2(
 														$elm$html$Html$text('#' + k)
 													]));
 										},
-										s.a1))
+										s.a4))
 								]))
 						])),
 					A2(
@@ -15009,7 +15358,7 @@ var $author$project$Views$fullListRow = F2(
 											_List_fromArray(
 												[
 													$elm$html$Html$text(
-													(s.aj === 'root') ? $author$project$Views$formatCount(s.bw) : $elm$core$String$fromInt(s.bw))
+													(s.am === 'root') ? $author$project$Views$formatCount(s.bA) : $elm$core$String$fromInt(s.bA))
 												])),
 											A2(
 											$elm$html$Html$span,
@@ -15017,7 +15366,7 @@ var $author$project$Views$fullListRow = F2(
 											_List_fromArray(
 												[
 													$elm$html$Html$text(
-													(s.aj === 'root') ? ' declarations' : ' tests')
+													(s.am === 'root') ? ' declarations' : ' tests')
 												]))
 										])),
 									A2(
@@ -15034,7 +15383,7 @@ var $author$project$Views$fullListRow = F2(
 											_List_fromArray(
 												[
 													$elm$html$Html$text(
-													$author$project$Views$formatCount(s.ai))
+													$author$project$Views$formatCount(s.al))
 												])),
 											A2(
 											$elm$html$Html$span,
@@ -15069,16 +15418,18 @@ var $elm$html$Html$option = _VirtualDom_node('option');
 var $elm$html$Html$select = _VirtualDom_node('select');
 var $elm$html$Html$Attributes$selected = $elm$html$Html$Attributes$boolProperty('selected');
 var $author$project$Types$SortChanged = function (a) {
-	return {$: 18, a: a};
+	return {$: 19, a: a};
 };
 var $author$project$Views$sortFromString = function (v) {
 	switch (v) {
-		case 'speed':
+		case 'score':
 			return $author$project$Types$SortChanged(1);
-		case 'name':
+		case 'speed':
 			return $author$project$Types$SortChanged(2);
-		case 'updated':
+		case 'name':
 			return $author$project$Types$SortChanged(3);
+		case 'updated':
+			return $author$project$Types$SortChanged(4);
 		default:
 			return $author$project$Types$SortChanged(0);
 	}
@@ -15128,12 +15479,12 @@ var $author$project$Views$directoryView = F2(
 					return 'Verified Rattle Seeds';
 			}
 		}();
-		var filtered = model.aF ? A2(
+		var filtered = model.aH ? A2(
 			$elm$core$List$filter,
 			function (s) {
-				return !s.bz;
+				return !s.bD;
 			},
-			model.am) : model.am;
+			model.ap) : model.ap;
 		return A2(
 			$elm$html$Html$div,
 			_List_fromArray(
@@ -15247,7 +15598,7 @@ var $author$project$Views$directoryView = F2(
 															_List_fromArray(
 																[
 																	$elm$html$Html$text(
-																	$elm$core$String$fromInt(model.aY.di))
+																	$elm$core$String$fromInt(model.a$.du))
 																]))
 														])),
 													A2(
@@ -15278,7 +15629,7 @@ var $author$project$Views$directoryView = F2(
 															_List_fromArray(
 																[
 																	$elm$html$Html$text(
-																	$elm$core$String$fromInt(model.aY.dl))
+																	$elm$core$String$fromInt(model.a$.dx))
 																]))
 														])),
 													A2(
@@ -15309,7 +15660,7 @@ var $author$project$Views$directoryView = F2(
 															_List_fromArray(
 																[
 																	$elm$html$Html$text(
-																	$elm$core$String$fromInt(model.aY.dn))
+																	$elm$core$String$fromInt(model.a$.dz))
 																]))
 														]))
 												]))
@@ -15370,7 +15721,7 @@ var $author$project$Views$directoryView = F2(
 													_List_fromArray(
 														[
 															$elm$html$Html$Attributes$type_('checkbox'),
-															$elm$html$Html$Attributes$checked(model.aF),
+															$elm$html$Html$Attributes$checked(model.aH),
 															$elm$html$Html$Events$onClick($author$project$Types$ToggleZeroAxiomsOnly)
 														]),
 													_List_Nil),
@@ -15537,8 +15888,19 @@ var $author$project$Views$directoryView = F2(
 															$elm$html$Html$option,
 															_List_fromArray(
 																[
-																	$elm$html$Html$Attributes$value('speed'),
+																	$elm$html$Html$Attributes$value('score'),
 																	$elm$html$Html$Attributes$selected(model.m === 1)
+																]),
+															_List_fromArray(
+																[
+																	$elm$html$Html$text('Highest Quality Score')
+																])),
+															A2(
+															$elm$html$Html$option,
+															_List_fromArray(
+																[
+																	$elm$html$Html$Attributes$value('speed'),
+																	$elm$html$Html$Attributes$selected(model.m === 2)
 																]),
 															_List_fromArray(
 																[
@@ -15549,7 +15911,7 @@ var $author$project$Views$directoryView = F2(
 															_List_fromArray(
 																[
 																	$elm$html$Html$Attributes$value('name'),
-																	$elm$html$Html$Attributes$selected(model.m === 2)
+																	$elm$html$Html$Attributes$selected(model.m === 3)
 																]),
 															_List_fromArray(
 																[
@@ -15560,7 +15922,7 @@ var $author$project$Views$directoryView = F2(
 															_List_fromArray(
 																[
 																	$elm$html$Html$Attributes$value('updated'),
-																	$elm$html$Html$Attributes$selected(model.m === 3)
+																	$elm$html$Html$Attributes$selected(model.m === 4)
 																]),
 															_List_fromArray(
 																[
@@ -15586,7 +15948,7 @@ var $author$project$Views$directoryView = F2(
 										]),
 									A2(
 										$elm$core$List$map,
-										$author$project$Views$fullListRow(model.aQ),
+										$author$project$Views$fullListRow(model.aS),
 										filtered))
 								]))
 						]))
@@ -16685,13 +17047,13 @@ var $author$project$Views$docsView = function (model) {
 							]),
 						_List_fromArray(
 							[
-								A5($author$project$Views$docStep, model.aQ, '1', 'Install maraca and the prebuilt Rattle 0.1.0 + AnTT toolchain', 'Downloads the static `maraca` binary (SHA-256 verified) + pre-checked Rattle 0.1.0 bundle for Linux x86-64 or Apple Silicon macOS. Or skip prebuilts entirely by setting `MARACA_RATTLE_DIR=/path/to/rattle/rattle`.', 'curl -fsSL https://maraca.dev/install.sh | sh'),
-								A5($author$project$Views$docStep, model.aQ, '2', 'Create a new Seed, Program, or AnTT Root', 'Generates `maraca.toml` plus starter source, spec, and proof files. Use `--lib` for a library Seed, `--bin` (default) for a runnable Program, or `--root` for a pure AnTT proof library.', 'maraca new my_wallet --lib && cd my_wallet'),
-								A5($author$project$Views$docStep, model.aQ, '3', 'Add verified dependencies from maraca.dev', 'Fetches and SHA-256 verifies dependencies into `~/.maraca/cache/seeds/`, updates `maraca.lock`, and checks your `[policy]` immediately.', 'maraca add fin_money && maraca add sha256'),
-								A5($author$project$Views$docStep, model.aQ, '4', 'Prove contracts, run tests, and audit dependencies', 'Proves every AnTT obligation (0 axioms, 0 holes), runs all executable tests, enforces your `[policy]`, and prints a Verification Certificate (~2s incremental).', 'maraca shake && maraca audit'),
-								A5($author$project$Views$docStep, model.aQ, '5', 'Install verified Rattle Programs from source', 'Downloads, verifies, compiles natively, and installs executable binaries into `~/.local/bin`.', 'maraca install rattle_frost'),
-								A5($author$project$Views$docStep, model.aQ, '6', 'Benchmark performance & publish hardware-tagged results', 'Runs `benches/bench.rt` natively and prints nanosecond/throughput timings. Pass `--publish` after signing in to attach verified hardware timings to your package page.', 'maraca bench'),
-								A5($author$project$Views$docStep, model.aQ, '7', 'Sign in and publish your verified package to maraca.dev', 'Create an account at `maraca.dev/#/tokens`, mint a scoped `mrc_...` token, log in, and publish. The registry re-verifies your source tarball and transitive deps inside an isolated x86-64 sandbox.', 'maraca login --token mrc_... && maraca publish')
+								A5($author$project$Views$docStep, model.aS, '1', 'Install maraca and the prebuilt Rattle 0.1.0 + AnTT toolchain', 'Downloads the static `maraca` binary (SHA-256 verified) + pre-checked Rattle 0.1.0 bundle for Linux x86-64 or Apple Silicon macOS. Or skip prebuilts entirely by setting `MARACA_RATTLE_DIR=/path/to/rattle/rattle`.', 'curl -fsSL https://maraca.dev/install.sh | sh'),
+								A5($author$project$Views$docStep, model.aS, '2', 'Create a new Seed, Program, or AnTT Root', 'Generates `maraca.toml` plus starter source, spec, and proof files. Use `--lib` for a library Seed, `--bin` (default) for a runnable Program, or `--root` for a pure AnTT proof library.', 'maraca new my_wallet --lib && cd my_wallet'),
+								A5($author$project$Views$docStep, model.aS, '3', 'Add verified dependencies from maraca.dev', 'Fetches and SHA-256 verifies dependencies into `~/.maraca/cache/seeds/`, updates `maraca.lock`, and checks your `[policy]` immediately.', 'maraca add fin_money && maraca add sha256'),
+								A5($author$project$Views$docStep, model.aS, '4', 'Prove contracts, run tests, and audit dependencies', 'Proves every AnTT obligation (0 axioms, 0 holes), runs all executable tests, enforces your `[policy]`, and prints a Verification Certificate (~2s incremental).', 'maraca shake && maraca audit'),
+								A5($author$project$Views$docStep, model.aS, '5', 'Install verified Rattle Programs from source', 'Downloads, verifies, compiles natively, and installs executable binaries into `~/.local/bin`.', 'maraca install rattle_frost'),
+								A5($author$project$Views$docStep, model.aS, '6', 'Benchmark performance & publish hardware-tagged results', 'Runs `benches/bench.rt` natively and prints nanosecond/throughput timings. Pass `--publish` after signing in to attach verified hardware timings to your package page.', 'maraca bench'),
+								A5($author$project$Views$docStep, model.aS, '7', 'Sign in and publish your verified package to maraca.dev', 'Create an account at `maraca.dev/#/tokens`, mint a scoped `mrc_...` token, log in, and publish. The registry re-verifies your source tarball and transitive deps inside an isolated x86-64 sandbox.', 'maraca login --token mrc_... && maraca publish')
 							]))
 					])),
 				A2(
@@ -16771,7 +17133,7 @@ var $author$project$Views$compactRow = function (s) {
 									]),
 								_List_fromArray(
 									[
-										$elm$html$Html$text('v' + s.a3)
+										$elm$html$Html$text('v' + s.a6)
 									])),
 								$author$project$Views$proofInlineSummary(s),
 								$author$project$Views$speedPillSummary(s)
@@ -16784,7 +17146,7 @@ var $author$project$Views$compactRow = function (s) {
 							]),
 						_List_fromArray(
 							[
-								$elm$html$Html$text(s.at)
+								$elm$html$Html$text(s.av)
 							]))
 					])),
 				A2(
@@ -16804,7 +17166,7 @@ var $author$project$Views$compactRow = function (s) {
 						_List_fromArray(
 							[
 								$elm$html$Html$text(
-								(s.aj === 'root') ? ($author$project$Views$formatCount(s.bw) + ' decls') : ($elm$core$String$fromInt(s.bw) + ' tests'))
+								(s.am === 'root') ? ($author$project$Views$formatCount(s.bA) + ' decls') : ($elm$core$String$fromInt(s.bA) + ' tests'))
 							])),
 						A2(
 						$elm$html$Html$span,
@@ -16815,14 +17177,14 @@ var $author$project$Views$compactRow = function (s) {
 						_List_fromArray(
 							[
 								$elm$html$Html$text(
-								$author$project$Views$formatCount(s.ai) + ' dl')
+								$author$project$Views$formatCount(s.al) + ' dl')
 							]))
 					]))
 			]));
 };
 var $author$project$Views$featuredProgramCard = F2(
 	function (copiedCmd, s) {
-		var shortDesc = ($elm$core$String$length(s.at) > 118) ? (A2($elm$core$String$left, 115, s.at) + '…') : s.at;
+		var shortDesc = ($elm$core$String$length(s.av) > 118) ? (A2($elm$core$String$left, 115, s.av) + '…') : s.av;
 		return A2(
 			$elm$html$Html$div,
 			_List_fromArray(
@@ -16909,14 +17271,14 @@ var $author$project$Views$homeSpeedRow = function (item) {
 								$elm$html$Html$Attributes$class('pkg-name'),
 								$elm$html$Html$Attributes$href(
 								$author$project$Views$routeToHash(
-									$author$project$Types$SeedDetail(item.bn))),
+									$author$project$Types$SeedDetail(item.br))),
 								$elm$html$Html$Events$onClick(
 								$author$project$Types$NavigateTo(
-									$author$project$Types$SeedDetail(item.bn)))
+									$author$project$Types$SeedDetail(item.br)))
 							]),
 						_List_fromArray(
 							[
-								$elm$html$Html$text(item.bn)
+								$elm$html$Html$text(item.br)
 							])),
 						A2(
 						$elm$html$Html$span,
@@ -16927,7 +17289,7 @@ var $author$project$Views$homeSpeedRow = function (item) {
 							]),
 						_List_fromArray(
 							[
-								$elm$html$Html$text('v' + item.bo)
+								$elm$html$Html$text('v' + item.bs)
 							]))
 					])),
 				A2(
@@ -16938,7 +17300,7 @@ var $author$project$Views$homeSpeedRow = function (item) {
 					]),
 				_List_fromArray(
 					[
-						$elm$html$Html$text(item.aV)
+						$elm$html$Html$text(item.aX)
 					])),
 				A2(
 				$elm$html$Html$td,
@@ -16950,9 +17312,9 @@ var $author$project$Views$homeSpeedRow = function (item) {
 					[
 						$elm$html$Html$text(
 						_Utils_ap(
-							$author$project$Views$formatLatency(item.a7),
+							$author$project$Views$formatLatency(item.ba),
 							function () {
-								var _v0 = item.bx;
+								var _v0 = item.bB;
 								if (!_v0.$) {
 									var mb = _v0.a;
 									return ' · ' + $author$project$Views$formatThroughput(mb);
@@ -16967,7 +17329,7 @@ var $author$project$Views$homeSpeedRow = function (item) {
 				_List_fromArray(
 					[
 						function () {
-						var _v1 = item.bs;
+						var _v1 = item.bw;
 						if (!_v1.$) {
 							var sx = _v1.a;
 							return A2(
@@ -16980,7 +17342,7 @@ var $author$project$Views$homeSpeedRow = function (item) {
 								_List_fromArray(
 									[
 										$elm$html$Html$text(
-										'⚡ ' + ($author$project$Views$format2(sx) + ('×' + ($elm$core$String$isEmpty(item.aJ) ? '' : (' vs ' + item.aJ)))))
+										'⚡ ' + ($author$project$Views$format2(sx) + ('×' + ($elm$core$String$isEmpty(item.aL) ? '' : (' vs ' + item.aL)))))
 									]));
 						} else {
 							return A2(
@@ -17000,7 +17362,7 @@ var $author$project$Views$homeSpeedRow = function (item) {
 };
 var $author$project$Types$FilterByKeyword = F2(
 	function (a, b) {
-		return {$: 17, a: a, b: b};
+		return {$: 18, a: a, b: b};
 	});
 var $author$project$Views$topicTile = F3(
 	function (targetRoute, kw, desc) {
@@ -17041,16 +17403,16 @@ var $author$project$Views$homeView = function (model) {
 	var rootLibs = A2(
 		$elm$core$List$filter,
 		function (s) {
-			return s.aj === 'root';
+			return s.am === 'root';
 		},
-		model.aH);
+		model.aJ);
 	var programSeeds = A2(
 		$elm$core$List$filter,
 		function (s) {
-			return s.aj === 'bin';
+			return s.am === 'bin';
 		},
-		model.aH);
-	var h = model.aY;
+		model.aJ);
+	var h = model.a$;
 	var featuredNames = _List_fromArray(
 		['vhs_rattle', 'pbr_rattle', 'markitdown_rattle', 'moviepy_rattle', 'merm', 'maraca_planner', 'rattle_mlkem', 'rattle_serve', 'velocity']);
 	var featuredPrograms = A2(
@@ -17071,9 +17433,9 @@ var $author$project$Views$homeView = function (model) {
 	var codeSeeds = A2(
 		$elm$core$List$filter,
 		function (s) {
-			return s.aj === 'lib';
+			return s.am === 'lib';
 		},
-		model.aH);
+		model.aJ);
 	return A2(
 		$elm$html$Html$div,
 		_List_Nil,
@@ -17161,7 +17523,7 @@ var $author$project$Views$homeView = function (model) {
 													[
 														$elm$html$Html$text('1. Download maraca + Rattle 0.1.0 (x86-64 Linux · macOS Apple Silicon)')
 													])),
-												A2($author$project$Views$copySnippet, model.aQ, 'curl -fsSL https://maraca.dev/install.sh | sh'),
+												A2($author$project$Views$copySnippet, model.aS, 'curl -fsSL https://maraca.dev/install.sh | sh'),
 												A2(
 												$elm$html$Html$div,
 												_List_fromArray(
@@ -17407,7 +17769,7 @@ var $author$project$Views$homeView = function (model) {
 										_List_fromArray(
 											[
 												$elm$html$Html$text(
-												$elm$core$String$fromInt(h.di))
+												$elm$core$String$fromInt(h.du))
 											])),
 										$elm$html$Html$text(' Seeds (libraries)')
 									])),
@@ -17438,7 +17800,7 @@ var $author$project$Views$homeView = function (model) {
 										_List_fromArray(
 											[
 												$elm$html$Html$text(
-												$elm$core$String$fromInt(h.dl))
+												$elm$core$String$fromInt(h.dx))
 											])),
 										$elm$html$Html$text(' Programs (maraca install)')
 									])),
@@ -17469,7 +17831,7 @@ var $author$project$Views$homeView = function (model) {
 										_List_fromArray(
 											[
 												$elm$html$Html$text(
-												$elm$core$String$fromInt(h.dn))
+												$elm$core$String$fromInt(h.dz))
 											])),
 										$elm$html$Html$text(' AnTT Roots')
 									])),
@@ -17497,7 +17859,7 @@ var $author$project$Views$homeView = function (model) {
 										_List_fromArray(
 											[
 												$elm$html$Html$text(
-												$elm$core$String$fromInt(h.dD) + ('/' + $elm$core$String$fromInt(h.dp)))
+												$elm$core$String$fromInt(h.dO) + ('/' + $elm$core$String$fromInt(h.dB)))
 											])),
 										$elm$html$Html$text(' Verified Together')
 									])),
@@ -17525,7 +17887,7 @@ var $author$project$Views$homeView = function (model) {
 										_List_fromArray(
 											[
 												$elm$html$Html$text(
-												$author$project$Views$formatCount(h.dj))
+												$author$project$Views$formatCount(h.dv))
 											])),
 										$elm$html$Html$text(' downloads')
 									]))
@@ -17591,11 +17953,11 @@ var $author$project$Views$homeView = function (model) {
 									]),
 								A2(
 									$elm$core$List$map,
-									$author$project$Views$featuredProgramCard(model.aQ),
+									$author$project$Views$featuredProgramCard(model.aS),
 									featuredPrograms))
 							])),
 						function () {
-						var _v0 = model.a4;
+						var _v0 = model.a7;
 						if (!_v0.$) {
 							var lb = _v0.a;
 							var topFast = A2(
@@ -17604,9 +17966,9 @@ var $author$project$Views$homeView = function (model) {
 								A2(
 									$elm$core$List$filter,
 									function (e) {
-										return !_Utils_eq(e.bs, $elm$core$Maybe$Nothing);
+										return !_Utils_eq(e.bw, $elm$core$Maybe$Nothing);
 									},
-									lb.au));
+									lb.aw));
 							return $elm$core$List$isEmpty(topFast) ? $elm$html$Html$text('') : A2(
 								$elm$html$Html$div,
 								_List_fromArray(
@@ -17633,7 +17995,7 @@ var $author$project$Views$homeView = function (model) {
 												_List_fromArray(
 													[
 														$elm$html$Html$text(
-														'⚡ Speed Benchmarks — ' + ($elm$core$String$fromInt(lb.cg) + ' Formally Verified Seeds Faster Than or Matching Rust & C'))
+														'⚡ Speed Benchmarks — ' + ($elm$core$String$fromInt(lb.co) + ' Formally Verified Seeds Faster Than or Matching Rust & C'))
 													])),
 												A2(
 												$elm$html$Html$a,
@@ -17647,7 +18009,7 @@ var $author$project$Views$homeView = function (model) {
 												_List_fromArray(
 													[
 														$elm$html$Html$text(
-														'Full leaderboard (' + ($elm$core$String$fromInt(lb.bP) + ' seeds) →'))
+														'Full leaderboard (' + ($elm$core$String$fromInt(lb.bV) + ' seeds) →'))
 													]))
 											])),
 										A2(
@@ -18949,15 +19311,15 @@ var $author$project$Views$homeView = function (model) {
 };
 var $author$project$Views$toolchainCard = F2(
 	function (copiedCmd, t) {
-		var repoUrl = (!$elm$core$String$isEmpty(t.c3)) ? t.c3 : ((!$elm$core$String$isEmpty(t.cf)) ? t.cf : 'https://github.com/anthropics/rattle');
-		var isWasmProved = t.df === 'wasm32-proved';
-		var isWasm = (t.bS === 'wasm-backend') || A2($elm$core$String$startsWith, 'wasm32-', t.df);
-		var isSource = (t.bS === 'source') && $elm$core$String$isEmpty(t.bM);
-		var isPreview = A2($elm$core$String$contains, 'preview', t.ao) || A2($elm$core$String$contains, 'rattle-foundation', t.c3);
-		var isMaracaInstallablePreview = isPreview && ((t.df === 'x86_64-linux') && A2($elm$core$String$endsWith, '.tar.xz', t.cf));
-		var isMacArm = t.df === 'aarch64-darwin';
-		var extLabel = A2($elm$core$String$endsWith, '.tar.xz', t.cf) ? '.tar.xz' : (A2($elm$core$String$endsWith, '.tar.gz', t.cf) ? '.tar.gz' : (A2($elm$core$String$endsWith, '.zip', t.cf) ? '.zip' : '.tar.zst'));
-		var cmd = isMaracaInstallablePreview ? ('maraca toolchain install ' + t.ao) : ((isPreview && (!$elm$core$String$isEmpty(t.cf))) ? ('curl -fsSLO ' + t.cf) : (isWasm ? ('maraca toolchain install ' + (t.ao + (' --target ' + t.df))) : (isMacArm ? ('maraca toolchain install ' + (t.ao + ' --target aarch64-darwin')) : ('maraca toolchain install ' + t.ao))));
+		var repoUrl = (!$elm$core$String$isEmpty(t.de)) ? t.de : ((!$elm$core$String$isEmpty(t.cn)) ? t.cn : 'https://github.com/anthropics/rattle');
+		var isWasmProved = t.dr === 'wasm32-proved';
+		var isWasm = (t.bY === 'wasm-backend') || A2($elm$core$String$startsWith, 'wasm32-', t.dr);
+		var isSource = (t.bY === 'source') && $elm$core$String$isEmpty(t.bR);
+		var isPreview = A2($elm$core$String$contains, 'preview', t.ae) || A2($elm$core$String$contains, 'rattle-foundation', t.de);
+		var isMaracaInstallablePreview = isPreview && ((t.dr === 'x86_64-linux') && A2($elm$core$String$endsWith, '.tar.xz', t.cn));
+		var isMacArm = t.dr === 'aarch64-darwin';
+		var extLabel = A2($elm$core$String$endsWith, '.tar.xz', t.cn) ? '.tar.xz' : (A2($elm$core$String$endsWith, '.tar.gz', t.cn) ? '.tar.gz' : (A2($elm$core$String$endsWith, '.zip', t.cn) ? '.zip' : '.tar.zst'));
+		var cmd = isMaracaInstallablePreview ? ('maraca toolchain install ' + t.ae) : ((isPreview && (!$elm$core$String$isEmpty(t.cn))) ? ('curl -fsSLO ' + t.cn) : (isWasm ? ('maraca toolchain install ' + (t.ae + (' --target ' + t.dr))) : (isMacArm ? ('maraca toolchain install ' + (t.ae + ' --target aarch64-darwin')) : ('maraca toolchain install ' + t.ae))));
 		return A2(
 			$elm$html$Html$div,
 			_List_fromArray(
@@ -18990,7 +19352,7 @@ var $author$project$Views$toolchainCard = F2(
 										]),
 									_List_fromArray(
 										[
-											$elm$html$Html$text('rattle ' + t.ao)
+											$elm$html$Html$text('rattle ' + t.ae)
 										])),
 									A2(
 									$elm$html$Html$span,
@@ -19001,7 +19363,7 @@ var $author$project$Views$toolchainCard = F2(
 										]),
 									_List_fromArray(
 										[
-											$elm$html$Html$text(t.df)
+											$elm$html$Html$text(t.dr)
 										])),
 									isPreview ? A2(
 									$elm$html$Html$span,
@@ -19049,7 +19411,7 @@ var $author$project$Views$toolchainCard = F2(
 										[
 											$elm$html$Html$text('Zero External Deps')
 										]))))),
-									(t.br > 0) ? A2(
+									(t.bv > 0) ? A2(
 									$elm$html$Html$span,
 									_List_fromArray(
 										[
@@ -19058,7 +19420,7 @@ var $author$project$Views$toolchainCard = F2(
 									_List_fromArray(
 										[
 											$elm$html$Html$text(
-											$author$project$Views$formatBytes(t.br))
+											$author$project$Views$formatBytes(t.bv))
 										])) : $elm$html$Html$text('')
 								])),
 							A2(
@@ -19092,14 +19454,14 @@ var $author$project$Views$toolchainCard = F2(
 									_List_fromArray(
 										[
 											$elm$html$Html$text(
-											$author$project$Views$formatCount(t.ai) + (' downloads · ' + $author$project$Views$shortTimestamp(t.bf)))
+											$author$project$Views$formatCount(t.al) + (' downloads · ' + $author$project$Views$shortTimestamp(t.bi)))
 										])),
 									A2(
 									$elm$html$Html$a,
 									_List_fromArray(
 										[
 											$elm$html$Html$Attributes$class('btn-gold-sm'),
-											$elm$html$Html$Attributes$href(t.ca),
+											$elm$html$Html$Attributes$href(t.ch),
 											$elm$html$Html$Attributes$target('_blank')
 										]),
 									_List_fromArray(
@@ -19108,7 +19470,7 @@ var $author$project$Views$toolchainCard = F2(
 										]))
 								]))
 						])),
-					(!$elm$core$String$isEmpty(t.b6)) ? A2(
+					(!$elm$core$String$isEmpty(t.cc)) ? A2(
 					$elm$html$Html$div,
 					_List_fromArray(
 						[
@@ -19124,7 +19486,7 @@ var $author$project$Views$toolchainCard = F2(
 									[
 										$elm$html$Html$text('Attribution: ')
 									])),
-								$elm$html$Html$text(t.b6),
+								$elm$html$Html$text(t.cc),
 								$elm$html$Html$text(' · '),
 								A2(
 								$elm$html$Html$a,
@@ -19138,14 +19500,14 @@ var $author$project$Views$toolchainCard = F2(
 										$elm$html$Html$text(repoUrl + ' ↗')
 									]))
 							]),
-						(isPreview && (!$elm$core$String$isEmpty(t.cf))) ? _List_fromArray(
+						(isPreview && (!$elm$core$String$isEmpty(t.cn))) ? _List_fromArray(
 							[
 								$elm$html$Html$text(' · '),
 								A2(
 								$elm$html$Html$a,
 								_List_fromArray(
 									[
-										$elm$html$Html$Attributes$href(t.cf),
+										$elm$html$Html$Attributes$href(t.cn),
 										$elm$html$Html$Attributes$target('_blank')
 									]),
 								_List_fromArray(
@@ -19154,7 +19516,7 @@ var $author$project$Views$toolchainCard = F2(
 									]))
 							]) : _List_Nil)) : $elm$html$Html$text(''),
 					A2($author$project$Views$copySnippet, copiedCmd, cmd),
-					(!$elm$core$String$isEmpty(t.bT)) ? A2(
+					(!$elm$core$String$isEmpty(t.bZ)) ? A2(
 					$elm$html$Html$div,
 					_List_fromArray(
 						[
@@ -19169,7 +19531,7 @@ var $author$project$Views$toolchainCard = F2(
 								[
 									$elm$html$Html$text('Security & proof scope: ')
 								])),
-							$elm$html$Html$text(t.bT)
+							$elm$html$Html$text(t.bZ)
 						])) : $elm$html$Html$text(''),
 					isSource ? $elm$html$Html$text('') : A2(
 					$elm$html$Html$div,
@@ -19179,7 +19541,7 @@ var $author$project$Views$toolchainCard = F2(
 						]),
 					_List_fromArray(
 						[
-							$elm$core$String$isEmpty(t.cO) ? $elm$html$Html$text('') : A2(
+							$elm$core$String$isEmpty(t.cZ) ? $elm$html$Html$text('') : A2(
 							$elm$html$Html$div,
 							_List_fromArray(
 								[
@@ -19206,10 +19568,10 @@ var $author$project$Views$toolchainCard = F2(
 										]),
 									_List_fromArray(
 										[
-											$elm$html$Html$text(t.cO)
+											$elm$html$Html$text(t.cZ)
 										]))
 								])),
-							($elm$core$String$isEmpty(t.bL) || _Utils_eq(t.bL, t.bM)) ? $elm$html$Html$text('') : A2(
+							($elm$core$String$isEmpty(t.bQ) || _Utils_eq(t.bQ, t.bR)) ? $elm$html$Html$text('') : A2(
 							$elm$html$Html$div,
 							_List_fromArray(
 								[
@@ -19236,7 +19598,7 @@ var $author$project$Views$toolchainCard = F2(
 										]),
 									_List_fromArray(
 										[
-											$elm$html$Html$text(t.bL)
+											$elm$html$Html$text(t.bQ)
 										]))
 								])),
 							A2(
@@ -19265,7 +19627,7 @@ var $author$project$Views$toolchainCard = F2(
 										]),
 									_List_fromArray(
 										[
-											$elm$html$Html$text(t.bM)
+											$elm$html$Html$text(t.bR)
 										]))
 								]))
 						]))
@@ -19322,7 +19684,7 @@ var $author$project$Views$toolchainsView = function (model) {
 							]))
 					])),
 				function () {
-				if ($elm$core$List$isEmpty(model.aE)) {
+				if ($elm$core$List$isEmpty(model.aG)) {
 					return A2(
 						$elm$html$Html$div,
 						_List_fromArray(
@@ -19335,37 +19697,37 @@ var $author$project$Views$toolchainsView = function (model) {
 							]));
 				} else {
 					var isWasmTc = function (t) {
-						return (t.bS === 'wasm-backend') || A2($elm$core$String$startsWith, 'wasm32-', t.df);
+						return (t.bY === 'wasm-backend') || A2($elm$core$String$startsWith, 'wasm32-', t.dr);
 					};
 					var ordered = _Utils_ap(
 						A2(
 							$elm$core$List$filter,
 							function (t) {
-								return (!A2($elm$core$String$contains, 'preview', t.ao)) && (!isWasmTc(t));
+								return (!A2($elm$core$String$contains, 'preview', t.ae)) && (!isWasmTc(t));
 							},
-							model.aE),
+							model.aG),
 						_Utils_ap(
 							A2(
 								$elm$core$List$filter,
 								function (t) {
-									return A2($elm$core$String$contains, 'preview.2', t.ao) && (t.df === 'x86_64-linux');
+									return A2($elm$core$String$contains, 'preview.2', t.ae) && (t.dr === 'x86_64-linux');
 								},
-								model.aE),
+								model.aG),
 							_Utils_ap(
-								A2($elm$core$List$filter, isWasmTc, model.aE),
+								A2($elm$core$List$filter, isWasmTc, model.aG),
 								_Utils_ap(
 									A2(
 										$elm$core$List$filter,
 										function (t) {
-											return A2($elm$core$String$contains, 'preview.2', t.ao) && (t.df !== 'x86_64-linux');
+											return A2($elm$core$String$contains, 'preview.2', t.ae) && (t.dr !== 'x86_64-linux');
 										},
-										model.aE),
+										model.aG),
 									A2(
 										$elm$core$List$filter,
 										function (t) {
-											return A2($elm$core$String$contains, 'preview', t.ao) && (!A2($elm$core$String$contains, 'preview.2', t.ao));
+											return A2($elm$core$String$contains, 'preview', t.ae) && (!A2($elm$core$String$contains, 'preview.2', t.ae));
 										},
-										model.aE)))));
+										model.aG)))));
 					return A2(
 						$elm$html$Html$div,
 						_List_fromArray(
@@ -19374,7 +19736,7 @@ var $author$project$Views$toolchainsView = function (model) {
 							]),
 						A2(
 							$elm$core$List$map,
-							$author$project$Views$toolchainCard(model.aQ),
+							$author$project$Views$toolchainCard(model.aS),
 							ordered));
 				}
 			}()
@@ -19416,7 +19778,7 @@ var $author$project$Views$transparencyLogView = function (model) {
 							]))
 					])),
 				function () {
-				var _v0 = model.bA;
+				var _v0 = model.bE;
 				if (_v0.$ === 1) {
 					return A2(
 						$elm$html$Html$div,
@@ -19430,7 +19792,7 @@ var $author$project$Views$transparencyLogView = function (model) {
 							]));
 				} else {
 					var logData = _v0.a;
-					var cp = logData.bW;
+					var cp = logData.b0;
 					return A2(
 						$elm$html$Html$div,
 						_List_Nil,
@@ -19478,7 +19840,7 @@ var $author$project$Views$transparencyLogView = function (model) {
 												_List_fromArray(
 													[
 														$elm$html$Html$text(
-														'✓ ' + ($elm$core$String$fromInt(cp.dq) + (' immutable entries · Key ' + cp.cr)))
+														'✓ ' + ($elm$core$String$fromInt(cp.dC) + (' immutable entries · Key ' + cp.cz)))
 													]))
 											])),
 										A2(
@@ -19514,7 +19876,7 @@ var $author$project$Views$transparencyLogView = function (model) {
 														_List_Nil,
 														_List_fromArray(
 															[
-																$elm$html$Html$text(cp.cF)
+																$elm$html$Html$text(cp.cQ)
 															]))
 													])),
 												A2(
@@ -19532,6 +19894,34 @@ var $author$project$Views$transparencyLogView = function (model) {
 														_List_fromArray(
 															[
 																$elm$html$Html$text('RFC 6962 Merkle Root (SHA-256)')
+															])),
+														A2(
+														$elm$html$Html$code,
+														_List_fromArray(
+															[
+																$elm$html$Html$Attributes$title(cp.c6)
+															]),
+														_List_fromArray(
+															[
+																$elm$html$Html$text(
+																$author$project$Views$shortHash(cp.c6))
+															]))
+													])),
+												A2(
+												$elm$html$Html$div,
+												_List_Nil,
+												_List_fromArray(
+													[
+														A2(
+														$elm$html$Html$div,
+														_List_fromArray(
+															[
+																A2($elm$html$Html$Attributes$style, 'color', 'var(--muted)'),
+																A2($elm$html$Html$Attributes$style, 'font-size', '0.8rem')
+															]),
+														_List_fromArray(
+															[
+																$elm$html$Html$text('Ed25519 Public Key')
 															])),
 														A2(
 														$elm$html$Html$code,
@@ -19559,46 +19949,18 @@ var $author$project$Views$transparencyLogView = function (model) {
 															]),
 														_List_fromArray(
 															[
-																$elm$html$Html$text('Ed25519 Public Key')
-															])),
-														A2(
-														$elm$html$Html$code,
-														_List_fromArray(
-															[
-																$elm$html$Html$Attributes$title(cp.cL)
-															]),
-														_List_fromArray(
-															[
-																$elm$html$Html$text(
-																$author$project$Views$shortHash(cp.cL))
-															]))
-													])),
-												A2(
-												$elm$html$Html$div,
-												_List_Nil,
-												_List_fromArray(
-													[
-														A2(
-														$elm$html$Html$div,
-														_List_fromArray(
-															[
-																A2($elm$html$Html$Attributes$style, 'color', 'var(--muted)'),
-																A2($elm$html$Html$Attributes$style, 'font-size', '0.8rem')
-															]),
-														_List_fromArray(
-															[
 																$elm$html$Html$text('Ed25519 Signature')
 															])),
 														A2(
 														$elm$html$Html$code,
 														_List_fromArray(
 															[
-																$elm$html$Html$Attributes$title(cp.c1)
+																$elm$html$Html$Attributes$title(cp.dc)
 															]),
 														_List_fromArray(
 															[
 																$elm$html$Html$text(
-																$author$project$Views$shortHash(cp.c1))
+																$author$project$Views$shortHash(cp.dc))
 															]))
 													]))
 											])),
@@ -19622,7 +19984,7 @@ var $author$project$Views$transparencyLogView = function (model) {
 													[
 														$elm$html$Html$text('Verify your lockfile\'s Ed25519 checkpoint and RFC 6962 Merkle inclusion proofs locally:')
 													])),
-												A2($author$project$Views$copySnippet, model.aQ, 'maraca verify-log')
+												A2($author$project$Views$copySnippet, model.aS, 'maraca verify-log')
 											])),
 										A2(
 										$elm$html$Html$div,
@@ -19735,7 +20097,7 @@ var $author$project$Views$transparencyLogView = function (model) {
 															[
 																$elm$html$Html$text('1. Link GitHub repo & generate OIDC workflow')
 															])),
-														A2($author$project$Views$copySnippet, model.aQ, 'maraca init --ci && maraca trust add my_seed --repo owner/repo')
+														A2($author$project$Views$copySnippet, model.aS, 'maraca init --ci && maraca trust add my_seed --repo owner/repo')
 													])),
 												A2(
 												$elm$html$Html$div,
@@ -19754,7 +20116,7 @@ var $author$project$Views$transparencyLogView = function (model) {
 															[
 																$elm$html$Html$text('2. Enforce 72h supply-chain cooldown on add')
 															])),
-														A2($author$project$Views$copySnippet, model.aQ, 'maraca add my_seed --cooldown 72')
+														A2($author$project$Views$copySnippet, model.aS, 'maraca add my_seed --cooldown 72')
 													]))
 											]))
 									])),
@@ -19779,7 +20141,7 @@ var $author$project$Views$transparencyLogView = function (model) {
 											[
 												$elm$html$Html$text(
 												'Recent Log Entries (showing ' + ($elm$core$String$fromInt(
-													$elm$core$List$length(logData.au)) + (' of ' + ($elm$core$String$fromInt(logData.dh) + ')'))))
+													$elm$core$List$length(logData.aw)) + (' of ' + ($elm$core$String$fromInt(logData.dt) + ')'))))
 											])),
 										A2(
 										$elm$html$Html$table,
@@ -19905,7 +20267,7 @@ var $author$project$Views$transparencyLogView = function (model) {
 																			_List_fromArray(
 																				[
 																					$elm$html$Html$text(
-																					$elm$core$String$fromInt(e.c_))
+																					$elm$core$String$fromInt(e.c9))
 																				]))
 																		])),
 																	A2(
@@ -19921,11 +20283,11 @@ var $author$project$Views$transparencyLogView = function (model) {
 																			_List_fromArray(
 																				[
 																					$elm$html$Html$Attributes$class(
-																					(e.aj === 'publish') ? 'kind-pill kind-lib' : ((e.aj === 'toolchain') ? 'kind-pill kind-root' : 'kind-pill kind-bin'))
+																					(e.am === 'publish') ? 'kind-pill kind-lib' : ((e.am === 'toolchain') ? 'kind-pill kind-root' : 'kind-pill kind-bin'))
 																				]),
 																			_List_fromArray(
 																				[
-																					$elm$html$Html$text(e.aj)
+																					$elm$html$Html$text(e.am)
 																				]))
 																		])),
 																	A2(
@@ -19936,19 +20298,19 @@ var $author$project$Views$transparencyLogView = function (model) {
 																		]),
 																	_List_fromArray(
 																		[
-																			(e.aj === 'publish') ? A2(
+																			(e.am === 'publish') ? A2(
 																			$elm$html$Html$a,
 																			_List_fromArray(
 																				[
-																					$elm$html$Html$Attributes$href('#/seeds/' + e.dc),
+																					$elm$html$Html$Attributes$href('#/seeds/' + e.dn),
 																					$elm$html$Html$Events$onClick(
 																					$author$project$Types$NavigateTo(
-																						$author$project$Types$SeedDetail(e.dc)))
+																						$author$project$Types$SeedDetail(e.dn)))
 																				]),
 																			_List_fromArray(
 																				[
-																					$elm$html$Html$text(e.dc + ('@' + e.ao))
-																				])) : $elm$html$Html$text(e.dc + ('@' + e.ao))
+																					$elm$html$Html$text(e.dn + ('@' + e.ae))
+																				])) : $elm$html$Html$text(e.dn + ('@' + e.ae))
 																		])),
 																	A2(
 																	$elm$html$Html$td,
@@ -19958,7 +20320,7 @@ var $author$project$Views$transparencyLogView = function (model) {
 																		]),
 																	_List_fromArray(
 																		[
-																			$elm$html$Html$text(e.bJ)
+																			$elm$html$Html$text(e.bO)
 																		])),
 																	A2(
 																	$elm$html$Html$td,
@@ -19972,12 +20334,12 @@ var $author$project$Views$transparencyLogView = function (model) {
 																			$elm$html$Html$code,
 																			_List_fromArray(
 																				[
-																					$elm$html$Html$Attributes$title(e.c0)
+																					$elm$html$Html$Attributes$title(e.db)
 																				]),
 																			_List_fromArray(
 																				[
 																					$elm$html$Html$text(
-																					$elm$core$String$isEmpty(e.c0) ? '—' : $author$project$Views$shortHash(e.c0))
+																					$elm$core$String$isEmpty(e.db) ? '—' : $author$project$Views$shortHash(e.db))
 																				]))
 																		])),
 																	A2(
@@ -19990,7 +20352,7 @@ var $author$project$Views$transparencyLogView = function (model) {
 																	_List_fromArray(
 																		[
 																			$elm$html$Html$text(
-																			$author$project$Views$shortTimestamp(e.dr))
+																			$author$project$Views$shortTimestamp(e.dD))
 																		])),
 																	A2(
 																	$elm$html$Html$td,
@@ -20005,7 +20367,7 @@ var $author$project$Views$transparencyLogView = function (model) {
 																			_List_fromArray(
 																				[
 																					$elm$html$Html$Attributes$href(
-																					'/api/v1/log/entries/' + $elm$core$String$fromInt(e.c_)),
+																					'/api/v1/log/entries/' + $elm$core$String$fromInt(e.c9)),
 																					$elm$html$Html$Attributes$target('_blank')
 																				]),
 																			_List_fromArray(
@@ -20015,7 +20377,7 @@ var $author$project$Views$transparencyLogView = function (model) {
 																		]))
 																]));
 													},
-													logData.au))
+													logData.aw))
 											]))
 									]))
 							]));
@@ -20037,7 +20399,7 @@ var $author$project$Views$pageView = function (model) {
 		case 4:
 			return A2($author$project$Views$directoryView, 2, model);
 		case 5:
-			var _v1 = model.X;
+			var _v1 = model.Y;
 			switch (_v1.$) {
 				case 3:
 					var d = _v1.a;
@@ -20114,9 +20476,9 @@ var $author$project$Views$pageView = function (model) {
 	}
 };
 var $author$project$Types$QueryChanged = function (a) {
-	return {$: 12, a: a};
+	return {$: 13, a: a};
 };
-var $author$project$Types$SubmitSearch = {$: 13};
+var $author$project$Types$SubmitSearch = {$: 14};
 var $elm$html$Html$header = _VirtualDom_node('header');
 var $elm$html$Html$nav = _VirtualDom_node('nav');
 var $author$project$Views$topLink = F3(
@@ -20255,7 +20617,7 @@ var $author$project$Views$topHeader = function (model) {
 										$elm$html$Html$text('GitHub ↗')
 									])),
 								function () {
-								var _v0 = model.ag;
+								var _v0 = model.aj;
 								if (!_v0.$) {
 									var user = _v0.a;
 									return A2(
@@ -20270,7 +20632,7 @@ var $author$project$Views$topHeader = function (model) {
 											]),
 										_List_fromArray(
 											[
-												$elm$html$Html$text('@' + user.bB)
+												$elm$html$Html$text('@' + user.bF)
 											]));
 								} else {
 									return A2(
@@ -20325,7 +20687,7 @@ var $author$project$Main$viewDocument = function (model) {
 					[
 						$elm$html$Html$text('Loading maraca.dev...')
 					]),
-				aD: 'maraca.dev — Rattle Package & Proof Registry'
+				aF: 'maraca.dev — Rattle Package & Proof Registry'
 			};
 		case 1:
 			return {
@@ -20333,7 +20695,7 @@ var $author$project$Main$viewDocument = function (model) {
 					[
 						$elm$html$Html$text('Failed to load registry.')
 					]),
-				aD: 'maraca.dev — Rattle Package & Proof Registry'
+				aF: 'maraca.dev — Rattle Package & Proof Registry'
 			};
 		default:
 			var data = model.b;
@@ -20342,7 +20704,7 @@ var $author$project$Main$viewDocument = function (model) {
 					[
 						$author$project$Views$view(data)
 					]),
-				aD: function () {
+				aF: function () {
 					var _v1 = data.i;
 					switch (_v1.$) {
 						case 0:
@@ -20373,13 +20735,13 @@ var $author$project$Main$viewDocument = function (model) {
 };
 var $author$project$Main$main = $elm$browser$Browser$application(
 	{
-		cq: $author$project$Main$init,
-		cB: $author$project$Types$UrlChanged,
-		cC: $author$project$Types$ClickedLink,
-		dd: function (_v0) {
+		cy: $author$project$Main$init,
+		cM: $author$project$Types$UrlChanged,
+		cN: $author$project$Types$ClickedLink,
+		$7: function (_v0) {
 			return $author$project$Main$copyDone($author$project$Types$CopyDone);
 		},
-		dw: $author$project$Main$update,
-		dG: $author$project$Main$viewDocument
+		dI: $author$project$Main$update,
+		dR: $author$project$Main$viewDocument
 	});
 _Platform_export({'Main':{'init':$author$project$Main$main($elm$json$Json$Decode$string)(0)}});}(this));

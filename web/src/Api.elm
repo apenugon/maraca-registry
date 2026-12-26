@@ -7,6 +7,7 @@ module Api exposing
     , fetchSeedBenchmarks
     , fetchSeedDetail
     , fetchSeedInterface
+    , fetchSeedScore
     , fetchSeeds
     , fetchTokens
     , fetchToolchains
@@ -72,6 +73,9 @@ searchQuery q verifiedOnly keyword kind sort =
             case sort of
                 ByDownloads ->
                     "downloads"
+
+                ByScore ->
+                    "score"
 
                 BySpeed ->
                     "speed"
@@ -152,6 +156,14 @@ fetchSeedBenchmarks name toMsg =
     Http.get
         { url = apiUrl [ "seeds", name, "benchmarks" ] []
         , expect = Http.expectJson toMsg benchmarksResponseDecoder
+        }
+
+
+fetchSeedScore : String -> (Result Http.Error SeedScoreData -> msg) -> Cmd msg
+fetchSeedScore name toMsg =
+    Http.get
+        { url = apiUrl [ "seeds", name, "score" ] []
+        , expect = Http.expectJson toMsg seedScoreDecoder
         }
 
 
