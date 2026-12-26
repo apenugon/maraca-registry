@@ -19,6 +19,7 @@ pub mod oidc;
 pub mod oracle;
 pub mod rattle_guard;
 pub mod rattle_index;
+pub mod score;
 pub mod seo;
 pub mod spec_strength;
 pub mod storage;
@@ -193,6 +194,7 @@ pub fn build_app_with_verifier(
         .route("/api/v1/tokens/:id", delete(handlers::revoke_token))
         // Seeds & Roots
         .route("/api/v1/seeds", get(handlers::list_seeds))
+        .route("/api/v1/rankings", get(handlers::rankings))
         .route(
             "/api/v1/seeds/publish",
             put(handlers::publish_seed).layer(DefaultBodyLimit::max(512 * 1024 * 1024)),
@@ -200,6 +202,10 @@ pub fn build_app_with_verifier(
         .route(
             "/api/v1/seeds/:name",
             get(handlers::seed_detail).delete(handlers::delete_seed),
+        )
+        .route(
+            "/api/v1/seeds/:name/score",
+            get(handlers::seed_score),
         )
         .route(
             "/api/v1/seeds/:name/interface",

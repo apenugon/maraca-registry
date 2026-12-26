@@ -1624,7 +1624,74 @@ async fn hosted_remote_mcp_streamable_http_endpoint() {
         .unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
     let tools_json: serde_json::Value = serde_json::from_str(&body_string(resp).await).unwrap();
-    assert_eq!(tools_json["result"]["tools"].as_array().unwrap().len(), 7);
+    assert_eq!(tools_json["result"]["tools"].as_array().unwrap().len(), 9);
+
+    // 3b. REST /api/v1/seeds/:name/score and /api/v1/rankings
+    let (st, score_json) = get_json(app.clone(), "/api/v1/seeds/mcp_demo/score").await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(score_json["seed"], "mcp_demo");
+    assert_eq!(score_json["max_score"], 100);
+    assert!(score_json["score"].as_u64().is_some());
+    assert!(score_json["dimensions"]["verification"]["max"] == 45);
+
+    let (st, rank_json) = get_json(app.clone(), "/api/v1/rankings?sort=score&limit=10").await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(rank_json["total"], 1);
+    assert_eq!(rank_json["rankings"][0]["name"], "mcp_demo");
+    assert_eq!(rank_json["rankings"][0]["rank"], 1);
+
+    // 3c. POST /mcp tools/call maraca_get_score & maraca_rankings
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::post("/mcp")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::json!({
+                        "jsonrpc": "2.0",
+                        "id": 21,
+                        "method": "tools/call",
+                        "params": {
+                            "name": "maraca_get_score",
+                            "arguments": { "name": "mcp_demo" }
+                        }
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let sc_mcp: serde_json::Value = serde_json::from_str(&body_string(resp).await).unwrap();
+    assert_eq!(sc_mcp["result"]["isError"], false);
+    assert_eq!(sc_mcp["result"]["structuredContent"]["score"]["seed"], "mcp_demo");
+
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::post("/mcp")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::json!({
+                        "jsonrpc": "2.0",
+                        "id": 22,
+                        "method": "tools/call",
+                        "params": {
+                            "name": "maraca_rankings",
+                            "arguments": { "sort": "score", "limit": 5 }
+                        }
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let rk_mcp: serde_json::Value = serde_json::from_str(&body_string(resp).await).unwrap();
+    assert_eq!(rk_mcp["result"]["isError"], false);
+    assert_eq!(rk_mcp["result"]["structuredContent"]["total_matched"], 1);
 
     // 4. POST /mcp tools/call maraca_search_seeds & rewrite_get_target
     let resp = app

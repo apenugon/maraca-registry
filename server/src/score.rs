@@ -1,0 +1,330 @@
+//! Deterministic Verification-First Quality Score (0-100) for Rattle Seeds.
+//!
+//! Every score is computed purely from machine-checked verification metadata,
+//! independent static/contract audits (Couplet, rattle-guard), testing/mutation/
+//! benchmark rigor, and ecosystem metadata — with full transparent breakdowns.
+
+use serde::{Deserialize, Serialize};
+
+use crate::models::{ClosureVerification, Seed};
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ScoreDimension {
+    pub score: u8,
+    pub max: u8,
+    pub level: String,
+    pub summary: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ScoreDimensions {
+    pub verification: ScoreDimension,
+    pub audit: ScoreDimension,
+    pub rigor: ScoreDimension,
+    pub ecosystem: ScoreDimension,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SeedScore {
+    pub seed: String,
+    pub version: String,
+    pub score: u8,
+    pub max_score: u8,
+    pub grade: String,
+    pub proof_tier: String,
+    pub dimensions: ScoreDimensions,
+}
+
+pub fn grade_for(score: u8) -> &'static str {
+    match score {
+        90..=100 => "A+",
+        80..=89 => "A",
+        65..=79 => "B",
+        50..=64 => "C",
+        _ => "D",
+    }
+}
+
+fn level_for(score: u8, max: u8) -> &'static str {
+    if max == 0 {
+        return "none";
+    }
+    let pct = (score as u32 * 100) / (max as u32);
+    match pct {
+        90..=100 => "exemplary",
+        70..=89 => "strong",
+        45..=69 => "moderate",
+        1..=44 => "basic",
+        _ => "none",
+    }
+}
+
+/// Compute the deterministic 0-100 Verification-First Quality Score for `seed`.
+pub fn compute_seed_score(
+    seed: &Seed,
+    closure: &ClosureVerification,
+    rev_dep_count: usize,
+    has_benchmark: bool,
+) -> SeedScore {
+    let latest = seed.versions.last();
+    let version = latest.map(|v| v.version.clone()).unwrap_or_default();
+    let v = latest.map(|v| &v.verification);
+
+    let proof_tier = v.map(|v| v.proof_tier.as_str()).unwrap_or("");
+    let proved = v.map(|v| v.proved).unwrap_or(false);
+
+    // 1. Verification (0-45): proof tier (0-35) + clean soundness surface (0-10)
+    let tier_pts: u8 = match proof_tier {
+        "full_spec" | "proof_root" => 35,
+        "partial_spec" => 28,
+        "verified_bin" => 26,
+        "partial_functional" => 22,
+        "total_safe" => 18,
+        "memory_safe_io" => 14,
+        "unproved_bin" => 6,
+        _ if proved => 14,
+        _ => 0,
+    };
+    let soundness_pts: u8 = if let Some(v) = v {
+        if v.proved
+            && v.axioms == 0
+            && v.unproved_modules == 0
+            && v.proof_holes == 0
+            && v.unsafe_blocks == 0
+            && v.extern_fns == 0
+            && v.vacuous_preconditions == 0
+        {
+            10
+        } else if v.proved && v.axioms == 0 && v.proof_holes == 0 {
+            5
+        } else {
+            0
+        }
+    } else {
+        0
+    };
+    let ver_score = tier_pts.saturating_add(soundness_pts).min(45);
+    let ver_summary = if ver_score == 45 {
+        format!("tier={} with zero axioms, proof holes, unsafe, or externs", proof_tier)
+    } else if proved {
+        format!("tier={} (soundness +{}/10)", proof_tier, soundness_pts)
+    } else {
+        format!("tier={} (unproved)", if proof_tier.is_empty() { "none" } else { proof_tier })
+    };
+
+    // 2. Audit (0-25): Couplet (0-10) + rattle-guard (0-10) + transitive closure (0-5)
+    let couplet_pts: u8 = if let Some(v) = v {
+        if !v.couplet_version.is_empty() {
+            if v.couplet_impossible == 0 && v.couplet_draft == 0 && v.couplet_one_liners == 0 {
+                10
+            } else if v.couplet_impossible == 0 && v.couplet_draft == 0 {
+                7
+            } else {
+                4
+            }
+        } else {
+            0
+        }
+    } else {
+        0
+    };
+    let guard_pts: u8 = if let Some(v) = v {
+        if !v.rattle_guard_version.is_empty() {
+            if v.rattle_guard_blocking == 0 {
+                10
+            } else {
+                3
+            }
+        } else {
+            0
+        }
+    } else {
+        0
+    };
+    let closure_pts: u8 = if closure.verified_together && closure.transitive_axioms == 0 {
+        5
+    } else if closure.verified_together {
+        3
+    } else {
+        0
+    };
+    let audit_score = couplet_pts
+        .saturating_add(guard_pts)
+        .saturating_add(closure_pts)
+        .min(25);
+    let audit_summary = format!(
+        "couplet {}/10, rattle-guard {}/10, closure {}/5",
+        couplet_pts, guard_pts, closure_pts
+    );
+
+    // 3. Rigor (0-15): tests (0-5) + mutation/oracle (0-5) + benchmark (0-5)
+    let tests_pts: u8 = match v.map(|v| v.tests_passed).unwrap_or(0) {
+        5.. => 5,
+        1..=4 => 3,
+        0 => 0,
+    };
+    let mut_pts: u8 = if let Some(v) = v {
+        if v.mutation_tested > 0 && v.mutation_survived == 0 {
+            5
+        } else if v.oracle_cases_total > 0 && v.oracle_cases_passed == v.oracle_cases_total {
+            4
+        } else if v.mutation_tested > 0 && v.mutation_killed > 0 {
+            3
+        } else {
+            0
+        }
+    } else {
+        0
+    };
+    let bench_pts: u8 = if has_benchmark { 5 } else { 0 };
+    let rigor_score = tests_pts
+        .saturating_add(mut_pts)
+        .saturating_add(bench_pts)
+        .min(15);
+    let rigor_summary = format!(
+        "tests {}/5, mutation/oracle {}/5, benchmark {}/5",
+        tests_pts, mut_pts, bench_pts
+    );
+
+    // 4. Ecosystem (0-15): license (0-4) + desc/repo (0-4) + docs/specs (0-3) + adoption (0-4)
+    let lic_pts: u8 = if !seed.license.trim().is_empty() { 4 } else { 0 };
+    let meta_pts: u8 = (if !seed.description.trim().is_empty() { 2 } else { 0 })
+        + (if !seed.repository.trim().is_empty() { 2 } else { 0 });
+    let doc_pts: u8 = if !seed.readme.trim().is_empty()
+        || v.map(|v| v.spec_files > 0).unwrap_or(false)
+    {
+        3
+    } else {
+        0
+    };
+    let adopt_pts: u8 = if seed.downloads >= 5 || rev_dep_count >= 2 {
+        4
+    } else if seed.downloads >= 1 || rev_dep_count >= 1 {
+        2
+    } else {
+        0
+    };
+    let eco_score = lic_pts
+        .saturating_add(meta_pts)
+        .saturating_add(doc_pts)
+        .saturating_add(adopt_pts)
+        .min(15);
+    let eco_summary = format!(
+        "license {}/4, metadata {}/4, docs {}/3, adoption {}/4",
+        lic_pts, meta_pts, doc_pts, adopt_pts
+    );
+
+    let total = ver_score
+        .saturating_add(audit_score)
+        .saturating_add(rigor_score)
+        .saturating_add(eco_score)
+        .min(100);
+
+    SeedScore {
+        seed: seed.name.clone(),
+        version,
+        score: total,
+        max_score: 100,
+        grade: grade_for(total).to_string(),
+        proof_tier: proof_tier.to_string(),
+        dimensions: ScoreDimensions {
+            verification: ScoreDimension {
+                score: ver_score,
+                max: 45,
+                level: level_for(ver_score, 45).to_string(),
+                summary: ver_summary,
+            },
+            audit: ScoreDimension {
+                score: audit_score,
+                max: 25,
+                level: level_for(audit_score, 25).to_string(),
+                summary: audit_summary,
+            },
+            rigor: ScoreDimension {
+                score: rigor_score,
+                max: 15,
+                level: level_for(rigor_score, 15).to_string(),
+                summary: rigor_summary,
+            },
+            ecosystem: ScoreDimension {
+                score: eco_score,
+                max: 15,
+                level: level_for(eco_score, 15).to_string(),
+                summary: eco_summary,
+            },
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::{SeedVersion, Verification};
+
+    fn sample_seed(tier: &str, proved: bool) -> Seed {
+        Seed {
+            name: "sha256".into(),
+            kind: "lib".into(),
+            description: "Formally verified SHA-256".into(),
+            license: "MIT".into(),
+            repository: "https://github.com/example/sha256".into(),
+            keywords: vec!["crypto".into()],
+            downloads: 42,
+            readme: "# sha256".into(),
+            reverse_dependencies: vec![],
+            versions: vec![SeedVersion {
+                version: "0.1.0".into(),
+                edition: "2026".into(),
+                tarball_sha256: "abc".into(),
+                size_bytes: 1234,
+                downloads: 42,
+                published_at: "2026-12-26T00:00:00Z".into(),
+                dependencies: vec![],
+                verification: Verification {
+                    proved,
+                    proof_tier: tier.into(),
+                    tests_passed: 8,
+                    spec_files: 1,
+                    proof_files: 1,
+                    couplet_version: "0.7.0".into(),
+                    rattle_guard_version: "0.11.0".into(),
+                    mutation_tested: 12,
+                    mutation_killed: 12,
+                    mutation_survived: 0,
+                    compiler_sha256: "deadbeef".into(),
+                    ..Verification::default()
+                },
+            }],
+            updated_at: "2026-12-26T00:00:00Z".into(),
+            owner: "apenugon".into(),
+        }
+    }
+
+    #[test]
+    fn perfect_full_spec_scores_100() {
+        let s = sample_seed("full_spec", true);
+        let closure = ClosureVerification::compute(&s, std::slice::from_ref(&s));
+        let sc = compute_seed_score(&s, &closure, 3, true);
+        assert_eq!(sc.score, 100);
+        assert_eq!(sc.grade, "A+");
+        assert_eq!(sc.dimensions.verification.score, 45);
+        assert_eq!(sc.dimensions.audit.score, 25);
+        assert_eq!(sc.dimensions.rigor.score, 15);
+        assert_eq!(sc.dimensions.ecosystem.score, 15);
+    }
+
+    #[test]
+    fn unproved_seed_scores_low() {
+        let mut s = sample_seed("unproved_bin", false);
+        s.versions[0].verification.couplet_version.clear();
+        s.versions[0].verification.rattle_guard_version.clear();
+        s.versions[0].verification.mutation_tested = 0;
+        s.versions[0].verification.tests_passed = 0;
+        s.downloads = 0;
+        s.readme.clear();
+        let closure = ClosureVerification::compute(&s, std::slice::from_ref(&s));
+        let sc = compute_seed_score(&s, &closure, 0, false);
+        assert!(sc.score < 20, "expected low score, got {}", sc.score);
+        assert_eq!(sc.grade, "D");
+    }
+}

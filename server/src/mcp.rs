@@ -23,7 +23,7 @@ type S = Arc<ApiState>;
 
 const PROTOCOL_VERSION: &str = "2025-03-26";
 const SERVER_NAME: &str = "maraca-registry";
-const SERVER_VERSION: &str = "0.1.1";
+const SERVER_VERSION: &str = "0.2.0";
 
 /// `GET /mcp` — Human & client discovery document for the remote Streamable HTTP MCP server.
 pub async fn mcp_info() -> Response {
@@ -38,6 +38,8 @@ pub async fn mcp_info() -> Response {
         "tools": [
             "maraca_search_seeds",
             "maraca_get_seed",
+            "maraca_get_score",
+            "maraca_rankings",
             "maraca_get_interface",
             "maraca_list_toolchains",
             "maraca_verify_log",
@@ -247,7 +249,7 @@ fn tool_definitions() -> Value {
                     "query": { "type": "string", "description": "Optional search query matching name, description, or keywords." },
                     "kind": { "type": "string", "enum": ["lib", "bin", "root"], "description": "Filter by package kind." },
                     "proof_tier": { "type": "string", "description": "Optional exact proof tier filter (e.g. full_spec, proof_root, partial_spec, verified_bin)." },
-                    "sort": { "type": "string", "enum": ["downloads", "recent", "name"], "default": "downloads" },
+                    "sort": { "type": "string", "enum": ["downloads", "score", "recent", "name"], "default": "downloads" },
                     "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 }
                 }
             },
@@ -255,12 +257,38 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "maraca_get_seed",
-            "description": "Fetch full metadata, versions, exact 8-tier AnTT proof certificate, compiler SHA-256, dependencies, and reverse dependencies for a Rattle package on maraca.dev.",
+            "description": "Fetch full metadata, versions, exact 8-tier AnTT proof certificate, 0-100 verification quality score, compiler SHA-256, dependencies, and reverse dependencies for a Rattle package on maraca.dev.",
             "inputSchema": {
                 "type": "object",
                 "required": ["name"],
                 "properties": {
                     "name": { "type": "string", "description": "Exact package name (e.g. sha256, brotli, bpe_tokenizer, antt_std)." }
+                }
+            },
+            "annotations": ro
+        },
+        {
+            "name": "maraca_get_score",
+            "description": "Inspect the deterministic 0-100 Verification-First Quality Score and 4-dimension breakdown (verification, audit, rigor, ecosystem) for a Rattle package on maraca.dev.",
+            "inputSchema": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                    "name": { "type": "string", "description": "Exact package name on maraca.dev." }
+                }
+            },
+            "annotations": ro
+        },
+        {
+            "name": "maraca_rankings",
+            "description": "Rank verified Rattle packages on maraca.dev by deterministic verification quality score (0-100), downloads, newest publish, or formal verification depth.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "sort": { "type": "string", "enum": ["score", "downloads", "newest", "verified"], "default": "score" },
+                    "proof_tier": { "type": "string", "description": "Optional exact proof tier filter (e.g. full_spec, proof_root, partial_spec)." },
+                    "query": { "type": "string", "description": "Optional keyword filter across name, description, and keywords." },
+                    "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 }
                 }
             },
             "annotations": ro
@@ -371,6 +399,12 @@ async fn call_tool(state: &S, name: &str, args: &Value) -> Result<Value, String>
             match sort {
                 "name" => results.sort_by(|a, b| a.name.cmp(&b.name)),
                 "recent" => results.sort_by(|a, b| b.updated_at.cmp(&a.updated_at)),
+                "score" => results.sort_by(|a, b| {
+                    b.score
+                        .cmp(&a.score)
+                        .then_with(|| b.downloads.cmp(&a.downloads))
+                        .then_with(|| a.name.cmp(&b.name))
+                }),
                 _ => results.sort_by(|a, b| b.downloads.cmp(&a.downloads).then_with(|| a.name.cmp(&b.name))),
             }
             let total_matched = results.len();
@@ -396,10 +430,154 @@ async fn call_tool(state: &S, name: &str, args: &Value) -> Result<Value, String>
                 .iter()
                 .find(|s| s.name == seed_name)
                 .ok_or_else(|| format!("seed `{seed_name}` not found on maraca.dev"))?;
-            let detail = SeedDetail::from_seed(seed, &all);
+            let has_bench = state
+                .storage
+                .list_benchmarks(&seed.name)
+                .map(|b| !b.is_empty())
+                .unwrap_or(false);
+            let detail = SeedDetail::from_seed_with_benchmark(seed, &all, has_bench);
             Ok(json!({
                 "url": format!("https://maraca.dev/seeds/{}", detail.name),
                 "seed": detail
+            }))
+        }
+        "maraca_get_score" => {
+            let seed_name = args
+                .get("name")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| "missing required argument `name`".to_string())?;
+            let all = state
+                .storage
+                .list_all_seeds()
+                .map_err(|e| format!("db error: {e}"))?;
+            let seed = all
+                .iter()
+                .find(|s| s.name == seed_name)
+                .ok_or_else(|| format!("seed `{seed_name}` not found on maraca.dev"))?;
+            let has_bench = state
+                .storage
+                .list_benchmarks(&seed.name)
+                .map(|b| !b.is_empty())
+                .unwrap_or(false);
+            let detail = SeedDetail::from_seed_with_benchmark(seed, &all, has_bench);
+            Ok(json!({
+                "url": format!("https://maraca.dev/api/v1/seeds/{}/score", detail.name),
+                "score": detail.score
+            }))
+        }
+        "maraca_rankings" => {
+            let all = state
+                .storage
+                .list_all_seeds()
+                .map_err(|e| format!("db error: {e}"))?;
+            let sort = args.get("sort").and_then(|v| v.as_str()).unwrap_or("score");
+            let tier = args
+                .get("proof_tier")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim();
+            let q = args
+                .get("query")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_lowercase();
+            let limit = args
+                .get("limit")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(20)
+                .clamp(1, 100) as usize;
+            let bench_set: std::collections::HashSet<String> = state
+                .storage
+                .list_all_benchmarks()
+                .map(|runs| runs.into_iter().map(|r| r.seed_name).collect())
+                .unwrap_or_default();
+            let mut rev_counts: std::collections::HashMap<&str, usize> =
+                std::collections::HashMap::new();
+            for s in &all {
+                if let Some(latest) = s.versions.last() {
+                    for d in &latest.dependencies {
+                        if d.name != s.name {
+                            *rev_counts.entry(d.name.as_str()).or_insert(0) += 1;
+                        }
+                    }
+                }
+            }
+            let mut rows: Vec<Value> = all
+                .iter()
+                .filter(|s| {
+                    let pt = s
+                        .versions
+                        .last()
+                        .map(|v| v.verification.proof_tier.as_str())
+                        .unwrap_or("");
+                    if !tier.is_empty() && pt != tier {
+                        return false;
+                    }
+                    if !q.is_empty() {
+                        let hay = format!("{} {} {}", s.name, s.description, s.keywords.join(" "))
+                            .to_lowercase();
+                        if !hay.contains(&q) {
+                            return false;
+                        }
+                    }
+                    true
+                })
+                .map(|s| {
+                    let closure = crate::models::ClosureVerification::compute(s, &all);
+                    let rev = rev_counts.get(s.name.as_str()).copied().unwrap_or(0);
+                    let sc = crate::score::compute_seed_score(
+                        s,
+                        &closure,
+                        rev,
+                        bench_set.contains(&s.name),
+                    );
+                    json!({
+                        "name": s.name,
+                        "version": sc.version,
+                        "proof_tier": sc.proof_tier,
+                        "score": sc.score,
+                        "grade": sc.grade,
+                        "verification_score": sc.dimensions.verification.score,
+                        "downloads": s.downloads,
+                        "published_at": s.versions.last().map(|v| v.published_at.as_str()).unwrap_or(""),
+                    })
+                })
+                .collect();
+            match sort {
+                "downloads" => rows.sort_by(|a, b| {
+                    b["downloads"]
+                        .as_u64()
+                        .cmp(&a["downloads"].as_u64())
+                        .then_with(|| b["score"].as_u64().cmp(&a["score"].as_u64()))
+                }),
+                "newest" => rows.sort_by(|a, b| {
+                    b["published_at"]
+                        .as_str()
+                        .cmp(&a["published_at"].as_str())
+                        .then_with(|| b["score"].as_u64().cmp(&a["score"].as_u64()))
+                }),
+                "verified" => rows.sort_by(|a, b| {
+                    b["verification_score"]
+                        .as_u64()
+                        .cmp(&a["verification_score"].as_u64())
+                        .then_with(|| b["score"].as_u64().cmp(&a["score"].as_u64()))
+                }),
+                _ => rows.sort_by(|a, b| {
+                    b["score"]
+                        .as_u64()
+                        .cmp(&a["score"].as_u64())
+                        .then_with(|| b["downloads"].as_u64().cmp(&a["downloads"].as_u64()))
+                }),
+            }
+            let total_matched = rows.len();
+            rows.truncate(limit);
+            Ok(json!({
+                "sort": sort,
+                "total_matched": total_matched,
+                "rankings": rows
             }))
         }
         "maraca_get_interface" => {

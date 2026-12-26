@@ -271,6 +271,10 @@ pub struct SeedSummary {
     pub best_baseline_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub best_ns_per_op: Option<f64>,
+    #[serde(default)]
+    pub score: u8,
+    #[serde(default)]
+    pub grade: String,
 }
 
 impl SeedSummary {
@@ -278,6 +282,7 @@ impl SeedSummary {
         let latest = seed.versions.last();
         let v = latest.map(|v| &v.verification);
         let closure = ClosureVerification::compute(seed, all_seeds);
+        let score_report = crate::score::compute_seed_score(seed, &closure, 0, false);
         Self {
             name: seed.name.clone(),
             latest_version: latest.map(|v| v.version.clone()).unwrap_or_default(),
@@ -301,6 +306,8 @@ impl SeedSummary {
             best_speedup_x: None,
             best_baseline_name: None,
             best_ns_per_op: None,
+            score: score_report.score,
+            grade: score_report.grade,
         }
     }
 }
@@ -322,10 +329,15 @@ pub struct SeedDetail {
     pub closure: ClosureVerification,
     #[serde(default)]
     pub owner: String,
+    pub score: crate::score::SeedScore,
 }
 
 impl SeedDetail {
     pub fn from_seed(seed: &Seed, all_seeds: &[Seed]) -> Self {
+        Self::from_seed_with_benchmark(seed, all_seeds, false)
+    }
+
+    pub fn from_seed_with_benchmark(seed: &Seed, all_seeds: &[Seed], has_benchmark: bool) -> Self {
         let latest_version = seed
             .versions
             .last()
@@ -346,6 +358,7 @@ impl SeedDetail {
         rev.sort();
         rev.dedup();
         let closure = ClosureVerification::compute(seed, all_seeds);
+        let score = crate::score::compute_seed_score(seed, &closure, rev.len(), has_benchmark);
         Self {
             name: seed.name.clone(),
             kind: seed.kind.clone(),
@@ -361,6 +374,7 @@ impl SeedDetail {
             updated_at: seed.updated_at.clone(),
             closure,
             owner: seed.owner.clone(),
+            score,
         }
     }
 }

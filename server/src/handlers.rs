@@ -405,6 +405,19 @@ pub async fn list_seeds(
         .map(|s| SeedSummary::from_seed(s, &all_seeds))
         .collect();
 
+    let mut rev_dep_counts: HashMap<&str, usize> = HashMap::new();
+    for s in &all_seeds {
+        if let Some(latest) = s.versions.last() {
+            for dep in &latest.dependencies {
+                if dep.name != s.name {
+                    *rev_dep_counts.entry(dep.name.as_str()).or_insert(0) += 1;
+                }
+            }
+        }
+    }
+    let seed_by_name: HashMap<&str, &Seed> =
+        all_seeds.iter().map(|s| (s.name.as_str(), s)).collect();
+
     if let Ok(all_runs) = state.storage.list_all_benchmarks() {
         let lb = compute_benchmark_leaderboard(&all_seeds, &all_runs);
         let mut by_seed: HashMap<&str, &BenchmarkLeaderboardItem> =
@@ -413,17 +426,35 @@ pub async fn list_seeds(
             by_seed.insert(item.seed_name.as_str(), item);
         }
         for s in &mut summaries {
-            if let Some(item) = by_seed.get(s.name.as_str()) {
+            let has_bench = if let Some(item) = by_seed.get(s.name.as_str()) {
                 s.best_speedup_x = item.speedup_x;
                 if !item.baseline_name.is_empty() {
                     s.best_baseline_name = Some(item.baseline_name.clone());
                 }
                 s.best_ns_per_op = Some(item.ns_per_op);
+                true
+            } else {
+                false
+            };
+            if let Some(raw_seed) = seed_by_name.get(s.name.as_str()) {
+                let rev_cnt = rev_dep_counts.get(s.name.as_str()).copied().unwrap_or(0);
+                if has_bench || rev_cnt > 0 {
+                    let closure = ClosureVerification::compute(raw_seed, &all_seeds);
+                    let sc = crate::score::compute_seed_score(raw_seed, &closure, rev_cnt, has_bench);
+                    s.score = sc.score;
+                    s.grade = sc.grade;
+                }
             }
         }
     }
 
     match query.sort.as_deref() {
+        Some("score") => summaries.sort_by(|a, b| {
+            b.score
+                .cmp(&a.score)
+                .then_with(|| b.downloads.cmp(&a.downloads))
+                .then_with(|| a.name.cmp(&b.name))
+        }),
         Some("speed") => summaries.sort_by(|a, b| {
             let sa = a.best_speedup_x.unwrap_or(-1.0);
             let sb = b.best_speedup_x.unwrap_or(-1.0);
@@ -517,11 +548,22 @@ pub async fn seed_detail(
         Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
     };
     match all_seeds.iter().find(|s| s.name == name) {
-        Some(seed) => (
-            StatusCode::OK,
-            Json(SeedDetail::from_seed(seed, &all_seeds)),
-        )
-            .into_response(),
+        Some(seed) => {
+            let has_bench = state
+                .storage
+                .list_benchmarks(&seed.name)
+                .map(|b| !b.is_empty())
+                .unwrap_or(false);
+            (
+                StatusCode::OK,
+                Json(SeedDetail::from_seed_with_benchmark(
+                    seed,
+                    &all_seeds,
+                    has_bench,
+                )),
+            )
+                .into_response()
+        }
         None => {
             let suggestions = suggest_similar_seeds(&name, &all_seeds, 5);
             let msg = if suggestions.is_empty() {
@@ -540,6 +582,207 @@ pub async fn seed_detail(
                 .into_response()
         }
     }
+}
+
+// ---------- seed quality score & rankings ----------
+
+pub async fn seed_score(
+    State(state): State<S>,
+    Path(name): Path<String>,
+) -> Response {
+    let all_seeds = match state.storage.list_all_seeds() {
+        Ok(s) => s,
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
+    };
+    match all_seeds.iter().find(|s| s.name == name) {
+        Some(seed) => {
+            let has_bench = state
+                .storage
+                .list_benchmarks(&seed.name)
+                .map(|b| !b.is_empty())
+                .unwrap_or(false);
+            let detail = SeedDetail::from_seed_with_benchmark(seed, &all_seeds, has_bench);
+            (StatusCode::OK, Json(detail.score)).into_response()
+        }
+        None => {
+            let suggestions = suggest_similar_seeds(&name, &all_seeds, 5);
+            (
+                StatusCode::NOT_FOUND,
+                Json(serde_json::json!({
+                    "error": format!("seed `{}` not found", name),
+                    "name": name,
+                    "suggestions": suggestions,
+                })),
+            )
+                .into_response()
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct RankingsQuery {
+    #[serde(default)]
+    pub sort: Option<String>,
+    #[serde(default)]
+    pub tier: Option<String>,
+    #[serde(default)]
+    pub kind: Option<String>,
+    #[serde(default)]
+    pub q: Option<String>,
+    #[serde(default)]
+    pub limit: Option<usize>,
+    #[serde(default)]
+    pub offset: Option<usize>,
+}
+
+pub async fn rankings(
+    State(state): State<S>,
+    Query(query): Query<RankingsQuery>,
+) -> Response {
+    let all_seeds = match state.storage.list_all_seeds() {
+        Ok(s) => s,
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
+    };
+    let mut rev_dep_counts: HashMap<&str, usize> = HashMap::new();
+    for s in &all_seeds {
+        if let Some(latest) = s.versions.last() {
+            for dep in &latest.dependencies {
+                if dep.name != s.name {
+                    *rev_dep_counts.entry(dep.name.as_str()).or_insert(0) += 1;
+                }
+            }
+        }
+    }
+    let bench_set: std::collections::HashSet<String> = state
+        .storage
+        .list_all_benchmarks()
+        .map(|runs| runs.into_iter().map(|r| r.seed_name).collect())
+        .unwrap_or_default();
+
+    let tier_filter = query
+        .tier
+        .as_deref()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    let kind_filter = query
+        .kind
+        .as_deref()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    let q_filter = query.q.as_deref().unwrap_or("").trim().to_ascii_lowercase();
+    let sort_mode = query
+        .sort
+        .as_deref()
+        .unwrap_or("score")
+        .trim()
+        .to_ascii_lowercase();
+
+    let mut rows: Vec<serde_json::Value> = Vec::new();
+    for s in &all_seeds {
+        if !kind_filter.is_empty() && kind_filter != "all" && s.kind != kind_filter {
+            continue;
+        }
+        let latest = s.versions.last();
+        let tier = latest
+            .map(|v| v.verification.proof_tier.as_str())
+            .unwrap_or("");
+        if !tier_filter.is_empty() && tier != tier_filter {
+            continue;
+        }
+        if !q_filter.is_empty() {
+            let hay = format!("{} {} {}", s.name, s.description, s.keywords.join(" "))
+                .to_ascii_lowercase();
+            if !hay.contains(&q_filter) {
+                continue;
+            }
+        }
+        let closure = ClosureVerification::compute(s, &all_seeds);
+        let rev_cnt = rev_dep_counts.get(s.name.as_str()).copied().unwrap_or(0);
+        let has_bench = bench_set.contains(&s.name);
+        let sc = crate::score::compute_seed_score(s, &closure, rev_cnt, has_bench);
+        let published_at = latest.map(|v| v.published_at.as_str()).unwrap_or("");
+        rows.push(serde_json::json!({
+            "name": s.name,
+            "version": sc.version,
+            "kind": s.kind,
+            "description": s.description,
+            "license": s.license,
+            "proof_tier": sc.proof_tier,
+            "score": sc.score,
+            "grade": sc.grade,
+            "dimensions": {
+                "verification": sc.dimensions.verification.score,
+                "audit": sc.dimensions.audit.score,
+                "rigor": sc.dimensions.rigor.score,
+                "ecosystem": sc.dimensions.ecosystem.score,
+            },
+            "downloads": s.downloads,
+            "reverse_dependencies": rev_cnt,
+            "has_benchmark": has_bench,
+            "published_at": published_at,
+            "updated_at": s.updated_at,
+        }));
+    }
+
+    match sort_mode.as_str() {
+        "downloads" => rows.sort_by(|a, b| {
+            b["downloads"]
+                .as_u64()
+                .cmp(&a["downloads"].as_u64())
+                .then_with(|| b["score"].as_u64().cmp(&a["score"].as_u64()))
+                .then_with(|| a["name"].as_str().cmp(&b["name"].as_str()))
+        }),
+        "newest" | "recent" => rows.sort_by(|a, b| {
+            b["published_at"]
+                .as_str()
+                .cmp(&a["published_at"].as_str())
+                .then_with(|| b["score"].as_u64().cmp(&a["score"].as_u64()))
+        }),
+        "verified" => rows.sort_by(|a, b| {
+            b["dimensions"]["verification"]
+                .as_u64()
+                .cmp(&a["dimensions"]["verification"].as_u64())
+                .then_with(|| b["score"].as_u64().cmp(&a["score"].as_u64()))
+                .then_with(|| b["downloads"].as_u64().cmp(&a["downloads"].as_u64()))
+        }),
+        _ => rows.sort_by(|a, b| {
+            b["score"]
+                .as_u64()
+                .cmp(&a["score"].as_u64())
+                .then_with(|| b["downloads"].as_u64().cmp(&a["downloads"].as_u64()))
+                .then_with(|| a["name"].as_str().cmp(&b["name"].as_str()))
+        }),
+    }
+
+    let total = rows.len();
+    let offset = query.offset.unwrap_or(0).min(total);
+    let limit = query.limit.unwrap_or(50).clamp(1, 200);
+    let items: Vec<serde_json::Value> = rows
+        .into_iter()
+        .skip(offset)
+        .take(limit)
+        .enumerate()
+        .map(|(i, mut obj)| {
+            if let Some(m) = obj.as_object_mut() {
+                m.insert("rank".to_string(), serde_json::json!(offset + i + 1));
+            }
+            obj
+        })
+        .collect();
+
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "sort": sort_mode,
+            "total": total,
+            "offset": offset,
+            "limit": limit,
+            "rankings": items,
+        })),
+    )
+        .into_response()
 }
 
 // ---------- seed download ----------
