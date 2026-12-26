@@ -1559,6 +1559,7 @@ pub async fn list_toolchains(State(state): State<S>) -> Response {
         .map(|t| {
             let is_macos_arm = t.target == "aarch64-darwin";
             let is_rattle_foundation = t.external_url.contains("rattle-foundation/rattle");
+            let is_guizo = t.external_url.contains("cfigueiroa/guizo");
             let is_wasm_proved = t.target == "wasm32-proved";
             let is_wasm_sdk = t.target == "wasm32-sdk";
             let is_wasm_llvm = t.target == "wasm32-llvm";
@@ -1589,6 +1590,16 @@ pub async fn list_toolchains(State(state): State<S>) -> Response {
                     "https://github.com/rattle-foundation/rattle".to_string(),
                     "Community preview release from Rattle Foundation (rattle-foundation/rattle; independent community project, not affiliated with Anthropic)",
                     notice,
+                )
+            } else if is_guizo {
+                (
+                    "prebuilt",
+                    "https://github.com/cfigueiroa/guizo".to_string(),
+                    "Independent Apache-2.0 fork by @cfigueiroa (cfigueiroa/guizo — guizo-lang.org) with community PRs, documented fault fixes, and CycloneDX SBOM",
+                    format!(
+                        "Experimental, unaudited independent fork of anthropics/rattle (not affiliated with Anthropic). Prebuilt x86-64 Linux bundle ({}) — installable directly with maraca toolchain install {} --target x86_64-linux-guizo.",
+                        t.version, t.version
+                    ),
                 )
             } else if is_wasm_proved {
                 (
@@ -2026,7 +2037,7 @@ Before writing a utility, parser, math function, compression codec, or domain mo
    maraca add <seed> --json
    ```
 
-## Zero-Install Remote MCP & One-Command Coding-Agent Setup (`maraca v0.1.13`)
+## Zero-Install Remote MCP & One-Command Coding-Agent Setup (`maraca v0.1.14`)
 
 Official MCP Registry IDs: **`dev.maraca/registry`** and **`dev.maraca/rattle-registry`**
 
