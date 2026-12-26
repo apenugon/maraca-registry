@@ -10,6 +10,7 @@ import Url
 type Route
     = Home
     | SeedsList
+    | Rankings
     | Benchmarks
     | Programs
     | Roots

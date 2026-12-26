@@ -52,6 +52,9 @@ viewDocument model =
                     SeedsList ->
                         "Seeds — maraca.dev"
 
+                    Rankings ->
+                        "Quality Score Rankings — maraca.dev"
+
                     Benchmarks ->
                         "Speed Benchmarks — maraca.dev"
 
@@ -96,12 +99,19 @@ init savedSession url key =
             else
                 Just (String.trim savedSession)
 
+        initialSort =
+            if route == Rankings then
+                ByScore
+
+            else
+                ByDownloads
+
         initialData =
             let
                 d =
                     emptyData route
             in
-            { d | sessionToken = maybeSession }
+            { d | sessionToken = maybeSession, sort = initialSort }
 
         authCmds =
             case maybeSession of
@@ -117,7 +127,7 @@ init savedSession url key =
     , Cmd.batch
         ([ Api.fetchHealth GotHealth
          , Api.fetchSeeds "" False Nothing Nothing ByDownloads GotAllPackages
-         , fetchForRoute route "" False Nothing ByDownloads
+         , fetchForRoute route "" False Nothing initialSort
          , Api.fetchToolchains GotToolchains
          , Api.fetchTransparencyLog GotTransparencyLog
          , Api.fetchBenchmarkLeaderboard GotLeaderboard
@@ -176,6 +186,9 @@ parseRoute url =
 
         [ "seeds" ] ->
             SeedsList
+
+        [ "rankings" ] ->
+            Rankings
 
         [ "benchmarks" ] ->
             Benchmarks
@@ -324,19 +337,29 @@ readyUpdate key msg data =
             let
                 route =
                     parseRoute url
+
+                nextSort =
+                    if route == Rankings then
+                        ByScore
+
+                    else
+                        data.sort
             in
-            ( Ready key { data | route = route, detailTab = TabReadme, seedDetail = detailFor route, seedInterface = Nothing, seedBenchmarks = [], seedScore = Nothing }
+            ( Ready key { data | route = route, sort = nextSort, detailTab = TabReadme, seedDetail = detailFor route, seedInterface = Nothing, seedBenchmarks = [], seedScore = Nothing }
             , Cmd.batch
                 [ loadDetail route
                 , case route of
                     SeedsList ->
-                        fetchForRoute SeedsList data.query data.verifiedOnly data.keyword data.sort
+                        fetchForRoute SeedsList data.query data.verifiedOnly data.keyword nextSort
+
+                    Rankings ->
+                        fetchForRoute Rankings data.query data.verifiedOnly data.keyword ByScore
 
                     Programs ->
-                        fetchForRoute Programs data.query data.verifiedOnly data.keyword data.sort
+                        fetchForRoute Programs data.query data.verifiedOnly data.keyword nextSort
 
                     Roots ->
-                        fetchForRoute Roots data.query data.verifiedOnly data.keyword data.sort
+                        fetchForRoute Roots data.query data.verifiedOnly data.keyword nextSort
 
                     _ ->
                         Cmd.none
@@ -374,6 +397,9 @@ readyUpdate key msg data =
                         SeedsList ->
                             data.query
 
+                        Rankings ->
+                            data.query
+
                         Programs ->
                             data.query
 
@@ -382,10 +408,18 @@ readyUpdate key msg data =
 
                         _ ->
                             ""
+
+                nextSort =
+                    if route == Rankings then
+                        ByScore
+
+                    else
+                        data.sort
             in
             ( Ready key
                 { data
                     | route = route
+                    , sort = nextSort
                     , query = keepQuery
                     , keyword = Nothing
                     , detailTab = TabReadme
@@ -399,13 +433,16 @@ readyUpdate key msg data =
                 , Nav.pushUrl key (Views.routeToHash route)
                 , case route of
                     SeedsList ->
-                        fetchForRoute SeedsList keepQuery data.verifiedOnly Nothing data.sort
+                        fetchForRoute SeedsList keepQuery data.verifiedOnly Nothing nextSort
+
+                    Rankings ->
+                        fetchForRoute Rankings keepQuery data.verifiedOnly Nothing ByScore
 
                     Programs ->
-                        fetchForRoute Programs keepQuery data.verifiedOnly Nothing data.sort
+                        fetchForRoute Programs keepQuery data.verifiedOnly Nothing nextSort
 
                     Roots ->
-                        fetchForRoute Roots keepQuery data.verifiedOnly Nothing data.sort
+                        fetchForRoute Roots keepQuery data.verifiedOnly Nothing nextSort
 
                     _ ->
                         Cmd.none
@@ -500,6 +537,9 @@ readyUpdate key msg data =
 
                         Programs ->
                             Programs
+
+                        Rankings ->
+                            Rankings
 
                         SeedsList ->
                             SeedsList

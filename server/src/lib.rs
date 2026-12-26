@@ -152,6 +152,7 @@ pub fn build_app_with_verifier(
         .route("/robots.txt", get(seo::maraca_robots_txt))
         .route("/sitemap.xml", get(seo::maraca_sitemap_xml))
         .route("/seeds", get(seo::maraca_seeds_list_page))
+        .route("/rankings", get(seo::maraca_rankings_page))
         .route("/benchmarks", get(seo::maraca_benchmarks_page))
         .route("/seeds/:name", get(seo::maraca_seed_page))
         .route("/seed/:name", get(seo::maraca_seed_page))

@@ -255,6 +255,7 @@ pub async fn maraca_sitemap_xml(State(state): State<S>) -> Response {
         ("https://maraca.dev/", "1.0", "hourly"),
         ("https://maraca.dev/why", "0.9", "weekly"),
         ("https://maraca.dev/seeds", "0.9", "hourly"),
+        ("https://maraca.dev/rankings", "0.9", "hourly"),
         ("https://maraca.dev/benchmarks", "0.9", "hourly"),
         ("https://maraca.dev/programs", "0.8", "daily"),
         ("https://maraca.dev/roots", "0.8", "daily"),
@@ -529,6 +530,103 @@ pub async fn maraca_benchmarks_page(State(state): State<S>) -> Response {
          <p>{}</p>\
          <table><thead><tr><th>Seed</th><th>Function</th><th>Rattle Latency</th><th>vs External Baseline</th></tr></thead><tbody>{rows_html}</tbody></table>\
          <p>JSON API: <a href=\"/api/v1/benchmarks/leaderboard\">/api/v1/benchmarks/leaderboard</a></p>\
+         </main>",
+        esc_html(&desc)
+    );
+    render_maraca_spa_html(
+        &state.web_dir,
+        StatusCode::OK,
+        title,
+        &desc,
+        canonical,
+        "website",
+        false,
+        &json_ld,
+        &ssr_body,
+    )
+}
+
+pub async fn maraca_rankings_page(State(state): State<S>) -> Response {
+    let all_seeds = state.storage.list_all_seeds().unwrap_or_default();
+    let seed_by_name: std::collections::HashMap<&str, &Seed> =
+        all_seeds.iter().map(|s| (s.name.as_str(), s)).collect();
+    let mut rev_dep_counts: std::collections::HashMap<&str, usize> =
+        std::collections::HashMap::new();
+    for s in &all_seeds {
+        if let Some(latest) = s.versions.last() {
+            for dep in &latest.dependencies {
+                if dep.name != s.name {
+                    *rev_dep_counts.entry(dep.name.as_str()).or_insert(0) += 1;
+                }
+            }
+        }
+    }
+    let bench_set: std::collections::HashSet<String> = state
+        .storage
+        .list_all_benchmarks()
+        .map(|runs| runs.into_iter().map(|r| r.seed_name).collect())
+        .unwrap_or_default();
+
+    let mut scored: Vec<(&Seed, crate::score::SeedScore)> = all_seeds
+        .iter()
+        .map(|s| {
+            let closure = crate::models::ClosureVerification::compute_indexed(s, &seed_by_name);
+            let rev_cnt = rev_dep_counts.get(s.name.as_str()).copied().unwrap_or(0);
+            let has_bench = bench_set.contains(&s.name);
+            let sc = crate::score::compute_seed_score(s, &closure, rev_cnt, has_bench);
+            (s, sc)
+        })
+        .collect();
+
+    scored.sort_by(|a, b| {
+        b.1.score
+            .cmp(&a.1.score)
+            .then_with(|| b.0.downloads.cmp(&a.0.downloads))
+            .then_with(|| a.0.name.cmp(&b.0.name))
+    });
+
+    let a_plus = scored.iter().filter(|(_, sc)| sc.grade == "A+").count();
+    let a_grade = scored.iter().filter(|(_, sc)| sc.grade == "A").count();
+    let total_seeds = scored.len();
+
+    let title = "Quality Score Rankings — Top Verified Rattle Crates — maraca.dev";
+    let desc = format!(
+        "Live 0–100 verification-first quality score leaderboard across {} Rattle packages ({} Grade A+, {} Grade A) scored on AnTT proof tier, Couplet + rattle-guard audits, closure integrity, benchmarks, and ecosystem adoption.",
+        total_seeds, a_plus, a_grade
+    );
+    let canonical = "https://maraca.dev/rankings";
+    let json_ld = json!({
+        "@context": "https://schema.org",
+        "@type": "Dataset",
+        "name": title,
+        "url": canonical,
+        "description": desc
+    });
+
+    let mut rows_html = String::new();
+    for (idx, (seed, sc)) in scored.iter().take(100).enumerate() {
+        let (_, tier_label) = proof_tier_display(seed);
+        rows_html.push_str(&format!(
+            "<tr><td>#{}</td><td><a href=\"/seeds/{}\">{}</a> v{}</td><td><strong>{} ({}/100)</strong></td><td>{}</td><td>{}</td><td>{}</td></tr>",
+            idx + 1,
+            esc_html(&seed.name),
+            esc_html(&seed.name),
+            esc_html(&sc.version),
+            esc_html(&sc.grade),
+            sc.score,
+            esc_html(&tier_label),
+            esc_html(&seed.kind),
+            seed.downloads
+        ));
+    }
+
+    let ssr_body = format!(
+        "<main style=\"max-width:1040px;margin:2rem auto;padding:0 1rem;font-family:system-ui,sans-serif\">\
+         <p><a href=\"/\">← maraca.dev</a></p>\
+         <h1>Quality Score Rankings</h1>\
+         <p>{}</p>\
+         <table><thead><tr><th>Rank</th><th>Seed</th><th>Quality Score</th><th>Verification</th><th>Kind</th><th>Downloads</th></tr></thead><tbody>{rows_html}</tbody></table>\
+         <p>JSON API: <a href=\"/api/v1/rankings?sort=score\">/api/v1/rankings?sort=score</a> · CLI: <code>maraca rankings --limit 25</code></p>\
          </main>",
         esc_html(&desc)
     );

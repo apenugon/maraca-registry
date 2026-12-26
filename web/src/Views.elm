@@ -85,6 +85,9 @@ routeToHash r =
         SeedsList ->
             "/seeds"
 
+        Rankings ->
+            "/rankings"
+
         Benchmarks ->
             "/benchmarks"
 
@@ -365,6 +368,7 @@ topHeader model =
                 ]
             , nav [ class "topbar-nav" ]
                 [ topLink model.route SeedsList "Seeds"
+                , topLink model.route Rankings "Rankings"
                 , topLink model.route Benchmarks "Benchmarks"
                 , topLink model.route Programs "Programs"
                 , topLink model.route Roots "Roots"
@@ -412,6 +416,9 @@ pageView model =
 
         SeedsList ->
             directoryView DirSeeds model
+
+        Rankings ->
+            rankingsView model
 
         Benchmarks ->
             benchmarksLeaderboardView model
@@ -979,6 +986,134 @@ topicTile targetRoute kw desc =
 
 
 -- DIRECTORY VIEW (crates.io/crates & PyPI search list)
+
+
+rankingsView : Data -> Html Msg
+rankingsView model =
+    let
+        aPlusCount =
+            model.allPackages |> List.filter (\s -> s.grade == "A+") |> List.length
+
+        aCount =
+            model.allPackages |> List.filter (\s -> s.grade == "A") |> List.length
+
+        bCount =
+            model.allPackages |> List.filter (\s -> s.grade == "B") |> List.length
+
+        cdCount =
+            model.allPackages |> List.filter (\s -> s.grade == "C" || s.grade == "D") |> List.length
+
+        filtered =
+            model.seeds
+                |> (\xs ->
+                        if model.zeroAxiomsOnly then
+                            List.filter (\s -> s.transitive_axioms == 0) xs
+
+                        else
+                            xs
+                   )
+    in
+    div [ class "container dir-page" ]
+        [ div [ class "dir-header" ]
+            [ div []
+                [ h1 [ class "dir-title" ] [ text "Quality Score Rankings" ]
+                , p [ class "dir-sub" ]
+                    [ text "Every Rattle package scored 0–100 on Verification (/45), Audit & Closure (/25), Rigor & Benchmarks (/15), and Ecosystem (/15). "
+                    , a [ href "/api/v1/rankings?sort=score", target "_blank" ] [ text "JSON API ↗" ]
+                    ]
+                ]
+            , div [ style "min-width" "260px" ]
+                [ copySnippet model.copiedCmd "maraca rankings --limit 25" ]
+            ]
+        , div [ class "stats-ribbon", style "margin-bottom" "1.25rem", style "border-radius" "8px" ]
+            [ div [ class "stats-ribbon-inner" ]
+                [ span [ class "ribbon-item" ]
+                    [ span [ class "score-pill score-pill-a", style "margin-right" "0.4rem" ] [ text "A+" ]
+                    , strong [] [ text (String.fromInt aPlusCount) ]
+                    , text " (90–100)"
+                    ]
+                , span [ class "ribbon-dot" ] [ text "·" ]
+                , span [ class "ribbon-item" ]
+                    [ span [ class "score-pill score-pill-a", style "margin-right" "0.4rem" ] [ text "A" ]
+                    , strong [] [ text (String.fromInt aCount) ]
+                    , text " (80–89)"
+                    ]
+                , span [ class "ribbon-dot" ] [ text "·" ]
+                , span [ class "ribbon-item" ]
+                    [ span [ class "score-pill score-pill-b", style "margin-right" "0.4rem" ] [ text "B" ]
+                    , strong [] [ text (String.fromInt bCount) ]
+                    , text " (65–79)"
+                    ]
+                , span [ class "ribbon-dot" ] [ text "·" ]
+                , span [ class "ribbon-item" ]
+                    [ span [ class "score-pill score-pill-c", style "margin-right" "0.4rem" ] [ text "C/D" ]
+                    , strong [] [ text (String.fromInt cdCount) ]
+                    , text " (<65)"
+                    ]
+                , span [ class "ribbon-dot" ] [ text "·" ]
+                , span [ class "ribbon-item" ]
+                    [ strong [] [ text (String.fromInt (List.length filtered)) ]
+                    , text " ranked packages"
+                    ]
+                ]
+            ]
+        , div
+            [ class "dir-toolbar"
+            , style "margin-bottom" "1rem"
+            , style "display" "flex"
+            , style "justify-content" "space-between"
+            , style "align-items" "center"
+            , style "flex-wrap" "wrap"
+            , style "gap" "0.75rem"
+            ]
+            [ div [ class "dir-toolbar-left" ]
+                [ label [ class "check-label" ]
+                    [ input
+                        [ type_ "checkbox"
+                        , checked model.verifiedOnly
+                        , onClick ToggleVerifiedOnly
+                        ]
+                        []
+                    , text " Proved only"
+                    ]
+                , label [ class "check-label", style "margin-left" "1rem" ]
+                    [ input
+                        [ type_ "checkbox"
+                        , checked model.zeroAxiomsOnly
+                        , onClick ToggleZeroAxiomsOnly
+                        ]
+                        []
+                    , text " 0 transitive axioms"
+                    ]
+                ]
+            , div [ class "dir-toolbar-right" ]
+                [ a [ class "filter-link", href "/seeds", onClick (NavigateTo SeedsList) ] [ text "Browse all seeds →" ] ]
+            ]
+        , div [ class "results-list" ]
+            (if List.isEmpty filtered then
+                [ div [ class "state-box" ] [ text "Loading quality score rankings…" ] ]
+
+             else
+                List.indexedMap
+                    (\idx s ->
+                        div [ style "display" "flex", style "align-items" "stretch", style "gap" "0.65rem" ]
+                            [ div
+                                [ style "min-width" "3.1rem"
+                                , style "display" "flex"
+                                , style "align-items" "center"
+                                , style "justify-content" "center"
+                                , style "font-weight" "700"
+                                , style "font-size" "0.95rem"
+                                , style "color" (if idx < 3 then "#b45309" else "#64748b")
+                                ]
+                                [ text ("#" ++ String.fromInt (idx + 1)) ]
+                            , div [ style "flex" "1", style "min-width" "0" ]
+                                [ fullListRow model.copiedCmd s ]
+                            ]
+                    )
+                    (List.take 100 filtered)
+            )
+        ]
 
 
 type DirMode
