@@ -13299,23 +13299,15 @@ var $author$project$Views$mirrorClaimBanner = F2(
 														_List_Nil,
 														_List_fromArray(
 															[
-																$elm$html$Html$text('No login or admin approval needed. Run '),
+																$elm$html$Html$text('No login, API token, or admin approval needed. Add '),
 																A2(
 																$elm$html$Html$code,
 																_List_Nil,
 																_List_fromArray(
 																	[
-																		$elm$html$Html$text('maraca publish --oidc')
+																		$elm$html$Html$text('apenugon/setup-maraca@v1')
 																	])),
-																$elm$html$Html$text(' from a GitHub Actions workflow in '),
-																A2(
-																$elm$html$Html$code,
-																_List_Nil,
-																_List_fromArray(
-																	[
-																		$elm$html$Html$text(slug)
-																	])),
-																$elm$html$Html$text(' (with '),
+																$elm$html$Html$text(' with '),
 																A2(
 																$elm$html$Html$code,
 																_List_Nil,
@@ -13323,9 +13315,35 @@ var $author$project$Views$mirrorClaimBanner = F2(
 																	[
 																		$elm$html$Html$text('id-token: write')
 																	])),
-																$elm$html$Html$text('). maraca.dev verifies GitHub\'s RS256 OIDC signature, transfers publishing rights to your repo automatically, and records the claim in the signed transparency log.')
+																$elm$html$Html$text(' in '),
+																A2(
+																$elm$html$Html$code,
+																_List_Nil,
+																_List_fromArray(
+																	[
+																		$elm$html$Html$text(slug)
+																	])),
+																$elm$html$Html$text(' (or run '),
+																A2(
+																$elm$html$Html$code,
+																_List_Nil,
+																_List_fromArray(
+																	[
+																		$elm$html$Html$text('maraca init --ci && maraca publish --oidc')
+																	])),
+																$elm$html$Html$text('). maraca.dev verifies GitHub\'s RS256 OIDC signature, transfers ownership to your repo automatically, and logs it in the signed transparency log.')
 															])),
-														A2($author$project$Views$copySnippet, model.aS, 'maraca init --ci && maraca publish --oidc')
+														A2($author$project$Views$copySnippet, model.aS, 'uses: apenugon/setup-maraca@v1  # with: run-publish-oidc: true'),
+														A2(
+														$elm$html$Html$div,
+														_List_fromArray(
+															[
+																A2($elm$html$Html$Attributes$style, 'margin-top', '8px')
+															]),
+														_List_fromArray(
+															[
+																A2($author$project$Views$copySnippet, model.aS, 'maraca init --ci && maraca publish --oidc')
+															]))
 													])),
 												A2(
 												$elm$html$Html$div,

@@ -2064,15 +2064,19 @@ mirrorClaimBanner model d =
                                 [ div [ class "mirror-claim-card" ]
                                     [ h4 [] [ text "1. Instant cryptographic claim via GitHub Actions OIDC" ]
                                     , p []
-                                        [ text "No login or admin approval needed. Run "
-                                        , code [] [ text "maraca publish --oidc" ]
-                                        , text " from a GitHub Actions workflow in "
-                                        , code [] [ text slug ]
-                                        , text " (with "
+                                        [ text "No login, API token, or admin approval needed. Add "
+                                        , code [] [ text "apenugon/setup-maraca@v1" ]
+                                        , text " with "
                                         , code [] [ text "id-token: write" ]
-                                        , text "). maraca.dev verifies GitHub's RS256 OIDC signature, transfers publishing rights to your repo automatically, and records the claim in the signed transparency log."
+                                        , text " in "
+                                        , code [] [ text slug ]
+                                        , text " (or run "
+                                        , code [] [ text "maraca init --ci && maraca publish --oidc" ]
+                                        , text "). maraca.dev verifies GitHub's RS256 OIDC signature, transfers ownership to your repo automatically, and logs it in the signed transparency log."
                                         ]
-                                    , copySnippet model.copiedCmd "maraca init --ci && maraca publish --oidc"
+                                    , copySnippet model.copiedCmd "uses: apenugon/setup-maraca@v1  # with: run-publish-oidc: true"
+                                    , div [ style "margin-top" "8px" ]
+                                        [ copySnippet model.copiedCmd "maraca init --ci && maraca publish --oidc" ]
                                     ]
                                 , div [ class "mirror-claim-card" ]
                                     [ h4 [] [ text "2. Transfer to an account or request removal" ]
