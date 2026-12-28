@@ -154,6 +154,8 @@ pub fn build_app_with_verifier(
         .route("/seeds", get(seo::maraca_seeds_list_page))
         .route("/rankings", get(seo::maraca_rankings_page))
         .route("/benchmarks", get(seo::maraca_benchmarks_page))
+        .route("/crater", get(seo::maraca_crater_page))
+        .route("/gold", get(seo::maraca_gold_page))
         .route("/seeds/:name", get(seo::maraca_seed_page))
         .route("/seed/:name", get(seo::maraca_seed_page))
         .route("/programs", get(seo::maraca_programs_page))
@@ -169,6 +171,9 @@ pub fn build_app_with_verifier(
         .route("/api/v1/health", get(handlers::health))
         .route("/api/v1/catalog.json", get(handlers::catalog_json))
         .route("/api/v1/cli/latest", get(handlers::cli_latest))
+        .route("/api/v1/crater", get(handlers::crater_report))
+        .route("/api/v1/gold", get(handlers::gold_standard))
+        .route("/api/v1/toolchains/rebuilds", get(handlers::toolchain_rebuilds))
         // Agent-first discovery & skill endpoints
         .route("/llms.txt", get(handlers::llms_txt))
         .route("/llms-full.txt", get(handlers::llms_full_txt))

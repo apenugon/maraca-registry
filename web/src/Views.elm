@@ -1,5 +1,6 @@
 module Views exposing (routeToHash, view)
 
+import Dict
 import Html exposing (..)
 import Html.Attributes exposing (..)
 import Html.Events exposing (on, onClick, onInput, onSubmit)
@@ -96,6 +97,12 @@ routeToHash r =
 
         Roots ->
             "/roots"
+
+        Crater ->
+            "/crater"
+
+        Gold ->
+            "/gold"
 
         SeedDetail n ->
             "/seeds/" ++ n
@@ -372,6 +379,8 @@ topHeader model =
                 , topLink model.route Benchmarks "Benchmarks"
                 , topLink model.route Programs "Programs"
                 , topLink model.route Roots "Roots"
+                , topLink model.route Crater "Crater"
+                , topLink model.route Gold "Gold 50"
                 , topLink model.route Toolchains "Toolchains"
                 , topLink model.route TransparencyLog "Log"
                 , topLink model.route QuickStart "Docs"
@@ -454,6 +463,12 @@ pageView model =
 
         Account ->
             accountView model
+
+        Crater ->
+            craterView model
+
+        Gold ->
+            goldView model
 
 
 
@@ -2823,6 +2838,386 @@ versionsPanel d =
 -- TOOLCHAINS VIEW
 
 
+craterView : Data -> Html Msg
+craterView model =
+    div [ class "container dir-page" ]
+        [ div [ class "dir-header" ]
+            [ h1 [ class "dir-title" ] [ text "Ecosystem Crater Dashboard" ]
+            , p [ class "dir-sub" ]
+                [ text "Compiler-neutral multi-toolchain compatibility: Anthropic Rattle 0.1.0 vs Rattle Foundation v0.1.0-preview.4" ]
+            ]
+        , case model.crater of
+            Nothing ->
+                div [ class "state-box" ] [ text "Loading crater data…" ]
+
+            Just crater ->
+                let
+                    filteredPkgs =
+                        let
+                            byFilter =
+                                case model.craterFilter of
+                                    "Proved" ->
+                                        List.filter (\p -> p.preview4_status == "proved") crater.packages
+
+                                    "Refused" ->
+                                        List.filter (\p -> p.preview4_status == "refused") crater.packages
+
+                                    "Timeout" ->
+                                        List.filter (\p -> p.preview4_status == "timeout") crater.packages
+
+                                    _ ->
+                                        crater.packages
+
+                            bySearch =
+                                if String.isEmpty (String.trim model.craterSearch) then
+                                    byFilter
+
+                                else
+                                    List.filter
+                                        (\p ->
+                                            String.contains (String.toLower (String.trim model.craterSearch))
+                                                (String.toLower p.name)
+                                        )
+                                        byFilter
+                        in
+                        bySearch
+                in
+                div []
+                    [ div [ class "panel", style "margin-bottom" "2rem" ]
+                        [ h2 [ class "panel-title" ] [ text "Pass Rate Summary" ]
+                        , div [ class "stat-grid" ]
+                            [ div [ class "stat-card" ]
+                                [ div [ class "stat-label" ] [ text "Pass Rate" ]
+                                , div [ class "stat-value" ] [ text (trimFloat crater.pass_rate_pct ++ "%") ]
+                                ]
+                            , div [ class "stat-card" ]
+                                [ div [ class "stat-label" ] [ text "Total Packages" ]
+                                , div [ class "stat-value" ] [ text (String.fromInt crater.total) ]
+                                ]
+                            , div [ class "stat-card" ]
+                                [ div [ class "stat-label" ] [ text "Proved" ]
+                                , div [ class "stat-value" ] [ text (String.fromInt crater.proved) ]
+                                ]
+                            , div [ class "stat-card" ]
+                                [ div [ class "stat-label" ] [ text "Refused" ]
+                                , div [ class "stat-value" ] [ text (String.fromInt crater.refused) ]
+                                ]
+                            ]
+                        , div [ class "stat-grid" ]
+                            [ div [ class "stat-card" ]
+                                [ div [ class "stat-label" ] [ text "Median Proof Time" ]
+                                , div [ class "stat-value" ] [ text (String.fromInt crater.median_ms ++ " ms") ]
+                                ]
+                            , div [ class "stat-card" ]
+                                [ div [ class "stat-label" ] [ text "P95 Proof Time" ]
+                                , div [ class "stat-value" ] [ text (String.fromInt crater.p95_ms ++ " ms") ]
+                                ]
+                            , div [ class "stat-card" ]
+                                [ div [ class "stat-label" ] [ text "Total AnTT Steps" ]
+                                , div [ class "stat-value" ] [ text (String.fromInt crater.total_steps) ]
+                                ]
+                            , div [ class "stat-card" ]
+                                [ div [ class "stat-label" ] [ text "Compile Errors" ]
+                                , div [ class "stat-value" ] [ text (String.fromInt crater.compile_error) ]
+                                ]
+                            ]
+                        ]
+                    , div [ class "panel", style "margin-bottom" "2rem" ]
+                        [ h2 [ class "panel-title" ] [ text "Failure Buckets" ]
+                        , Dict.toList crater.failure_buckets
+                            |> List.map
+                                (\(bucket, data) ->
+                                    div [ class "failure-bucket" ]
+                                        [ strong [] [ text bucket ]
+                                        , text (": " ++ String.fromInt data.count)
+                                        , if not (List.isEmpty data.examples) then
+                                            text (" (e.g. " ++ String.join ", " (List.take 3 data.examples) ++ "…)")
+
+                                          else
+                                            text ""
+                                        ]
+                                )
+                            |> div [ class "bucket-list" ]
+                        ]
+                    , div [ class "panel" ]
+                        [ div [ class "filter-row" ]
+                            [ div [ class "filter-chips" ]
+                                [ filterChip "All" model.craterFilter CraterFilterChanged
+                                , filterChip "Proved" model.craterFilter CraterFilterChanged
+                                , filterChip "Refused" model.craterFilter CraterFilterChanged
+                                , filterChip "Timeout" model.craterFilter CraterFilterChanged
+                                ]
+                            , input
+                                [ class "search-input"
+                                , type_ "search"
+                                , placeholder "Search packages…"
+                                , value model.craterSearch
+                                , onInput CraterSearchChanged
+                                ]
+                                []
+                            ]
+                        , h2 [ class "panel-title" ] [ text "Package Compatibility" ]
+                        , if List.isEmpty filteredPkgs then
+                            div [ class "state-box" ] [ text "No packages match the current filter." ]
+
+                          else
+                            div [ class "tc-list" ]
+                                (List.map (craterPackageCard model.copiedCmd) filteredPkgs)
+                        ]
+                    ]
+        ]
+
+
+craterPackageCard : Maybe String -> CraterPackage -> Html Msg
+craterPackageCard copiedCmd pkg =
+    div [ class "panel tc-card" ]
+        [ div [ class "tc-head" ]
+            [ div [ class "tc-title-group" ]
+                [ a [ class "tc-title", href ("/seeds/" ++ pkg.name) ] [ text pkg.name ]
+                , span [ class "pkg-ver" ] [ text pkg.version ]
+                , case pkg.owner_username of
+                    Just owner ->
+                        span [ class "kind-pill kind-bin" ] [ text ("@" ++ owner) ]
+
+                    Nothing ->
+                        text ""
+                , span [ class (statusPillClass pkg.preview4_status) ] [ text pkg.preview4_status ]
+                ]
+            ]
+        , div [ class "tc-meta" ]
+            [ text ("Downloads: " ++ String.fromInt pkg.downloads)
+            , text " · "
+            , text ("Proof Steps: " ++ (case pkg.preview4_steps of
+                Just steps ->
+                    String.fromInt steps
+
+                Nothing ->
+                    "—"
+                ))
+            , text " · "
+            , text ("Proof Time: " ++ (case pkg.preview4_ms of
+                Just ms ->
+                    String.fromInt ms ++ " ms"
+
+                Nothing ->
+                    "—"
+                ))
+            ]
+        , if not (String.isEmpty pkg.preview4_error) then
+            div [ class "tc-note" ] [ text pkg.preview4_error ]
+
+          else
+            text ""
+        ]
+
+
+filterChip : String -> String -> (String -> Msg) -> Html Msg
+filterChip label current toMsg =
+    button
+        [ class ("filter-chip" ++ (if current == label then " filter-chip-active" else ""))
+        , type_ "button"
+        , onClick (toMsg label)
+        ]
+        [ text label ]
+
+
+statusPillClass : String -> String
+statusPillClass status =
+    case status of
+        "proved" ->
+            "kind-pill kind-lib"
+
+        "refused" ->
+            "kind-pill kind-bin"
+
+        _ ->
+            "kind-pill kind-root"
+
+
+goldView : Data -> Html Msg
+goldView model =
+    div [ class "container dir-page" ]
+        [ div [ class "dir-header" ]
+            [ h1 [ class "dir-title" ] [ text "Gold Standard Top 50 Post-Stdlib Verified Stack" ]
+            , p [ class "dir-sub" ]
+                [ text "Curated domain-specific Rattle packages: machine-checked, zero-sorry-capable, axiom-free verified dependencies." ]
+            ]
+        , case model.gold of
+            Nothing ->
+                div [ class "state-box" ] [ text "Loading gold standard data…" ]
+
+            Just gold ->
+                let
+                    domains =
+                        Dict.keys gold.domain_counts
+                            |> List.sort
+
+                    filteredPkgs =
+                        if model.goldDomainFilter == "All" then
+                            gold.packages
+
+                        else
+                            List.filter (\p -> p.domain == model.goldDomainFilter) gold.packages
+                in
+                div []
+                    [ div [ class "panel", style "margin-bottom" "2rem" ]
+                        [ h2 [ class "panel-title" ] [ text "Ecosystem Headline Stats" ]
+                        , div [ class "stat-grid" ]
+                            [ div [ class "stat-card" ]
+                                [ div [ class "stat-label" ] [ text "Total Seeds" ]
+                                , div [ class "stat-value" ] [ text (String.fromInt gold.ecosystem_total_seeds) ]
+                                ]
+                            , div [ class "stat-card" ]
+                                [ div [ class "stat-label" ] [ text "Total Versions" ]
+                                , div [ class "stat-value" ] [ text (String.fromInt gold.ecosystem_total_versions) ]
+                                ]
+                            , div [ class "stat-card" ]
+                                [ div [ class "stat-label" ] [ text "Benchmarks" ]
+                                , div [ class "stat-value" ] [ text (String.fromInt gold.ecosystem_total_benchmarks) ]
+                                ]
+                            , div [ class "stat-card" ]
+                                [ div [ class "stat-label" ] [ text "Downloads" ]
+                                , div [ class "stat-value" ] [ text (String.fromInt gold.ecosystem_total_downloads) ]
+                                ]
+                            ]
+                        ]
+                    , div [ class "panel", style "margin-bottom" "2rem" ]
+                        [ h2 [ class "panel-title" ] [ text "Domain Filter" ]
+                        , div [ class "filter-chips" ]
+                            (List.map (\d -> filterChip d model.goldDomainFilter GoldDomainFilterChanged) ("All" :: domains))
+                        ]
+                    , if List.isEmpty filteredPkgs then
+                        div [ class "state-box" ] [ text "No packages in this domain yet." ]
+
+                      else
+                        div [ class "gold-list" ]
+                            (List.map (goldPackageCard model.copiedCmd) filteredPkgs)
+                    ]
+        ]
+
+
+goldPackageCard : Maybe String -> GoldPackage -> Html Msg
+goldPackageCard copiedCmd pkg =
+    let
+        copyCmd =
+            "maraca add " ++ pkg.name
+    in
+    div [ class "panel gold-card" ]
+        [ div [ class "gold-head" ]
+            [ div [ style "display" "flex", style "align-items" "center", style "flex-wrap" "wrap", style "gap" "6px" ]
+                [ span [ class "gold-rank" ] [ text ("#" ++ String.fromInt pkg.rank) ]
+                , a [ class "gold-name", href ("/seeds/" ++ pkg.name) ] [ text pkg.name ]
+                , span [ class "pkg-ver" ] [ text ("v" ++ pkg.version) ]
+                , span [ class (gradeClass pkg.grade) ] [ text pkg.grade ]
+                , if pkg.zero_sorry then
+                    span [ class "badge-zero-sorry" ] [ text "Zero-Sorry" ]
+
+                  else
+                    text ""
+                , if not (String.isEmpty pkg.owner) && pkg.owner /= "maraca-registry" then
+                    span [ class "badge-external" ] [ text ("@" ++ pkg.owner) ]
+
+                  else
+                    text ""
+                ]
+            , copySnippet copiedCmd copyCmd
+            ]
+        , div [ class "gold-meta" ]
+            [ text pkg.domain
+            , text " · "
+            , text pkg.proof_tier_label
+            , text " · "
+            , text (String.fromInt pkg.spec_score ++ "/100")
+            ]
+        , p [ class "gold-desc" ] [ text pkg.description ]
+        , if not (String.isEmpty pkg.benchmark_highlight) then
+            div [ class "gold-benchmark" ] [ text ("Benchmark: " ++ pkg.benchmark_highlight) ]
+
+          else
+            text ""
+        , details [ class "gold-why" ]
+            [ summary [] [ text "Why Gold Standard?" ]
+            , p [] [ text pkg.why_gold ]
+            ]
+        ]
+
+
+gradeClass : String -> String
+gradeClass grade =
+    case grade of
+        "A+" ->
+            "grade-pill grade-a-plus"
+
+        "A" ->
+            "grade-pill grade-a"
+
+        "B" ->
+            "grade-pill grade-b"
+
+        _ ->
+            "grade-pill"
+
+
+rebuildsPanel : Maybe RebuildsResponse -> Html Msg
+rebuildsPanel maybeRebuilds =
+    case maybeRebuilds of
+        Nothing ->
+            text ""
+
+        Just rebuilds ->
+            if List.isEmpty rebuilds.rebuilds then
+                div [ class "panel rebuilds-panel" ]
+                    [ h2 [ class "panel-title" ] [ text "Independent From-Source Bootstrap Rebuilds" ]
+                    , p [ class "rebuilds-note" ] [ text "Rebuilds scheduled / in progress. Check back soon for independent verification results." ]
+                    ]
+
+            else
+                div [ class "panel rebuilds-panel" ]
+                    [ h2 [ class "panel-title" ] [ text "Independent From-Source Bootstrap Rebuilds" ]
+                    , div [ class "rebuilds-list" ]
+                        (List.map rebuildCard rebuilds.rebuilds)
+                    ]
+
+
+rebuildCard : RebuildEntry -> Html Msg
+rebuildCard rebuild =
+    div [ class "rebuild-card" ]
+        [ div [ class "rebuild-head" ]
+            [ h3 [ class "rebuild-version" ] [ text (rebuild.version ++ " (" ++ rebuild.target ++ ")") ]
+            , if rebuild.exact_match then
+                span [ class "rebuild-badge rebuild-match" ] [ text "✓ Byte-for-byte Match" ]
+
+              else
+                span [ class "rebuild-badge rebuild-diff" ] [ text "Mismatch" ]
+            ]
+        , div [ class "rebuild-meta" ]
+            [ text ("Commit: " ++ String.left 12 rebuild.commit)
+            , text " · "
+            , text ("Rebuilt by: " ++ rebuild.rebuilt_by)
+            , text " · "
+            , text ("Finished: " ++ rebuild.finished_at)
+            , text " · "
+            , text (String.fromInt rebuild.elapsed_seconds ++ " seconds")
+            ]
+        , div [ class "rebuild-sha" ]
+            [ text ("Expected Rattle SHA-256: " ++ shortHash rebuild.expected_rattle_sha256)
+            , br [] []
+            , text ("Rebuilt Rattle SHA-256: " ++ shortHash rebuild.rebuilt_rattle_sha256)
+            ]
+        , div [ class "rebuild-host" ]
+            [ text ("Host: " ++ rebuild.host.cpu_model ++ ", " ++ String.fromInt rebuild.host.vcpus ++ " vCPUs, " ++ trimFloat rebuild.host.ram_gb ++ " GB RAM")
+            , text " · "
+            , text
+                (if String.startsWith "rustc " rebuild.host.rustc_version then
+                    rebuild.host.rustc_version
+
+                 else
+                    "rustc " ++ rebuild.host.rustc_version
+                )
+            ]
+        ]
+
+
 toolchainsView : Data -> Html Msg
 toolchainsView model =
     div [ class "container dir-page" ]
@@ -2834,28 +3229,89 @@ toolchainsView model =
                 , text ", and community WebAssembly (wasm32) compiler backends."
                 ]
             ]
+        , rebuildsPanel model.rebuilds
         , if List.isEmpty model.toolchains then
             div [ class "state-box" ] [ text "Loading toolchains…" ]
 
           else
             let
+                stripV s =
+                    if String.startsWith "v" s then
+                        String.dropLeft 1 s
+
+                    else
+                        s
+
                 isWasmTc t =
                     t.build_mode == "wasm-backend" || String.startsWith "wasm32-" t.target
 
+                targetRank t =
+                    if t.target == "x86_64-linux" then
+                        0
+
+                    else if t.target == "wasm32-proved" then
+                        0
+
+                    else if t.target == "aarch64-darwin" then
+                        1
+
+                    else if String.contains "windows" t.target then
+                        2
+
+                    else
+                        3
+
+                groupRank t =
+                    if stripV t.version == "0.1.0" && not (isWasmTc t) then
+                        0
+
+                    else if String.contains "preview.4" t.version then
+                        1
+
+                    else if isWasmTc t then
+                        2
+
+                    else if String.contains "alpha" t.version then
+                        3
+
+                    else if String.contains "preview.3" t.version then
+                        4
+
+                    else if String.contains "preview.2" t.version then
+                        5
+
+                    else if String.contains "preview.1" t.version then
+                        6
+
+                    else
+                        7
+
                 ordered =
-                    List.filter (\t -> not (String.contains "preview" t.version) && not (isWasmTc t)) model.toolchains
-                        ++ List.filter (\t -> String.contains "preview.2" t.version && t.target == "x86_64-linux") model.toolchains
-                        ++ List.filter isWasmTc model.toolchains
-                        ++ List.filter (\t -> String.contains "preview.2" t.version && t.target /= "x86_64-linux") model.toolchains
-                        ++ List.filter (\t -> String.contains "preview" t.version && not (String.contains "preview.2" t.version)) model.toolchains
+                    List.sortBy (\t -> ( groupRank t, targetRank t, t.version )) model.toolchains
+
+                hasExactRebuild t =
+                    case model.rebuilds of
+                        Nothing ->
+                            False
+
+                        Just resp ->
+                            List.any
+                                (\r ->
+                                    r.exact_match
+                                        && stripV r.version
+                                        == stripV t.version
+                                        && r.target
+                                        == t.target
+                                )
+                                resp.rebuilds
             in
             div [ class "tc-list" ]
-                (List.map (toolchainCard model.copiedCmd) ordered)
+                (List.map (\t -> toolchainCard model.copiedCmd (hasExactRebuild t) t) ordered)
         ]
 
 
-toolchainCard : Maybe String -> Toolchain -> Html Msg
-toolchainCard copiedCmd t =
+toolchainCard : Maybe String -> Bool -> Toolchain -> Html Msg
+toolchainCard copiedCmd hasExactRebuild t =
     let
         isMacArm =
             t.target == "aarch64-darwin"
@@ -2933,6 +3389,11 @@ toolchainCard copiedCmd t =
 
                   else
                     span [ class "kind-pill kind-lib" ] [ text "Zero External Deps" ]
+                , if hasExactRebuild then
+                    span [ class "rebuild-badge rebuild-match" ] [ text "✓ Rebuilt from source (exact SHA-256)" ]
+
+                  else
+                    text ""
                 , if t.size_bytes > 0 then
                     span [ class "pkg-ver" ] [ text (formatBytes t.size_bytes) ]
 

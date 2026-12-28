@@ -1835,7 +1835,10 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("> Complete single-file guide:   https://maraca.dev/llms-full.txt\n");
     out.push_str("> Remote MCP server (HTTP):     https://maraca.dev/mcp (no auth, 9 read-only tools incl. maraca_get_score & maraca_rankings)\n");
     out.push_str("> Live Bazel Central Registry:  https://maraca.dev/bcr (`common --registry=https://maraca.dev/bcr` for `bazel_dep()`)\n");
-    out.push_str("> Live cargo-rattle Index:      https://maraca.dev/rattle-index/ (`cargo-rattle add <seed> --index https://maraca.dev/rattle-index/` · search JSON: https://maraca.dev/rattle-index/search.json)\n");
+    out.push_str("> Live cargo-rattle Index:      https://maraca.dev/rattle-index/ (`cargo-rattle add <seed> --index https://maraca.dev/rattle-index/` · RFC 0000 / #723 aligned · search JSON: https://maraca.dev/rattle-index/search.json)\n");
+    out.push_str("> Ecosystem Crater (Neutral):   https://maraca.dev/crater · https://maraca.dev/api/v1/crater (Anthropic 0.1.0 vs Rattle Foundation v0.1.0-preview.4 live prove matrix)\n");
+    out.push_str("> Gold Standard Top 50 Stack:   https://maraca.dev/gold · https://maraca.dev/api/v1/gold (curated post-stdlib verified stack with Couplet grades & benchmarks)\n");
+    out.push_str("> Independent Compiler Rebuilds: https://maraca.dev/toolchains · https://maraca.dev/api/v1/toolchains/rebuilds (byte-for-byte from-source SHA-256 verification of v0.1.0-preview.4)\n");
     out.push_str("> SVG Proof & Score Badges:     https://maraca.dev/badge/<name>.svg?metric=proof|score|downloads|version|couplet\n");
     out.push_str("> Sitemap XML:                  https://maraca.dev/sitemap.xml\n");
     out.push_str("> Health & stats JSON:          https://maraca.dev/api/v1/health\n");
@@ -1948,7 +1951,10 @@ pub async fn llms_full_txt(State(state): State<S>) -> Response {
     out.push_str("> Agent skill:   https://maraca.dev/skill.md\n");
     out.push_str("> Remote MCP:    https://maraca.dev/mcp\n");
     out.push_str("> BCR registry:  https://maraca.dev/bcr\n");
-    out.push_str("> cargo-rattle:  https://maraca.dev/rattle-index/\n\n");
+    out.push_str("> cargo-rattle:  https://maraca.dev/rattle-index/\n");
+    out.push_str("> Crater matrix: https://maraca.dev/crater (JSON: https://maraca.dev/api/v1/crater)\n");
+    out.push_str("> Gold Top 50:   https://maraca.dev/gold (JSON: https://maraca.dev/api/v1/gold)\n");
+    out.push_str("> Rebuilds:      https://maraca.dev/toolchains (JSON: https://maraca.dev/api/v1/toolchains/rebuilds)\n\n");
     out.push_str(SKILL_MD_BODY);
     out.push_str("\n\n## Flagship Zero-Dependency Static CLI + Native `--mcp` Tools\n\n");
     out.push_str("- `markitdown-rattle` (`maraca install markitdown_rattle`, 399 KB) — DOCX/PPTX/XLSX/HTML/CSV/ZIP to Markdown (`--mcp`: `convert_to_markdown`, `convert_batch`) · https://github.com/apenugon/markitdown-rattle\n");
@@ -2008,10 +2014,18 @@ brew install apenugon/tap/maraca
 # or direct installer:
 curl -fsSL https://maraca.dev/install.sh | sh
 
-# Install the latest Rattle + AnTT toolchain (0.1.0-preview.3, Linux/Windows/macOS arm64, or Wasm)
+# Install the latest Rattle + AnTT toolchain (0.1.0-preview.4, Linux/Windows/macOS arm64, or Wasm)
 maraca toolchain install latest
 maraca toolchain install --target wasm      # wasm32-unknown-unknown compiler
-maraca toolchain install --target windows   # Windows x86-64 Preview 3
+maraca toolchain install --target windows   # Windows x86-64 Preview 4
+
+# Or consume verified packages directly with upstream cargo-rattle (RFC 0000 index)
+cargo-rattle search bech32 --index https://maraca.dev/rattle-index/
+
+# Inspect compiler-neutral Crater results, Gold Standard Top 50 stack, and from-source rebuild proofs
+# https://maraca.dev/crater      (JSON: https://maraca.dev/api/v1/crater)
+# https://maraca.dev/gold        (JSON: https://maraca.dev/api/v1/gold)
+# https://maraca.dev/toolchains  (JSON: https://maraca.dev/api/v1/toolchains/rebuilds)
 
 # Install a published binary seed directly to ~/.local/bin
 maraca install <bin_seed>
@@ -3292,6 +3306,66 @@ pub async fn cli_latest(State(state): State<S>) -> Response {
         StatusCode::OK,
         [(header::CACHE_CONTROL, "public, max-age=300".to_string())],
         Json(body),
+    )
+        .into_response()
+}
+
+pub async fn crater_report(State(state): State<S>) -> Response {
+    let path = state.storage.data_dir().join("crater-results.json");
+    let body: serde_json::Value = tokio::fs::read_to_string(&path)
+        .await
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_else(|| {
+            serde_json::json!({
+                "status": "pending",
+                "totals": { "total": 0, "proved": 0, "refused": 0, "compile_error": 0, "timeout": 0, "skipped": 0 },
+                "pass_rate_pct": 0.0,
+                "packages": []
+            })
+        });
+    (
+        StatusCode::OK,
+        [(header::CACHE_CONTROL, "public, max-age=60".to_string())],
+        Json(body),
+    )
+        .into_response()
+}
+
+pub async fn gold_standard(State(state): State<S>) -> Response {
+    let path = state.storage.data_dir().join("gold-standard.json");
+    let body: serde_json::Value = tokio::fs::read_to_string(&path)
+        .await
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_else(|| {
+            serde_json::json!({
+                "status": "pending",
+                "gold_standard_top50": { "domain_counts": {}, "packages": [] }
+            })
+        });
+    (
+        StatusCode::OK,
+        [(header::CACHE_CONTROL, "public, max-age=60".to_string())],
+        Json(body),
+    )
+        .into_response()
+}
+
+pub async fn toolchain_rebuilds(State(state): State<S>) -> Response {
+    let mut rebuilds: Vec<serde_json::Value> = Vec::new();
+    for fname in ["preview4-rebuild.json", "v0.1.0-rebuild.json"] {
+        let path = state.storage.data_dir().join(fname);
+        if let Ok(raw) = tokio::fs::read_to_string(&path).await {
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+                rebuilds.push(val);
+            }
+        }
+    }
+    (
+        StatusCode::OK,
+        [(header::CACHE_CONTROL, "public, max-age=60".to_string())],
+        Json(serde_json::json!({ "rebuilds": rebuilds })),
     )
         .into_response()
 }

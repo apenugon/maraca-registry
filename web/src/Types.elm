@@ -2,6 +2,7 @@ module Types exposing (..)
 
 import Browser
 import Browser.Navigation as Nav
+import Dict
 import Http
 import Json.Decode as Json
 import Url
@@ -19,6 +20,8 @@ type Route
     | TransparencyLog
     | QuickStart
     | Account
+    | Crater
+    | Gold
 
 
 type AuthTab
@@ -76,7 +79,13 @@ type alias Data =
     , benchQuery : String
     , benchH2hOnly : Bool
     , toolchains : List Toolchain
+    , rebuilds : Maybe RebuildsResponse
     , transparencyLog : Maybe LogEntriesResponse
+    , crater : Maybe CraterData
+    , gold : Maybe GoldData
+    , craterFilter : String
+    , craterSearch : String
+    , goldDomainFilter : String
     , copiedCmd : Maybe String
     , seedRequest : Int
     , sessionToken : Maybe String
@@ -269,6 +278,108 @@ type alias Toolchain =
 
 type alias ToolchainResponse =
     { toolchains : List Toolchain }
+
+
+type alias RebuildHost =
+    { cpu_model : String
+    , vcpus : Int
+    , ram_gb : Float
+    , rustc_version : String
+    }
+
+
+type alias RebuildEntry =
+    { version : String
+    , target : String
+    , commit : String
+    , rebuilt_by : String
+    , expected_rattle_sha256 : String
+    , rebuilt_rattle_sha256 : String
+    , exact_match : Bool
+    , earlier_rattle_compiler_given : Bool
+    , finished_at : String
+    , elapsed_seconds : Int
+    , host : RebuildHost
+    }
+
+
+type alias RebuildsResponse =
+    { rebuilds : List RebuildEntry }
+
+
+type alias CraterPackage =
+    { name : String
+    , version : String
+    , owner_username : Maybe String
+    , downloads : Int
+    , has_benchmark : Bool
+    , stratum : String
+    , anthropic_status : String
+    , anthropic_grade : String
+    , anthropic_spec_score : Int
+    , preview4_status : String
+    , preview4_ms : Maybe Int
+    , preview4_steps : Maybe Int
+    , preview4_error : String
+    , category : String
+    }
+
+
+type alias CraterFailureBucket =
+    { count : Int
+    , examples : List String
+    }
+
+
+type alias CraterData =
+    { generated_at : String
+    , pass_rate_pct : Float
+    , total : Int
+    , proved : Int
+    , refused : Int
+    , compile_error : Int
+    , timeout : Int
+    , skipped : Int
+    , median_ms : Int
+    , p95_ms : Int
+    , min_ms : Int
+    , max_ms : Int
+    , total_steps : Int
+    , failure_buckets : Dict.Dict String CraterFailureBucket
+    , packages : List CraterPackage
+    }
+
+
+type alias GoldPackage =
+    { rank : Int
+    , name : String
+    , version : String
+    , domain : String
+    , description : String
+    , repository : String
+    , owner : String
+    , downloads : Int
+    , verified : Bool
+    , zero_sorry : Bool
+    , spec_score : Int
+    , grade : String
+    , has_benchmark : Bool
+    , benchmark_highlight : String
+    , proof_tier : String
+    , proof_tier_label : String
+    , why_gold : String
+    }
+
+
+type alias GoldData =
+    { generated_at : String
+    , ecosystem_total_seeds : Int
+    , ecosystem_total_versions : Int
+    , ecosystem_total_benchmarks : Int
+    , ecosystem_total_downloads : Int
+    , domain_counts : Dict.Dict String Int
+    , packages : List GoldPackage
+    }
 
 
 type alias UserPublic =
@@ -508,6 +619,12 @@ type Msg
     | GotRevokeToken (Result String Int)
     | ClickDeleteSeed String
     | GotDeleteSeed (Result String String)
+    | GotCrater (Result Http.Error CraterData)
+    | GotGold (Result Http.Error GoldData)
+    | GotRebuilds (Result Http.Error RebuildsResponse)
+    | CraterFilterChanged String
+    | CraterSearchChanged String
+    | GoldDomainFilterChanged String
 
 
 
@@ -917,3 +1034,114 @@ seedScoreDecoder =
         |> andMap (Json.field "grade" Json.string)
         |> andMap (Json.field "proof_tier" Json.string)
         |> andMap (Json.field "dimensions" scoreDimensionsDecoder)
+
+
+rebuildHostDecoder : Json.Decoder RebuildHost
+rebuildHostDecoder =
+    Json.succeed RebuildHost
+        |> andMap (Json.oneOf [ Json.field "cpu_model" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "vcpus" Json.int, Json.succeed 0 ])
+        |> andMap (Json.oneOf [ Json.field "ram_gb" Json.float, Json.succeed 0 ])
+        |> andMap (Json.oneOf [ Json.field "rustc_version" Json.string, Json.succeed "" ])
+
+
+rebuildEntryDecoder : Json.Decoder RebuildEntry
+rebuildEntryDecoder =
+    Json.succeed RebuildEntry
+        |> andMap (Json.field "version" Json.string)
+        |> andMap (Json.field "target" Json.string)
+        |> andMap (Json.field "commit" Json.string)
+        |> andMap (Json.oneOf [ Json.field "rebuilt_by" Json.string, Json.succeed "" ])
+        |> andMap (Json.field "expected_rattle_sha256" Json.string)
+        |> andMap (Json.field "rebuilt_rattle_sha256" Json.string)
+        |> andMap (Json.field "exact_match" Json.bool)
+        |> andMap (Json.oneOf [ Json.field "earlier_rattle_compiler_given" Json.bool, Json.succeed False ])
+        |> andMap (Json.oneOf [ Json.field "finished_at" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "elapsed_seconds" Json.int, Json.succeed 0 ])
+        |> andMap (Json.field "host" rebuildHostDecoder)
+
+
+rebuildsResponseDecoder : Json.Decoder RebuildsResponse
+rebuildsResponseDecoder =
+    Json.map RebuildsResponse
+        (Json.field "rebuilds" (Json.list rebuildEntryDecoder))
+
+
+craterPackageDecoder : Json.Decoder CraterPackage
+craterPackageDecoder =
+    Json.succeed CraterPackage
+        |> andMap (Json.field "name" Json.string)
+        |> andMap (Json.field "version" Json.string)
+        |> andMap (Json.oneOf [ Json.field "owner_username" (Json.nullable Json.string), Json.succeed Nothing ])
+        |> andMap (Json.oneOf [ Json.field "downloads" Json.int, Json.succeed 0 ])
+        |> andMap (Json.oneOf [ Json.field "has_benchmark" Json.bool, Json.succeed False ])
+        |> andMap (Json.oneOf [ Json.field "stratum" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "anthropic_status" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "anthropic_grade" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "anthropic_spec_score" Json.int, Json.succeed 0 ])
+        |> andMap (Json.oneOf [ Json.field "preview4_status" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "preview4_ms" (Json.nullable Json.int), Json.succeed Nothing ])
+        |> andMap (Json.oneOf [ Json.field "preview4_steps" (Json.nullable Json.int), Json.succeed Nothing ])
+        |> andMap (Json.oneOf [ Json.field "preview4_error" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "category" Json.string, Json.succeed "" ])
+
+
+craterFailureBucketDecoder : Json.Decoder CraterFailureBucket
+craterFailureBucketDecoder =
+    Json.map2 CraterFailureBucket
+        (Json.field "count" Json.int)
+        (Json.oneOf [ Json.field "examples" (Json.list Json.string), Json.succeed [] ])
+
+
+craterDataDecoder : Json.Decoder CraterData
+craterDataDecoder =
+    Json.succeed CraterData
+        |> andMap (Json.field "generated_at" Json.string)
+        |> andMap (Json.field "pass_rate_pct" Json.float)
+        |> andMap (Json.field "totals" (Json.field "total" Json.int))
+        |> andMap (Json.field "totals" (Json.field "proved" Json.int))
+        |> andMap (Json.field "totals" (Json.field "refused" Json.int))
+        |> andMap (Json.oneOf [ Json.field "totals" (Json.field "compile_error" Json.int), Json.succeed 0 ])
+        |> andMap (Json.oneOf [ Json.field "totals" (Json.field "timeout" Json.int), Json.succeed 0 ])
+        |> andMap (Json.oneOf [ Json.field "totals" (Json.field "skipped" Json.int), Json.succeed 0 ])
+        |> andMap (Json.field "proved_timing_ms" (Json.field "median_ms" Json.int))
+        |> andMap (Json.field "proved_timing_ms" (Json.field "p95_ms" Json.int))
+        |> andMap (Json.oneOf [ Json.field "proved_timing_ms" (Json.field "min_ms" Json.int), Json.succeed 0 ])
+        |> andMap (Json.oneOf [ Json.field "proved_timing_ms" (Json.field "max_ms" Json.int), Json.succeed 0 ])
+        |> andMap (Json.oneOf [ Json.field "total_steps" Json.int, Json.succeed 0 ])
+        |> andMap (Json.field "failure_buckets" (Json.dict craterFailureBucketDecoder))
+        |> andMap (Json.field "packages" (Json.list craterPackageDecoder))
+
+
+goldPackageDecoder : Json.Decoder GoldPackage
+goldPackageDecoder =
+    Json.succeed GoldPackage
+        |> andMap (Json.field "rank" Json.int)
+        |> andMap (Json.field "name" Json.string)
+        |> andMap (Json.field "version" Json.string)
+        |> andMap (Json.field "domain" Json.string)
+        |> andMap (Json.oneOf [ Json.field "description" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "repository" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "owner" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "downloads" Json.int, Json.succeed 0 ])
+        |> andMap (Json.oneOf [ Json.field "verified" Json.bool, Json.succeed False ])
+        |> andMap (Json.oneOf [ Json.field "zero_sorry" Json.bool, Json.succeed False ])
+        |> andMap (Json.oneOf [ Json.field "spec_score" Json.int, Json.succeed 0 ])
+        |> andMap (Json.oneOf [ Json.field "grade" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "has_benchmark" Json.bool, Json.succeed False ])
+        |> andMap (Json.oneOf [ Json.field "benchmark_highlight" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "proof_tier" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "proof_tier_label" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "why_gold" Json.string, Json.succeed "" ])
+
+
+goldDataDecoder : Json.Decoder GoldData
+goldDataDecoder =
+    Json.succeed GoldData
+        |> andMap (Json.field "generated_at" Json.string)
+        |> andMap (Json.oneOf [ Json.field "ecosystem_stats" (Json.field "total_seeds" Json.int), Json.succeed 0 ])
+        |> andMap (Json.oneOf [ Json.field "ecosystem_stats" (Json.field "total_versions" Json.int), Json.succeed 0 ])
+        |> andMap (Json.oneOf [ Json.field "ecosystem_stats" (Json.field "total_benchmarks" Json.int), Json.succeed 0 ])
+        |> andMap (Json.oneOf [ Json.field "ecosystem_stats" (Json.field "total_seed_downloads" Json.int), Json.succeed 0 ])
+        |> andMap (Json.field "gold_standard_top50" (Json.field "domain_counts" (Json.dict Json.int)))
+        |> andMap (Json.field "gold_standard_top50" (Json.field "packages" (Json.list goldPackageDecoder)))

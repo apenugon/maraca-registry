@@ -257,6 +257,8 @@ pub async fn maraca_sitemap_xml(State(state): State<S>) -> Response {
         ("https://maraca.dev/seeds", "0.9", "hourly"),
         ("https://maraca.dev/rankings", "0.9", "hourly"),
         ("https://maraca.dev/benchmarks", "0.9", "hourly"),
+        ("https://maraca.dev/crater", "0.9", "hourly"),
+        ("https://maraca.dev/gold", "0.9", "daily"),
         ("https://maraca.dev/programs", "0.8", "daily"),
         ("https://maraca.dev/roots", "0.8", "daily"),
         ("https://maraca.dev/toolchains", "0.8", "weekly"),
@@ -469,6 +471,117 @@ pub async fn maraca_toolchains_page(State(state): State<S>) -> Response {
          <p><a href=\"/\">← maraca.dev</a></p>\
          <h1>Prebuilt Stage-5 Rattle Toolchains</h1>\
          <p>{}</p><ul>{rows}</ul></main>",
+        esc_html(desc)
+    );
+    render_maraca_spa_html(
+        &state.web_dir,
+        StatusCode::OK,
+        title,
+        desc,
+        canonical,
+        "website",
+        false,
+        &json_ld,
+        &ssr_body,
+    )
+}
+
+pub async fn maraca_crater_page(State(state): State<S>) -> Response {
+    let path = state.storage.data_dir().join("crater-results.json");
+    let data: serde_json::Value = tokio::fs::read_to_string(&path)
+        .await
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_else(|| json!({}));
+    let total = data.pointer("/totals/total").and_then(|v| v.as_u64()).unwrap_or(0);
+    let proved = data.pointer("/totals/proved").and_then(|v| v.as_u64()).unwrap_or(0);
+    let pct = data.get("pass_rate_pct").and_then(|v| v.as_f64()).unwrap_or(0.0);
+    let title = "Rattle Ecosystem Crater — Multi-Toolchain Proof Compatibility — maraca.dev";
+    let desc = format!(
+        "Compiler-neutral Rattle ecosystem Crater sweep: {proved}/{total} ({pct:.1}%) verified packages proved head-to-head across Anthropic Rattle 0.1.0 and Rattle Foundation v0.1.0-preview.4."
+    );
+    let canonical = "https://maraca.dev/crater";
+    let json_ld = json!({
+        "@context": "https://schema.org",
+        "@type": "Dataset",
+        "name": title,
+        "url": canonical,
+        "description": desc
+    });
+    let mut rows = String::new();
+    if let Some(pkgs) = data.get("packages").and_then(|v| v.as_array()) {
+        for p in pkgs.iter().take(50) {
+            let name = p.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            let ver = p.get("version").and_then(|v| v.as_str()).unwrap_or("");
+            let a = p.get("anthropic_status").and_then(|v| v.as_str()).unwrap_or("");
+            let p4 = p.get("preview4_status").and_then(|v| v.as_str()).unwrap_or("");
+            let ms = p.get("preview4_ms").and_then(|v| v.as_u64()).unwrap_or(0);
+            rows.push_str(&format!(
+                "<tr><td><a href=\"/seeds/{}\">{}</a> v{}</td><td>{}</td><td>{}</td><td>{} ms</td></tr>",
+                esc_html(name), esc_html(name), esc_html(ver), esc_html(a), esc_html(p4), ms
+            ));
+        }
+    }
+    let ssr_body = format!(
+        "<main style=\"max-width:1040px;margin:2rem auto;padding:0 1rem;font-family:system-ui,sans-serif\">\
+         <p><a href=\"/\">← maraca.dev</a></p>\
+         <h1>Rattle Ecosystem Crater</h1>\
+         <p>{}</p>\
+         <table><thead><tr><th>Package</th><th>Anthropic 0.1.0</th><th>Preview 4</th><th>Time</th></tr></thead><tbody>{rows}</tbody></table>\
+         <p>JSON API: <a href=\"/api/v1/crater\">/api/v1/crater</a></p></main>",
+        esc_html(&desc)
+    );
+    render_maraca_spa_html(
+        &state.web_dir,
+        StatusCode::OK,
+        title,
+        &desc,
+        canonical,
+        "website",
+        false,
+        &json_ld,
+        &ssr_body,
+    )
+}
+
+pub async fn maraca_gold_page(State(state): State<S>) -> Response {
+    let path = state.storage.data_dir().join("gold-standard.json");
+    let data: serde_json::Value = tokio::fs::read_to_string(&path)
+        .await
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_else(|| json!({}));
+    let title = "Gold Standard Top 50 — Post-Stdlib Verified Rattle Stack — maraca.dev";
+    let desc = "Curated Top 50 Gold Standard formally verified Rattle libraries above the standard library: TLS/Crypto, Async, Storage, Parsing/Media, CLI, and Agent/MCP tooling.";
+    let canonical = "https://maraca.dev/gold";
+    let json_ld = json!({
+        "@context": "https://schema.org",
+        "@type": "ItemList",
+        "name": title,
+        "url": canonical,
+        "description": desc
+    });
+    let mut rows = String::new();
+    if let Some(pkgs) = data.pointer("/gold_standard_top50/packages").and_then(|v| v.as_array()) {
+        for p in pkgs {
+            let rank = p.get("rank").and_then(|v| v.as_u64()).unwrap_or(0);
+            let name = p.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            let domain = p.get("domain").and_then(|v| v.as_str()).unwrap_or("");
+            let grade = p.get("grade").and_then(|v| v.as_str()).unwrap_or("");
+            let score = p.get("spec_score").and_then(|v| v.as_u64()).unwrap_or(0);
+            rows.push_str(&format!(
+                "<tr><td>#{}</td><td><a href=\"/seeds/{}\">{}</a></td><td>{}</td><td>{} ({})</td></tr>",
+                rank, esc_html(name), esc_html(name), esc_html(domain), esc_html(grade), score
+            ));
+        }
+    }
+    let ssr_body = format!(
+        "<main style=\"max-width:1040px;margin:2rem auto;padding:0 1rem;font-family:system-ui,sans-serif\">\
+         <p><a href=\"/\">← maraca.dev</a></p>\
+         <h1>Gold Standard Top 50 — Post-Stdlib Verified Stack</h1>\
+         <p>{}</p>\
+         <table><thead><tr><th>Rank</th><th>Seed</th><th>Domain</th><th>Grade</th></tr></thead><tbody>{rows}</tbody></table>\
+         <p>JSON API: <a href=\"/api/v1/gold\">/api/v1/gold</a></p></main>",
         esc_html(desc)
     );
     render_maraca_spa_html(

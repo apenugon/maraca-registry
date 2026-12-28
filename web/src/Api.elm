@@ -2,8 +2,11 @@ module Api exposing
     ( createApiToken
     , deleteSeed
     , fetchBenchmarkLeaderboard
+    , fetchCrater
+    , fetchGold
     , fetchHealth
     , fetchMe
+    , fetchRebuilds
     , fetchSeedBenchmarks
     , fetchSeedDetail
     , fetchSeedInterface
@@ -297,4 +300,28 @@ deleteSeed sessionToken name toMsg =
         , expect = expectJsonWithError toMsg (Decode.succeed name)
         , timeout = Nothing
         , tracker = Nothing
+        }
+
+
+fetchCrater : (Result Http.Error CraterData -> msg) -> Cmd msg
+fetchCrater toMsg =
+    Http.get
+        { url = apiUrl [ "crater" ] []
+        , expect = Http.expectJson toMsg craterDataDecoder
+        }
+
+
+fetchGold : (Result Http.Error GoldData -> msg) -> Cmd msg
+fetchGold toMsg =
+    Http.get
+        { url = apiUrl [ "gold" ] []
+        , expect = Http.expectJson toMsg goldDataDecoder
+        }
+
+
+fetchRebuilds : (Result Http.Error RebuildsResponse -> msg) -> Cmd msg
+fetchRebuilds toMsg =
+    Http.get
+        { url = apiUrl [ "toolchains", "rebuilds" ] []
+        , expect = Http.expectJson toMsg rebuildsResponseDecoder
         }

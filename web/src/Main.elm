@@ -64,6 +64,12 @@ viewDocument model =
                     Roots ->
                         "AnTT Roots — maraca.dev"
 
+                    Crater ->
+                        "Ecosystem Crater Dashboard — maraca.dev"
+
+                    Gold ->
+                        "Gold Standard Top 50 — maraca.dev"
+
                     SeedDetail name ->
                         name ++ " — maraca.dev"
 
@@ -199,6 +205,12 @@ parseRoute url =
         [ "roots" ] ->
             Roots
 
+        [ "crater" ] ->
+            Crater
+
+        [ "gold" ] ->
+            Gold
+
         [ "toolchains" ] ->
             Toolchains
 
@@ -250,6 +262,15 @@ loadDetail route =
         Benchmarks ->
             Api.fetchBenchmarkLeaderboard GotLeaderboard
 
+        Crater ->
+            Api.fetchCrater GotCrater
+
+        Gold ->
+            Api.fetchGold GotGold
+
+        Toolchains ->
+            Api.fetchRebuilds GotRebuilds
+
         _ ->
             Cmd.none
 
@@ -293,7 +314,13 @@ emptyData route =
     , benchQuery = ""
     , benchH2hOnly = False
     , toolchains = []
+    , rebuilds = Nothing
     , transparencyLog = Nothing
+    , crater = Nothing
+    , gold = Nothing
+    , craterFilter = "All"
+    , craterSearch = ""
+    , goldDomainFilter = "All"
     , copiedCmd = Nothing
     , seedRequest = 0
     , sessionToken = Nothing
@@ -527,6 +554,33 @@ readyUpdate key msg data =
 
         GotTransparencyLog (Err _) ->
             ( Ready key data, Cmd.none )
+
+        GotCrater (Ok crater) ->
+            ( Ready key { data | crater = Just crater }, Cmd.none )
+
+        GotCrater (Err _) ->
+            ( Ready key data, Cmd.none )
+
+        GotGold (Ok gold) ->
+            ( Ready key { data | gold = Just gold }, Cmd.none )
+
+        GotGold (Err _) ->
+            ( Ready key data, Cmd.none )
+
+        GotRebuilds (Ok rebuilds) ->
+            ( Ready key { data | rebuilds = Just rebuilds }, Cmd.none )
+
+        GotRebuilds (Err _) ->
+            ( Ready key data, Cmd.none )
+
+        CraterFilterChanged filter ->
+            ( Ready key { data | craterFilter = filter }, Cmd.none )
+
+        CraterSearchChanged search ->
+            ( Ready key { data | craterSearch = search }, Cmd.none )
+
+        GoldDomainFilterChanged domain ->
+            ( Ready key { data | goldDomainFilter = domain }, Cmd.none )
 
         QueryChanged q ->
             let
