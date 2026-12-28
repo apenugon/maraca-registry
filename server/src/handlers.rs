@@ -639,27 +639,11 @@ pub async fn rankings(
     State(state): State<S>,
     Query(query): Query<RankingsQuery>,
 ) -> Response {
-    let all_seeds = match state.storage.list_all_seeds() {
+    // Try cache first (fast path)
+    let snapshot = match state.get_or_compute_rankings_cache() {
         Ok(s) => s,
-        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, e),
     };
-    let seed_by_name: HashMap<&str, &Seed> =
-        all_seeds.iter().map(|s| (s.name.as_str(), s)).collect();
-    let mut rev_dep_counts: HashMap<&str, usize> = HashMap::new();
-    for s in &all_seeds {
-        if let Some(latest) = s.versions.last() {
-            for dep in &latest.dependencies {
-                if dep.name != s.name {
-                    *rev_dep_counts.entry(dep.name.as_str()).or_insert(0) += 1;
-                }
-            }
-        }
-    }
-    let bench_set: std::collections::HashSet<String> = state
-        .storage
-        .list_all_benchmarks()
-        .map(|runs| runs.into_iter().map(|r| r.seed_name).collect())
-        .unwrap_or_default();
 
     let tier_filter = query
         .tier
@@ -682,49 +666,40 @@ pub async fn rankings(
         .to_ascii_lowercase();
 
     let mut rows: Vec<serde_json::Value> = Vec::new();
-    for s in &all_seeds {
-        if !kind_filter.is_empty() && kind_filter != "all" && s.kind != kind_filter {
+    for r in &*snapshot.rows {
+        if !kind_filter.is_empty() && kind_filter != "all" && r.kind != kind_filter {
             continue;
         }
-        let latest = s.versions.last();
-        let tier = latest
-            .map(|v| v.verification.proof_tier.as_str())
-            .unwrap_or("");
-        if !tier_filter.is_empty() && tier != tier_filter {
+        if !tier_filter.is_empty() && r.proof_tier != tier_filter {
             continue;
         }
         if !q_filter.is_empty() {
-            let hay = format!("{} {} {}", s.name, s.description, s.keywords.join(" "))
+            let hay = format!("{} {} {}", r.name, r.description, r.keywords.join(" "))
                 .to_ascii_lowercase();
             if !hay.contains(&q_filter) {
                 continue;
             }
         }
-        let closure = ClosureVerification::compute_indexed(s, &seed_by_name);
-        let rev_cnt = rev_dep_counts.get(s.name.as_str()).copied().unwrap_or(0);
-        let has_bench = bench_set.contains(&s.name);
-        let sc = crate::score::compute_seed_score(s, &closure, rev_cnt, has_bench);
-        let published_at = latest.map(|v| v.published_at.as_str()).unwrap_or("");
         rows.push(serde_json::json!({
-            "name": s.name,
-            "version": sc.version,
-            "kind": s.kind,
-            "description": s.description,
-            "license": s.license,
-            "proof_tier": sc.proof_tier,
-            "score": sc.score,
-            "grade": sc.grade,
+            "name": r.name,
+            "version": r.version,
+            "kind": r.kind,
+            "description": r.description,
+            "license": r.license,
+            "proof_tier": r.proof_tier,
+            "score": r.score,
+            "grade": r.grade,
             "dimensions": {
-                "verification": sc.dimensions.verification.score,
-                "audit": sc.dimensions.audit.score,
-                "rigor": sc.dimensions.rigor.score,
-                "ecosystem": sc.dimensions.ecosystem.score,
+                "verification": r.dimensions.0,
+                "audit": r.dimensions.1,
+                "rigor": r.dimensions.2,
+                "ecosystem": r.dimensions.3,
             },
-            "downloads": s.downloads,
-            "reverse_dependencies": rev_cnt,
-            "has_benchmark": has_bench,
-            "published_at": published_at,
-            "updated_at": s.updated_at,
+            "downloads": r.downloads,
+            "reverse_dependencies": r.reverse_dependencies,
+            "has_benchmark": r.has_benchmark,
+            "published_at": r.published_at,
+            "updated_at": r.updated_at,
         }));
     }
 
@@ -786,7 +761,6 @@ pub async fn rankings(
     )
         .into_response()
 }
-
 // ---------- seed download ----------
 
 fn is_internal_download(headers: &HeaderMap) -> bool {
@@ -1070,6 +1044,7 @@ pub async fn publish_seed(
         .unwrap_or_else(|| "maraca-official".to_string());
 
     invalidate_world_cache();
+    state.invalidate_rankings_cache();
     crate::seo::ping_indexnow_async(
         "maraca.dev",
         "maraca2026indexnow8f4c1e9a7b3d5201",
@@ -1467,8 +1442,11 @@ async fn delete_seed_impl(
 
     for v in &deleted_versions {
         let blob = state.storage.seed_blob_path(&name, v);
+
         let _ = tokio::fs::remove_file(&blob).await;
     }
+    state.invalidate_rankings_cache();
+
 
     (
         StatusCode::OK,
@@ -3169,17 +3147,20 @@ pub async fn submit_benchmark(
     };
 
     match state.storage.insert_benchmark(&run) {
-        Ok(id) => (
-            StatusCode::CREATED,
-            Json(serde_json::json!({
-                "ok": true,
-                "id": id,
-                "seed": name,
-                "submitted_by": submitted_by,
-                "entries": run.entries.len(),
-            })),
-        )
-            .into_response(),
+        Ok(id) => {
+            state.invalidate_rankings_cache();
+            (
+                StatusCode::CREATED,
+                Json(serde_json::json!({
+                    "ok": true,
+                    "id": id,
+                    "seed": name,
+                    "submitted_by": submitted_by,
+                    "entries": run.entries.len(),
+                })),
+            )
+                .into_response()
+        }
         Err(e) => err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
     }
 }

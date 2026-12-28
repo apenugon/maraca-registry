@@ -31,6 +31,37 @@ use models::AuthIdentity;
 use storage::Storage;
 use verifier::ServerVerifier;
 
+/// Per-seed scored snapshot row for the rankings cache.
+/// Stores pre-computed values so ranking queries can filter/sort without
+/// touching SQLite or re-parsing JSON.
+#[derive(Clone, Debug)]
+pub struct CachedRankingsRow {
+    pub name: String,
+    pub version: String,
+    pub kind: String,
+    pub description: String,
+    pub license: String,
+    pub proof_tier: String,
+    pub score: u64,
+    pub grade: String,
+    pub dimensions: (u64, u64, u64, u64), // verification, audit, rigor, ecosystem
+    pub downloads: u64,
+    pub reverse_dependencies: usize,
+    pub has_benchmark: bool,
+    pub published_at: String,
+    pub updated_at: String,
+    pub keywords: Vec<String>,
+}
+
+/// Cached snapshot of all seeds scored for rankings.
+/// Thread-safe and shared via Arc<RwLock<Option<CachedRankingsSnapshot>>>.
+/// TTL: 60 seconds (rows must be recomputed after this time).
+#[derive(Clone)]
+pub struct CachedRankingsSnapshot {
+    pub rows: Arc<Vec<CachedRankingsRow>>,
+    pub computed_at: std::time::Instant,
+}
+
 /// Shared state carried by every route.
 #[derive(Clone)]
 pub struct ApiState {
@@ -38,6 +69,9 @@ pub struct ApiState {
     pub config: Arc<AppConfig>,
     pub verifier: Option<Arc<ServerVerifier>>,
     pub web_dir: String,
+    /// Cached rankings snapshot, invalidated on publish/yank/delete/benchmark writes.
+    /// Wrapped in Arc<RwLock<Option<...>>> so reads are lock-free (no .await while holding).
+    pub rankings_cache: Arc<std::sync::RwLock<Option<CachedRankingsSnapshot>>>,
 }
 
 pub struct AppConfig {
@@ -303,6 +337,7 @@ pub fn build_app_with_verifier(
         config,
         verifier,
         web_dir: web_dir.to_string(),
+        rankings_cache: Arc::new(std::sync::RwLock::new(None)),
     });
 
     Router::new()
@@ -382,6 +417,8 @@ pub fn build_world_app(
         config,
         verifier: None,
         web_dir: world_web_dir.to_string(),
+        rankings_cache: Arc::new(std::sync::RwLock::new(None)),
+
     });
 
     Router::new()
@@ -389,4 +426,133 @@ pub fn build_world_app(
         .fallback_service(spa)
         .layer(CorsLayer::permissive())
         .with_state(state)
+}
+
+// ---------- Rankings Cache Types ----------
+
+impl ApiState {
+    /// Invalidate the rankings cache on seed publish/yank/delete/benchmark.
+    /// Called after successful writes so new/changed seeds appear immediately.
+    pub fn invalidate_rankings_cache(&self) {
+        if let Ok(mut guard) = self.rankings_cache.write() {
+            *guard = None;
+        }
+    }
+
+    /// Get a fresh rankings snapshot, computing it if stale (>60s) or empty.
+    /// Never caches DB errors; uses a short read lock without holding across `.await`.
+    pub fn get_or_compute_rankings_cache(&self) -> Result<CachedRankingsSnapshot, String> {
+        use std::time::Duration;
+
+        // Fast path: check if we have a valid cached snapshot
+        if let Ok(guard) = self.rankings_cache.read() {
+            if let Some(ref snapshot) = *guard {
+                if snapshot.computed_at.elapsed() < Duration::from_secs(60) {
+                    return Ok(snapshot.clone());
+                }
+            }
+        }
+
+        // Slow path: recompute (outside any lock scope)
+        let all_seeds = self
+            .storage
+            .list_all_seeds()
+            .map_err(|e| format!("db error: {e}"))?;
+
+        let seed_by_name: std::collections::HashMap<&str, &crate::models::Seed> =
+            all_seeds.iter().map(|s| (s.name.as_str(), s)).collect();
+
+        let mut rev_dep_counts: std::collections::HashMap<&str, usize> =
+            std::collections::HashMap::new();
+        for s in &all_seeds {
+            if let Some(latest) = s.versions.last() {
+                for dep in &latest.dependencies {
+                    if dep.name != s.name {
+                        *rev_dep_counts.entry(dep.name.as_str()).or_insert(0) += 1;
+                    }
+                }
+            }
+        }
+
+        let bench_set: std::collections::HashSet<String> = self
+            .storage
+            .list_all_benchmarks()
+            .map(|runs| runs.into_iter().map(|r| r.seed_name).collect())
+            .unwrap_or_default();
+
+        let rows: Vec<CachedRankingsRow> = all_seeds
+            .iter()
+            .map(|s| {
+                let closure =
+                    crate::models::ClosureVerification::compute_indexed(s, &seed_by_name);
+                let rev_cnt = rev_dep_counts.get(s.name.as_str()).copied().unwrap_or(0);
+                let has_bench = bench_set.contains(&s.name);
+                let sc = crate::score::compute_seed_score(s, &closure, rev_cnt, has_bench);
+                let latest = s.versions.last();
+                let published_at = latest.map(|v| v.published_at.as_str()).unwrap_or("");
+
+                CachedRankingsRow {
+                    name: s.name.clone(),
+                    version: sc.version.clone(),
+                    kind: s.kind.clone(),
+                    description: s.description.clone(),
+                    license: s.license.clone(),
+                    proof_tier: sc.proof_tier.clone(),
+                    score: sc.score.into(),
+                    grade: sc.grade.clone(),
+                    dimensions: (
+                        sc.dimensions.verification.score.into(),
+                        sc.dimensions.audit.score.into(),
+                        sc.dimensions.rigor.score.into(),
+                        sc.dimensions.ecosystem.score.into(),
+                    ),
+                    downloads: s.downloads,
+                    reverse_dependencies: rev_cnt,
+                    has_benchmark: has_bench,
+                    published_at: published_at.to_string(),
+                    updated_at: s.updated_at.clone(),
+                    keywords: s.keywords.clone(),
+                }
+            })
+            .collect();
+
+        let snapshot = CachedRankingsSnapshot {
+            rows: Arc::new(rows),
+            computed_at: std::time::Instant::now(),
+        };
+
+        // Store it (best effort; ok if this fails under contention)
+        if let Ok(mut guard) = self.rankings_cache.write() {
+            *guard = Some(snapshot.clone());
+        }
+
+        Ok(snapshot)
+    }
+}
+
+#[cfg(test)]
+mod rankings_cache_tests {
+    use super::*;
+
+    #[test]
+    fn rankings_cache_hits_and_invalidates() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let storage = Arc::new(Storage::open(dir.path()).expect("open db"));
+        let config = Arc::new(AppConfig::default());
+        let state = ApiState {
+            storage,
+            config,
+            verifier: None,
+            web_dir: String::new(),
+            rankings_cache: Arc::new(std::sync::RwLock::new(None)),
+        };
+
+        let first = state.get_or_compute_rankings_cache().expect("first");
+        let second = state.get_or_compute_rankings_cache().expect("second");
+        assert!(Arc::ptr_eq(&first.rows, &second.rows));
+
+        state.invalidate_rankings_cache();
+        let third = state.get_or_compute_rankings_cache().expect("third");
+        assert!(!Arc::ptr_eq(&first.rows, &third.rows));
+    }
 }

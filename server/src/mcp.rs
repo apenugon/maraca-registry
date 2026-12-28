@@ -470,10 +470,8 @@ async fn call_tool(state: &S, name: &str, args: &Value) -> Result<Value, String>
             }))
         }
         "maraca_rankings" => {
-            let all = state
-                .storage
-                .list_all_seeds()
-                .map_err(|e| format!("db error: {e}"))?;
+            let snapshot = state.get_or_compute_rankings_cache()?;
+
             let sort = args.get("sort").and_then(|v| v.as_str()).unwrap_or("score");
             let tier = args
                 .get("proof_tier")
@@ -491,37 +489,16 @@ async fn call_tool(state: &S, name: &str, args: &Value) -> Result<Value, String>
                 .and_then(|v| v.as_u64())
                 .unwrap_or(20)
                 .clamp(1, 100) as usize;
-            let bench_set: std::collections::HashSet<String> = state
-                .storage
-                .list_all_benchmarks()
-                .map(|runs| runs.into_iter().map(|r| r.seed_name).collect())
-                .unwrap_or_default();
-            let mut rev_counts: std::collections::HashMap<&str, usize> =
-                std::collections::HashMap::new();
-            for s in &all {
-                if let Some(latest) = s.versions.last() {
-                    for d in &latest.dependencies {
-                        if d.name != s.name {
-                            *rev_counts.entry(d.name.as_str()).or_insert(0) += 1;
-                        }
-                    }
-                }
-            }
-            let seed_index: std::collections::HashMap<&str, &crate::models::Seed> =
-                all.iter().map(|s| (s.name.as_str(), s)).collect();
-            let mut rows: Vec<Value> = all
+
+            let mut rows: Vec<Value> = snapshot
+                .rows
                 .iter()
-                .filter(|s| {
-                    let pt = s
-                        .versions
-                        .last()
-                        .map(|v| v.verification.proof_tier.as_str())
-                        .unwrap_or("");
-                    if !tier.is_empty() && pt != tier {
+                .filter(|r| {
+                    if !tier.is_empty() && r.proof_tier != tier {
                         return false;
                     }
                     if !q.is_empty() {
-                        let hay = format!("{} {} {}", s.name, s.description, s.keywords.join(" "))
+                        let hay = format!("{} {} {}", r.name, r.description, r.keywords.join(" "))
                             .to_lowercase();
                         if !hay.contains(&q) {
                             return false;
@@ -529,28 +506,20 @@ async fn call_tool(state: &S, name: &str, args: &Value) -> Result<Value, String>
                     }
                     true
                 })
-                .map(|s| {
-                    let closure =
-                        crate::models::ClosureVerification::compute_indexed(s, &seed_index);
-                    let rev = rev_counts.get(s.name.as_str()).copied().unwrap_or(0);
-                    let sc = crate::score::compute_seed_score(
-                        s,
-                        &closure,
-                        rev,
-                        bench_set.contains(&s.name),
-                    );
+                .map(|r| {
                     json!({
-                        "name": s.name,
-                        "version": sc.version,
-                        "proof_tier": sc.proof_tier,
-                        "score": sc.score,
-                        "grade": sc.grade,
-                        "verification_score": sc.dimensions.verification.score,
-                        "downloads": s.downloads,
-                        "published_at": s.versions.last().map(|v| v.published_at.as_str()).unwrap_or(""),
+                        "name": r.name,
+                        "version": r.version,
+                        "proof_tier": r.proof_tier,
+                        "score": r.score,
+                        "grade": r.grade,
+                        "verification_score": r.dimensions.0,
+                        "downloads": r.downloads,
+                        "published_at": r.published_at,
                     })
                 })
                 .collect();
+
             match sort {
                 "downloads" => rows.sort_by(|a, b| {
                     b["downloads"]
