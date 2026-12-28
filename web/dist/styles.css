@@ -657,6 +657,8 @@ a:hover {
   line-height: 1.35;
   padding: 2px 7px;
   border-radius: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .proof-ok {
@@ -2010,8 +2012,9 @@ a:hover {
 }
 .docs-concept-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 6px 10px;
   margin-bottom: 10px;
 }
 .docs-concept-title {
