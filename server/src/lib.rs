@@ -537,8 +537,8 @@ mod rankings_cache_tests {
     #[test]
     fn rankings_cache_hits_and_invalidates() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let storage = Arc::new(Storage::open(dir.path()).expect("open db"));
-        let config = Arc::new(AppConfig::default());
+        let storage = Storage::new(dir.path().to_path_buf());
+        let config = Arc::new(AppConfig { auth_token: None });
         let state = ApiState {
             storage,
             config,
