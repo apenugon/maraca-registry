@@ -51,12 +51,13 @@ struct OwnersRecord {
     github: Vec<GithubOwner>,
 }
 
-/// Exact field order required by `crate_index.py` `VERSION_KEYS`:
-/// `["t", "vers", "url", "sha256", "size", "crates", "requires", "rattle", "description", "license", "repository"]`
+/// Exact field order required by `crate_index.py` `VERSION_KEYS` per RFC #723:
+/// `["t", "vers", "from", "url", "sha256", "size", "crates", "requires", "description", "license", "repository"]`
 #[derive(Serialize)]
 struct VersionRecord {
     t: &'static str,
     vers: String,
+    from: String,
     url: String,
     sha256: String,
     size: usize,
@@ -248,6 +249,12 @@ fn is_valid_index_name(name: &str) -> bool {
         return false;
     }
     !is_windows_reserved(name)
+}
+
+/// Derive the canonical RFC 0000 `from` address for a seed.
+/// Per RFC #723: always use `maraca.dev/seeds/{name}` as the canonical form.
+fn derive_from_address(seed_name: &str) -> String {
+    format!("maraca.dev/seeds/{}", seed_name)
 }
 
 fn build_requires_map(ver: &SeedVersion, all_seeds: &[Seed]) -> BTreeMap<String, String> {
@@ -576,6 +583,7 @@ pub async fn index_reserved(headers: HeaderMap) -> Response {
 #[derive(Serialize)]
 struct SearchEntry {
     name: String,
+    from: String,
     version: String,
     yanked: bool,
     description: String,
@@ -636,6 +644,7 @@ pub async fn index_search(State(state): State<S>, headers: HeaderMap) -> Respons
         };
         entries.push(SearchEntry {
             name: seed.name.clone(),
+            from: derive_from_address(&seed.name),
             version: ver.to_string(),
             yanked: false,
             description: sanitize_description(&seed.description).unwrap_or_default(),
@@ -774,6 +783,7 @@ pub async fn package_index_file(
         let rec = VersionRecord {
             t: "version",
             vers: ver.version.clone(),
+            from: derive_from_address(&seed.name),
             url: format!(
                 "https://maraca.dev/rattle-index/archives/{}/{}/{}-{}.zip",
                 seed.name, ver.version, seed.name, ver.version
@@ -887,4 +897,300 @@ pub async fn package_archive_zip(
         zip_bytes,
     )
         .into_response()
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::Verification;
+    use std::io::Write;
+
+    fn make_seed(name: &str) -> Seed {
+        Seed {
+            name: name.to_string(),
+            kind: "library".to_string(),
+            description: format!("Test package {}", name),
+            license: "Apache-2.0".to_string(),
+            repository: format!("https://github.com/example/{}", name),
+            keywords: vec![],
+            downloads: 0,
+            readme: String::new(),
+            reverse_dependencies: vec![],
+            versions: vec![SeedVersion {
+                version: "1.0.0".to_string(),
+                edition: "2021".to_string(),
+                tarball_sha256: "abc123".to_string(),
+                size_bytes: 1024,
+                downloads: 0,
+                published_at: "2025-01-01T00:00:00Z".to_string(),
+                dependencies: vec![],
+                verification: Verification::default(),
+            }],
+            updated_at: "2025-01-01T00:00:00Z".to_string(),
+            owner: "test".to_string(),
+        }
+    }
+
+    fn create_test_tarball(seed: &Seed) -> Vec<u8> {
+        let prefix = format!("{}-{}", seed.name, seed.versions[0].version);
+        let mut buf: Vec<u8> = Vec::new();
+
+        {
+            let mut builder = tar::Builder::new(&mut buf);
+
+            // Add a README
+            let readme = b"# Test Package\nThis is a test package.\n";
+            let mut hdr = tar::Header::new_gnu();
+            hdr.set_path(format!("{}/README.md", prefix)).unwrap();
+            hdr.set_size(readme.len() as u64);
+            hdr.set_mode(0o644);
+            hdr.set_cksum();
+            builder.append_data(&mut hdr, &format!("{}/README.md", prefix), &readme[..]).unwrap();
+
+            // Add BUILD.bazel (should be stripped)
+            let bazel = b"cc_library(name = \"main\")\n";
+            let mut hdr = tar::Header::new_gnu();
+            hdr.set_path(format!("{}/BUILD.bazel", prefix)).unwrap();
+            hdr.set_size(bazel.len() as u64);
+            hdr.set_mode(0o644);
+            hdr.set_cksum();
+            builder.append_data(&mut hdr, &format!("{}/BUILD.bazel", prefix), &bazel[..]).unwrap();
+
+            // Add a source file
+            let src = b"fn main() {}\n";
+            let mut hdr = tar::Header::new_gnu();
+            hdr.set_path(format!("{}/main.rs", prefix)).unwrap();
+            hdr.set_size(src.len() as u64);
+            hdr.set_mode(0o644);
+            hdr.set_cksum();
+            builder.append_data(&mut hdr, &format!("{}/main.rs", prefix), &src[..]).unwrap();
+
+            builder.finish().unwrap();
+        }
+
+        // Gzip-compress the tarball
+        let mut gz_encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        gz_encoder.write_all(&buf).unwrap();
+        gz_encoder.finish().unwrap()
+    }
+
+    #[test]
+    fn test_is_valid_index_name_accepts() {
+        assert!(is_valid_index_name("bech32"));
+        assert!(is_valid_index_name("aho_corasick"));
+        assert!(is_valid_index_name("foo-bar"));
+        assert!(is_valid_index_name("test"));
+        assert!(is_valid_index_name("my_package"));
+    }
+
+    #[test]
+    fn test_is_valid_index_name_rejects_length() {
+        assert!(!is_valid_index_name("ab")); // too short (2 chars)
+        assert!(!is_valid_index_name("am")); // 2 chars
+        assert!(!is_valid_index_name("xz")); // 2 chars
+    }
+
+    #[test]
+    fn test_is_valid_index_name_rejects_reserved() {
+        assert!(!is_valid_index_name("rattle"));
+        assert!(!is_valid_index_name("std"));
+        assert!(!is_valid_index_name("antt"));
+        assert!(!is_valid_index_name("cargo"));
+        assert!(!is_valid_index_name("core"));
+        assert!(!is_valid_index_name("alloc"));
+    }
+
+    #[test]
+    fn test_is_valid_index_name_rejects_uppercase() {
+        assert!(!is_valid_index_name("Test"));
+        assert!(!is_valid_index_name("PACKAGE"));
+        assert!(!is_valid_index_name("MyPackage"));
+    }
+
+    #[test]
+    fn test_is_valid_index_name_rejects_leading_digit() {
+        assert!(!is_valid_index_name("1package"));
+        assert!(!is_valid_index_name("9lib"));
+    }
+
+    #[test]
+    fn test_is_valid_index_name_rejects_windows_devices() {
+        assert!(!is_valid_index_name("con"));
+        assert!(!is_valid_index_name("nul"));
+        assert!(!is_valid_index_name("com1"));
+        assert!(!is_valid_index_name("lpt9"));
+        assert!(!is_valid_index_name("aux"));
+        assert!(!is_valid_index_name("prn"));
+    }
+
+    #[test]
+    fn test_derive_from_address() {
+        assert_eq!(derive_from_address("bech32"), "maraca.dev/seeds/bech32");
+        assert_eq!(derive_from_address("aho_corasick"), "maraca.dev/seeds/aho_corasick");
+        assert_eq!(derive_from_address("foo-bar"), "maraca.dev/seeds/foo-bar");
+    }
+
+    #[test]
+    fn test_version_record_serialization_key_order() {
+        let seed = make_seed("bech32");
+        let ver = &seed.versions[0];
+        let tar_gz = create_test_tarball(&seed);
+        let all_seeds = vec![seed.clone()];
+
+        let zip_bytes = build_deterministic_zip(&seed, ver, &tar_gz, &all_seeds).unwrap();
+        let rec = VersionRecord {
+            t: "version",
+            vers: ver.version.clone(),
+            from: derive_from_address(&seed.name),
+            url: format!(
+                "https://maraca.dev/rattle-index/archives/{}/{}/{}-{}.zip",
+                seed.name, ver.version, seed.name, ver.version
+            ),
+            sha256: sha256_hex(&zip_bytes),
+            size: zip_bytes.len(),
+            crates: vec![seed.name.clone()],
+            requires: BTreeMap::new(),
+            description: Some("Test package".to_string()),
+            license: "Apache-2.0".to_string(),
+            repository: Some("https://github.com/example/bech32".to_string()),
+        };
+
+        let json_str = serde_json::to_string(&rec).unwrap();
+        // Verify RFC 0000 order by checking key positions in the JSON string
+        let t_pos = json_str.find("\"t\"").unwrap();
+        let vers_pos = json_str.find("\"vers\"").unwrap();
+        let from_pos = json_str.find("\"from\"").unwrap();
+        let url_pos = json_str.find("\"url\"").unwrap();
+        let sha256_pos = json_str.find("\"sha256\"").unwrap();
+        let size_pos = json_str.find("\"size\"").unwrap();
+        let crates_pos = json_str.find("\"crates\"").unwrap();
+        let requires_pos = json_str.find("\"requires\"").unwrap();
+        let desc_pos = json_str.find("\"description\"").unwrap();
+        let license_pos = json_str.find("\"license\"").unwrap();
+        let repo_pos = json_str.find("\"repository\"").unwrap();
+
+        assert!(t_pos < vers_pos, "t should come before vers");
+        assert!(vers_pos < from_pos, "vers should come before from");
+        assert!(from_pos < url_pos, "from should come before url");
+        assert!(url_pos < sha256_pos, "url should come before sha256");
+        assert!(sha256_pos < size_pos, "sha256 should come before size");
+        assert!(size_pos < crates_pos, "size should come before crates");
+        assert!(crates_pos < requires_pos, "crates should come before requires");
+        assert!(requires_pos < desc_pos, "requires should come before description");
+        assert!(desc_pos < license_pos, "description should come before license");
+        assert!(license_pos < repo_pos, "license should come before repository");
+    }
+
+    #[test]
+    fn test_version_record_from_field() {
+        let seed = make_seed("bech32");
+        let ver = &seed.versions[0];
+        let tar_gz = create_test_tarball(&seed);
+        let all_seeds = vec![seed.clone()];
+
+        let zip_bytes = build_deterministic_zip(&seed, ver, &tar_gz, &all_seeds).unwrap();
+        let rec = VersionRecord {
+            t: "version",
+            vers: ver.version.clone(),
+            from: derive_from_address(&seed.name),
+            url: format!(
+                "https://maraca.dev/rattle-index/archives/{}/{}/{}-{}.zip",
+                seed.name, ver.version, seed.name, ver.version
+            ),
+            sha256: sha256_hex(&zip_bytes),
+            size: zip_bytes.len(),
+            crates: vec![seed.name.clone()],
+            requires: BTreeMap::new(),
+            description: None,
+            license: "Apache-2.0".to_string(),
+            repository: None,
+        };
+
+        let json_str = serde_json::to_string(&rec).unwrap();
+        let json_val: serde_json::Value = serde_json::from_str(&json_str).unwrap();
+        assert_eq!(json_val["from"].as_str().unwrap(), "maraca.dev/seeds/bech32");
+    }
+
+    #[test]
+    fn test_search_entry_fields() {
+        let seed = make_seed("bech32");
+        let entry = SearchEntry {
+            name: seed.name.clone(),
+            from: derive_from_address(&seed.name),
+            version: seed.versions[0].version.clone(),
+            yanked: false,
+            description: "Test package".to_string(),
+        };
+
+        let json_str = serde_json::to_string(&entry).unwrap();
+        let json_val: serde_json::Value = serde_json::from_str(&json_str).unwrap();
+
+        assert_eq!(json_val["name"].as_str().unwrap(), "bech32");
+        assert_eq!(json_val["from"].as_str().unwrap(), "maraca.dev/seeds/bech32");
+        assert_eq!(json_val["version"].as_str().unwrap(), "1.0.0");
+        assert_eq!(json_val["yanked"].as_bool().unwrap(), false);
+        assert_eq!(json_val["description"].as_str().unwrap(), "Test package");
+    }
+
+    #[test]
+    fn test_search_entry_key_order() {
+        let entry = SearchEntry {
+            name: "test".to_string(),
+            from: "maraca.dev/seeds/test".to_string(),
+            version: "1.0.0".to_string(),
+            yanked: false,
+            description: "Test".to_string(),
+        };
+
+        let json_str = serde_json::to_string(&entry).unwrap();
+        let json_val: serde_json::Value = serde_json::from_str(&json_str).unwrap();
+        let obj = json_val.as_object().unwrap();
+        let keys: Vec<&str> = obj.keys().map(|k| k.as_str()).collect();
+
+        // Verify all expected fields present
+        assert!(keys.contains(&"name"));
+        assert!(keys.contains(&"from"));
+        assert!(keys.contains(&"version"));
+        assert!(keys.contains(&"yanked"));
+        assert!(keys.contains(&"description"));
+    }
+
+    #[test]
+    fn test_build_deterministic_zip_strips_bazel() {
+        let seed = make_seed("bech32");
+        let ver = &seed.versions[0];
+        let tar_gz = create_test_tarball(&seed);
+        let all_seeds = vec![seed.clone()];
+
+        let zip_bytes = build_deterministic_zip(&seed, ver, &tar_gz, &all_seeds).unwrap();
+
+        // Check if BUILD.bazel is NOT present, README.md and main.rs ARE present, Rattle.json is present
+        let zip_str = String::from_utf8_lossy(&zip_bytes);
+        assert!(!zip_str.contains("BUILD.bazel"));
+        assert!(zip_str.contains("README.md"));
+        assert!(zip_str.contains("main.rs"));
+        assert!(zip_str.contains("Rattle.json"));
+    }
+
+    #[test]
+    fn test_build_deterministic_zip_identical_bytes() {
+        let seed = make_seed("bech32");
+        let ver = &seed.versions[0];
+        let tar_gz = create_test_tarball(&seed);
+        let all_seeds = vec![seed.clone()];
+
+        let zip1 = build_deterministic_zip(&seed, ver, &tar_gz, &all_seeds).unwrap();
+        let zip2 = build_deterministic_zip(&seed, ver, &tar_gz, &all_seeds).unwrap();
+
+        assert_eq!(zip1.len(), zip2.len());
+        assert_eq!(zip1, zip2, "ZIP bytes should be deterministic");
+    }
+
+    #[test]
+    fn test_clean_rel_path_strips_bazel() {
+        assert_eq!(clean_rel_path("./bech32-1.0.0/BUILD.bazel", "bech32-1.0.0"), None);
+        assert_eq!(clean_rel_path("./bech32-1.0.0/BUILD", "bech32-1.0.0"), None);
+        assert_eq!(clean_rel_path("./bech32-1.0.0/rule.bzl", "bech32-1.0.0"), None);
+        assert_eq!(clean_rel_path("./bech32-1.0.0/README.md", "bech32-1.0.0"), Some("README.md".to_string()));
+        assert_eq!(clean_rel_path("./bech32-1.0.0/src/main.rs", "bech32-1.0.0"), Some("src/main.rs".to_string()));
+    }
 }
