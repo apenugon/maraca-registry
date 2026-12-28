@@ -248,6 +248,12 @@ fn is_valid_index_name(name: &str) -> bool {
     if matches!(name, "rattle" | "cargo" | "antt" | "access" | "alloc" | "core" | "global" | "heap" | "os" | "std") {
         return false;
     }
+    // RFC 0000 (#972): flat index package names cannot have trailing underscores/dashes or
+    // consecutive underscores (with `-` counting as `_`), reserving `__` for owners and `___` for crates.
+    let norm = name.replace('-', "_");
+    if norm.ends_with('_') || norm.contains("__") {
+        return false;
+    }
     !is_windows_reserved(name)
 }
 
@@ -797,6 +803,10 @@ pub async fn package_index_file(
             license: license.clone(),
             repository: repo.clone(),
         };
+        // RFC 0000 (#978): published index records enforce <= 64 chars per crate name.
+        if rec.crates.iter().any(|c| c.len() > 64) {
+            continue;
+        }
         if let Ok(line) = serde_json::to_string(&rec) {
             out.push_str(&line);
             out.push('\n');
@@ -1149,6 +1159,18 @@ mod tests {
         let json_str = serde_json::to_string(&rec).unwrap();
         let json_val: serde_json::Value = serde_json::from_str(&json_str).unwrap();
         assert_eq!(json_val["from"].as_str().unwrap(), "maraca.dev/seeds/bech32");
+    }
+
+    #[test]
+    fn test_is_valid_index_name_rfc972_separators() {
+        assert!(is_valid_index_name("http_codec"));
+        assert!(is_valid_index_name("rattle-tls-core"));
+        assert!(!is_valid_index_name("acme__http"));
+        assert!(!is_valid_index_name("http___codec"));
+        assert!(!is_valid_index_name("http--codec"));
+        assert!(!is_valid_index_name("http-_codec"));
+        assert!(!is_valid_index_name("http_"));
+        assert!(!is_valid_index_name("http-"));
     }
 
     #[test]

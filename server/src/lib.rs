@@ -409,8 +409,9 @@ pub fn build_world_app(
             get(handlers::world_target_contract),
         );
 
-    let spa = ServeDir::new(world_web_dir)
-        .fallback(ServeFile::new(std::path::Path::new(world_web_dir).join("index.html")));
+    // Serve static assets (elm.js, styles.css, og-image.png) directly and return real HTTP 404
+    // for unknown paths instead of an SPA soft-404 (rewriteeverything.org uses hash anchors + SSR routes).
+    let spa = ServeDir::new(world_web_dir);
 
     let state = Arc::new(ApiState {
         storage,
