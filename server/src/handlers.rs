@@ -1824,10 +1824,11 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
         format_thousands(stats.verified_seeds),
         format_thousands(stats.couplet_audited_seeds)
     ));
-    out.push_str("> - `cargo rattle search --index https://maraca.dev/rattle-index/ <query>` — live package search\n");
-    out.push_str("> - `cargo rattle add <name> --index https://maraca.dev/rattle-index/` — add by crate name\n");
-    out.push_str("> - `cargo rattle add maraca.dev/seeds/<name> --index https://maraca.dev/rattle-index/` — canonical RFC #723 `from` address\n");
-    out.push_str("> - `cargo rattle audit --index https://maraca.dev/rattle-index/` — checks locked versions against yanks + SHA-256 drift\n");
+    out.push_str("> - Built-in `cargo rattle` shorthand: set `registry.default = \"maraca\"` in `.rattle/config.toml` (or `~/.rattle/config.toml`), or pass `--index maraca`\n");
+    out.push_str("> - `cargo rattle search --index maraca <query>` (or `--index https://maraca.dev/rattle-index/`) — live package search\n");
+    out.push_str("> - `cargo rattle add <name> --index maraca` — add by crate name\n");
+    out.push_str("> - `cargo rattle add maraca.dev/seeds/<name> --index maraca` — canonical RFC #723 `from` address\n");
+    out.push_str("> - `cargo rattle audit --index maraca` — checks locked versions against yanks + SHA-256 drift\n");
     out.push_str("> - Live index serves `from` on version records and `search.json`, keeping Preview 4 + main compatibility\n");
     out.push_str("> - (Object-form `requires` held back until upstream announces release supporting it on rattle-foundation/rattle#723)\n\n");
     out.push_str("> Ecosystem Crater (Neutral):   https://maraca.dev/crater · https://maraca.dev/api/v1/crater (Anthropic Rattle 0.1.0 & Rattle Foundation v0.1.0-preview.4 live prove matrix: 552/600 (92.0%) proved head-to-head, 5,050 AnTT steps, 0 compile errors)\n");
@@ -2021,11 +2022,12 @@ maraca toolchain install --target windows   # Windows x86-64 Preview 4
 
 # Or consume verified packages directly with upstream cargo-rattle (RFC 0000 index)
 # 3,420+ verified Rattle packages, 3,262+ zero-sorry proved, 3,090+ Couplet-audited
-# Live index serves `from` on version records and `search.json`, Preview 4 + main compatible
-cargo rattle search --index https://maraca.dev/rattle-index/ bech32
-cargo rattle add bech32 --index https://maraca.dev/rattle-index/
-cargo rattle add maraca.dev/seeds/bech32 --index https://maraca.dev/rattle-index/  # canonical RFC #723 `from` address
-cargo rattle audit --index https://maraca.dev/rattle-index/  # checks locked versions against yanks + SHA-256 drift
+# `maraca` is a built-in known index: set `registry.default = "maraca"` in .rattle/config.toml
+# (or ~/.rattle/config.toml), or pass `--index maraca` (or `--index https://maraca.dev/rattle-index/`)
+cargo rattle search --index maraca bech32
+cargo rattle add bech32 --index maraca
+cargo rattle add maraca.dev/seeds/bech32 --index maraca  # canonical RFC #723 `from` address
+cargo rattle audit --index maraca  # checks locked versions against yanks + SHA-256 drift
 
 # Inspect compiler-neutral Crater results, Gold Standard Top 50 stack, and from-source rebuild proofs
 # Live Crater: 552/600 (92.0%) proved head-to-head, 5,050 AnTT steps, 0 compile errors
@@ -2179,7 +2181,7 @@ pub fn format_thousands_pub(n: u64) -> String {
     format_thousands(n)
 }
 
-/// Read the current published CLI version from `data/cli-latest.json` (fallback `"0.1.17"`).
+/// Read the current published CLI version from `data/cli-latest.json` (fallback `"0.1.20"`).
 fn latest_cli_version(storage: &crate::storage::Storage) -> String {
     let path = storage.data_dir().join("cli-latest.json");
     std::fs::read_to_string(&path)
@@ -2187,7 +2189,7 @@ fn latest_cli_version(storage: &crate::storage::Storage) -> String {
         .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
         .and_then(|v| v.get("version").and_then(|x| x.as_str()).map(str::to_string))
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "0.1.17".to_string())
+        .unwrap_or_else(|| "0.1.20".to_string())
 }
 
 /// Render the agent skill body with live DB-derived ecosystem metrics
