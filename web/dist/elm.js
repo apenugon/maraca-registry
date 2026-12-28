@@ -18603,6 +18603,78 @@ var $author$project$Views$docsView = function (model) {
 var $author$project$Types$GoldDomainFilterChanged = function (a) {
 	return {$: 49, a: a};
 };
+var $elm$core$Maybe$andThen = F2(
+	function (callback, maybeValue) {
+		if (!maybeValue.$) {
+			var value = maybeValue.a;
+			return callback(value);
+		} else {
+			return $elm$core$Maybe$Nothing;
+		}
+	});
+var $elm$core$String$fromList = _String_fromList;
+var $author$project$Views$isRatioChar = function (c) {
+	return $elm$core$Char$isDigit(c) || (c === '.');
+};
+var $author$project$Views$takeWhile = F2(
+	function (pred, chars) {
+		if (chars.b) {
+			var x = chars.a;
+			var xs = chars.b;
+			return pred(x) ? A2(
+				$elm$core$List$cons,
+				x,
+				A2($author$project$Views$takeWhile, pred, xs)) : _List_Nil;
+		} else {
+			return _List_Nil;
+		}
+	});
+var $elm$core$String$foldr = _String_foldr;
+var $elm$core$String$toList = function (string) {
+	return A3($elm$core$String$foldr, $elm$core$List$cons, _List_Nil, string);
+};
+var $author$project$Views$validateRatioToken = function (token) {
+	return $elm$core$String$isEmpty(token) ? $elm$core$Maybe$Nothing : $elm$core$Maybe$Just(token);
+};
+var $elm$core$String$words = _String_words;
+var $author$project$Views$leadingRatioToken = function (rest) {
+	return A2(
+		$elm$core$Maybe$andThen,
+		A2(
+			$elm$core$Basics$composeR,
+			$elm$core$String$toList,
+			A2(
+				$elm$core$Basics$composeR,
+				$author$project$Views$takeWhile($author$project$Views$isRatioChar),
+				A2($elm$core$Basics$composeR, $elm$core$String$fromList, $author$project$Views$validateRatioToken))),
+		$elm$core$List$head(
+			$elm$core$String$words(rest)));
+};
+var $elm$core$String$toFloat = _String_toFloat;
+var $author$project$Views$benchmarkHighlightIsDisplayable = function (highlight) {
+	var trimmed = $elm$core$String$trim(highlight);
+	return $elm$core$String$isEmpty(trimmed) ? false : A2(
+		$elm$core$Maybe$withDefault,
+		false,
+		A2(
+			$elm$core$Maybe$map,
+			function (r) {
+				return r > 0;
+			},
+			A2(
+				$elm$core$Maybe$andThen,
+				$elm$core$String$toFloat,
+				$author$project$Views$leadingRatioToken(
+					$elm$core$String$trim(
+						A2(
+							$elm$core$Maybe$withDefault,
+							'',
+							$elm$core$List$head(
+								A2(
+									$elm$core$List$drop,
+									1,
+									A2($elm$core$String$split, ':', trimmed)))))))));
+};
 var $elm$html$Html$details = _VirtualDom_node('details');
 var $author$project$Views$gradeClass = function (grade) {
 	switch (grade) {
@@ -18738,7 +18810,7 @@ var $author$project$Views$goldPackageCard = F2(
 						[
 							$elm$html$Html$text(pkg.am)
 						])),
-					(!$elm$core$String$isEmpty(pkg.b5)) ? A2(
+					$author$project$Views$benchmarkHighlightIsDisplayable(pkg.b5) ? A2(
 					$elm$html$Html$div,
 					_List_fromArray(
 						[

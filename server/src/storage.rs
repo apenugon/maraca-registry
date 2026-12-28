@@ -1360,6 +1360,36 @@ impl Storage {
         })
     }
 
+    /// One-shot live headline counters: `COUNT(*) FROM seeds`,
+    /// `COUNT(*) FROM seed_versions`, `COUNT(*) FROM benchmarks`, and
+    /// `meta.total_downloads`. Powers the /gold and /llms.txt surfaces so their
+    /// header stats always match the live DB (and therefore the homepage).
+    pub fn live_gold_counts(&self) -> Result<(u64, u64, u64, u64)> {
+        self.with_conn(|conn| {
+            let seeds: i64 = conn.query_row("SELECT COUNT(*) FROM seeds", [], |r| r.get(0))?;
+            let versions: i64 =
+                conn.query_row("SELECT COUNT(*) FROM seed_versions", [], |r| r.get(0))?;
+            let benchmarks: i64 =
+                conn.query_row("SELECT COUNT(*) FROM benchmarks", [], |r| r.get(0))?;
+            let downloads: Option<String> = conn
+                .query_row(
+                    "SELECT value FROM meta WHERE key = 'total_downloads'",
+                    [],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            let total_downloads = downloads
+                .and_then(|s| s.parse::<u64>().ok())
+                .unwrap_or(0);
+            Ok((
+                seeds as u64,
+                versions as u64,
+                benchmarks as u64,
+                total_downloads,
+            ))
+        })
+    }
+
     pub fn user_count(&self) -> Result<u64> {
         self.with_conn(|conn| {
             let n: i64 = conn.query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0))?;

@@ -551,6 +551,9 @@ pub async fn maraca_gold_page(State(state): State<S>) -> Response {
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_else(|| json!({}));
+    // Headline metrics are rendered from live SQLite counts (same source as
+    // /api/v1/gold), never from the frozen on-disk gold-standard.json snapshot.
+    let stats = crate::handlers::gold_live_stats(&state.storage);
     let title = "Gold Standard Top 50 — Post-Stdlib Verified Rattle Stack — maraca.dev";
     let desc = "Curated Top 50 Gold Standard formally verified Rattle libraries above the standard library: TLS/Crypto, Async, Storage, Parsing/Media, CLI, and Agent/MCP tooling.";
     let canonical = "https://maraca.dev/gold";
@@ -575,11 +578,19 @@ pub async fn maraca_gold_page(State(state): State<S>) -> Response {
             ));
         }
     }
+    let stats_line = format!(
+        "Total Seeds: <strong>{}</strong> · Total Versions: <strong>{}</strong> · Benchmarks: <strong>{}</strong> · Downloads: <strong>{}</strong>",
+        crate::handlers::format_thousands_pub(stats.total_seeds),
+        crate::handlers::format_thousands_pub(stats.total_versions),
+        crate::handlers::format_thousands_pub(stats.total_benchmarks),
+        crate::handlers::format_thousands_pub(stats.total_downloads)
+    );
     let ssr_body = format!(
         "<main style=\"max-width:1040px;margin:2rem auto;padding:0 1rem;font-family:system-ui,sans-serif\">\
          <p><a href=\"/\">← maraca.dev</a></p>\
          <h1>Gold Standard Top 50 — Post-Stdlib Verified Stack</h1>\
          <p>{}</p>\
+         <p style=\"font-size:.95rem\">{stats_line}</p>\
          <table><thead><tr><th>Rank</th><th>Seed</th><th>Domain</th><th>Grade</th></tr></thead><tbody>{rows}</tbody></table>\
          <p>JSON API: <a href=\"/api/v1/gold\">/api/v1/gold</a></p></main>",
         esc_html(desc)

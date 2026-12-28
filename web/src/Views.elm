@@ -3130,7 +3130,7 @@ goldPackageCard copiedCmd pkg =
             , text (String.fromInt pkg.spec_score ++ "/100")
             ]
         , p [ class "gold-desc" ] [ text pkg.description ]
-        , if not (String.isEmpty pkg.benchmark_highlight) then
+        , if benchmarkHighlightIsDisplayable pkg.benchmark_highlight then
             div [ class "gold-benchmark" ] [ text ("Benchmark: " ++ pkg.benchmark_highlight) ]
 
           else
@@ -3140,6 +3140,70 @@ goldPackageCard copiedCmd pkg =
             , p [] [ text pkg.why_gold ]
             ]
         ]
+
+
+-- QA fix: never render a `Benchmark: 0.00x vs baseline` pill. Accept only a
+-- non-empty highlight whose leading numeric ratio is strictly positive
+-- (e.g. `state_and_transitions: 1.23x vs std` or `fn: 42.0 ns/op`); zero,
+-- negative, missing, or unparseable values hide the callout entirely.
+benchmarkHighlightIsDisplayable : String -> Bool
+benchmarkHighlightIsDisplayable highlight =
+    let
+        trimmed =
+            String.trim highlight
+    in
+    if String.isEmpty trimmed then
+        False
+
+    else
+        trimmed
+            |> String.split ":"
+            |> List.drop 1
+            |> List.head
+            |> Maybe.withDefault ""
+            |> String.trim
+            |> leadingRatioToken
+            |> Maybe.andThen String.toFloat
+            |> Maybe.map (\r -> r > 0)
+            |> Maybe.withDefault False
+
+
+-- Extract the leading numeric token (e.g. `1.23x` or `42.0`) from the text
+-- after the function name's colon.
+leadingRatioToken : String -> Maybe String
+leadingRatioToken rest =
+    rest
+        |> String.words
+        |> List.head
+        |> Maybe.andThen (String.toList >> takeWhile isRatioChar >> String.fromList >> validateRatioToken)
+
+
+takeWhile : (Char -> Bool) -> List Char -> List Char
+takeWhile pred chars =
+    case chars of
+        x :: xs ->
+            if pred x then
+                x :: takeWhile pred xs
+
+            else
+                []
+
+        [] ->
+            []
+
+
+isRatioChar : Char -> Bool
+isRatioChar c =
+    Char.isDigit c || c == '.'
+
+
+validateRatioToken : String -> Maybe String
+validateRatioToken token =
+    if String.isEmpty token then
+        Nothing
+
+    else
+        Just token
 
 
 gradeClass : String -> String

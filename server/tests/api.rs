@@ -1749,3 +1749,225 @@ async fn hosted_remote_mcp_streamable_http_endpoint() {
 
 
 
+/// `/api/v1/gold` must always return live SQLite headline counts, never the
+/// stale static values frozen into the on-disk `gold-standard.json` snapshot.
+#[tokio::test]
+async fn gold_api_returns_live_headline_stats() {
+    let dir = tempfile::tempdir().unwrap();
+    let storage = Storage::new(dir.path().to_path_buf());
+    storage.load().await.unwrap();
+
+    // Write a stale gold-standard.json snapshot with outdated headline stats
+    // (the QA bug: 3420 / 3843 / 411 / 13075 frozen from an earlier publish era).
+    let stale = serde_json::json!({
+        "status": "ok",
+        "generated_at": "2020-01-01T00:00:00Z",
+        "ecosystem_stats": {
+            "total_seeds": 3420,
+            "total_versions": 3843,
+            "total_benchmarks": 411,
+            "total_seed_downloads": 13075
+        },
+        "gold_standard_top50": {
+            "domain_counts": { "crypto": 2 },
+            "packages": [
+                {
+                    "rank": 1,
+                    "name": "stale_bench_pkg",
+                    "benchmark_highlight": "state_and_transitions: 0.00x vs baseline"
+                },
+                {
+                    "rank": 2,
+                    "name": "good_bench_pkg",
+                    "benchmark_highlight": "fn_a: 2.5x vs std"
+                }
+            ]
+        }
+    });
+    std::fs::write(
+        dir.path().join("gold-standard.json"),
+        stale.to_string(),
+    )
+    .unwrap();
+
+    // Publish two seeds so live counts diverge from the stale snapshot.
+    for name in ["live_alpha", "live_beta"] {
+        let tar = make_lib_tarball(&format!("pub fn export_{name}() -> i64 {{ 1 }}\n"));
+        let body = publish_body(name, "0.1.0", &tar, &sha256(&tar));
+        let (st, _) = put_text(app_for(&storage, dir.path()), "/api/v1/seeds/publish", &body).await;
+        assert_eq!(st, StatusCode::CREATED, "publish {name}");
+    }
+
+    let (st, gold) = get_json(app_for(&storage, dir.path()), "/api/v1/gold").await;
+    assert_eq!(st, StatusCode::OK);
+    let stats = &gold["ecosystem_stats"];
+    assert_eq!(stats["total_seeds"], 2, "must reflect live COUNT(*) FROM seeds");
+    assert_eq!(stats["total_versions"], 2, "must reflect live COUNT(*) FROM seed_versions");
+    assert_eq!(stats["total_benchmarks"], 0, "must reflect live COUNT(*) FROM benchmarks");
+    assert_ne!(stats["total_seeds"], 3420, "stale snapshot value must be overridden");
+    assert_ne!(stats["total_seed_downloads"], 13075);
+
+    // Benchmark pills: `0.00x vs baseline` cleared, positive ratio preserved.
+    let pkgs = gold["gold_standard_top50"]["packages"].as_array().unwrap();
+    let stale_pkg = pkgs.iter().find(|p| p["name"] == "stale_bench_pkg").unwrap();
+    assert_eq!(stale_pkg["benchmark_highlight"], "", "0.00x pill must be suppressed");
+    let good_pkg = pkgs.iter().find(|p| p["name"] == "good_bench_pkg").unwrap();
+    assert_eq!(good_pkg["benchmark_highlight"], "fn_a: 2.5x vs std");
+}
+
+/// `/llms.txt` header count must match the actual number of listed seed lines.
+#[tokio::test]
+async fn llms_txt_header_count_matches_listed_seeds() {
+    let dir = tempfile::tempdir().unwrap();
+    let storage = Storage::new(dir.path().to_path_buf());
+    storage.load().await.unwrap();
+    let app = app_for(&storage, dir.path());
+
+    // Publish 3 lib seeds + 1 root so code-seed vs root split is non-trivial.
+    for name in ["counted_a", "counted_b", "counted_c"] {
+        let tar = make_lib_tarball(&format!("pub fn export_{name}() -> i64 {{ 1 }}\n"));
+        let body = publish_body(name, "0.1.0", &tar, &sha256(&tar));
+        let (st, _) = put_text(app.clone(), "/api/v1/seeds/publish", &body).await;
+        assert_eq!(st, StatusCode::CREATED);
+    }
+    storage
+        .publish_seed_version(
+            "counted_root",
+            "root",
+            "Pure AnTT proof root for count tests",
+            "Apache-2.0",
+            "",
+            &["proofs".to_string()],
+            "",
+            &maraca_registry::models::SeedVersion {
+                version: "0.1.0".to_string(),
+                edition: String::new(),
+                tarball_sha256: "abc".to_string(),
+                size_bytes: 10,
+                downloads: 0,
+                published_at: "2026-12-28T00:00:00Z".to_string(),
+                dependencies: vec![],
+                verification: Default::default(),
+            },
+            None,
+        )
+        .unwrap()
+        .unwrap();
+
+    let resp = app
+        .clone()
+        .oneshot(Request::get("/llms.txt").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let llms = body_string(resp).await;
+
+    // Extract "## Verified Code Seeds (N)" and count actual listed lines.
+    let header = llms
+        .lines()
+        .find(|l| l.starts_with("## Verified Code Seeds ("))
+        .expect("code seeds header present");
+    let declared: usize = header
+        .trim_start_matches("## Verified Code Seeds (")
+        .trim_end_matches(')')
+        .parse()
+        .expect("numeric header count");
+    let section = llms
+        .split("## Verified Code Seeds (")
+        .nth(1)
+        .unwrap()
+        .split("## Verified AnTT Proof Roots (")
+        .next()
+        .unwrap();
+    let listed = section
+        .lines()
+        .filter(|l| l.starts_with("- `"))
+        .count();
+    assert_eq!(declared, listed, "header count must equal listed seed lines");
+    assert_eq!(declared, 3, "3 lib seeds published");
+
+    // Roots section header must match too.
+    let roots_header = llms
+        .lines()
+        .find(|l| l.starts_with("## Verified AnTT Proof Roots ("))
+        .expect("roots header present");
+    let roots_declared: usize = roots_header
+        .trim_start_matches("## Verified AnTT Proof Roots (")
+        .trim_end_matches(')')
+        .parse()
+        .expect("numeric roots count");
+    assert_eq!(roots_declared, 1);
+
+    // The cargo-rattle line must carry live thousands-formatted counts, not the
+    // historical hardcoded 3,420+ / 3,262+ / 3,090+ values.
+    let idx_line = llms
+        .lines()
+        .find(|l| l.contains("Live cargo-rattle Index"))
+        .expect("rattle index line present");
+    assert!(!idx_line.contains("3,420+"), "stale hardcoded count must be gone");
+    assert!(idx_line.contains("4+ verified Rattle packages"), "live count 4");
+}
+
+/// `/skill.md` must render live DB-derived ecosystem metrics.
+#[tokio::test]
+async fn skill_md_renders_live_metrics() {
+    let dir = tempfile::tempdir().unwrap();
+    let storage = Storage::new(dir.path().to_path_buf());
+    storage.load().await.unwrap();
+    let app = app_for(&storage, dir.path());
+
+    let tar = make_lib_tarball("pub fn export_skill_live() -> i64 { 1 }\n");
+    let body = publish_body("skill_live", "0.1.0", &tar, &sha256(&tar));
+    let (st, _) = put_text(app.clone(), "/api/v1/seeds/publish", &body).await;
+    assert_eq!(st, StatusCode::CREATED);
+
+    let resp = app
+        .clone()
+        .oneshot(Request::get("/skill.md").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let skill = body_string(resp).await;
+    assert!(skill.contains("name: maraca-rattle"), "frontmatter intact");
+    assert!(!skill.contains("3,420+"), "stale hardcoded count must be gone");
+    assert!(skill.contains("- **1+** verified Rattle packages"));
+}
+
+/// SSR `/gold` page must show live counts, never the stale snapshot headline.
+#[tokio::test]
+async fn gold_ssr_page_shows_live_headline() {
+    let dir = tempfile::tempdir().unwrap();
+    let storage = Storage::new(dir.path().to_path_buf());
+    storage.load().await.unwrap();
+
+    std::fs::write(
+        dir.path().join("gold-standard.json"),
+        serde_json::json!({
+            "status": "ok",
+            "ecosystem_stats": { "total_seeds": 3420 },
+            "gold_standard_top50": { "domain_counts": {}, "packages": [] }
+        })
+        .to_string(),
+    )
+    .unwrap();
+
+    let tar = make_lib_tarball("pub fn export_ssr_gold() -> i64 { 1 }\n");
+    let body = publish_body("ssr_gold", "0.1.0", &tar, &sha256(&tar));
+    let (st, _) = put_text(app_for(&storage, dir.path()), "/api/v1/seeds/publish", &body).await;
+    assert_eq!(st, StatusCode::CREATED);
+
+    let app = app_for(&storage, dir.path());
+    let resp = app
+        .oneshot(Request::get("/gold").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let html = body_string(resp).await;
+    assert!(html.contains("Total Seeds: <strong>1</strong>"), "live count in SSR");
+    assert!(!html.contains("3,420"), "stale snapshot count absent from SSR");
+}
+
+fn app_for(storage: &Arc<Storage>, dir: &std::path::Path) -> axum::Router {
+    let config = Arc::new(AppConfig { auth_token: None });
+    build_app(storage.clone(), config, &dir.join("web").to_string_lossy().into_owned())
+}

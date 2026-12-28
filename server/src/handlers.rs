@@ -1826,6 +1826,7 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     let seeds = state.storage.list_all_seeds().unwrap_or_default();
     let code_seeds: Vec<&Seed> = seeds.iter().filter(|s| s.kind != "root").collect();
     let roots: Vec<&Seed> = seeds.iter().filter(|s| s.kind == "root").collect();
+    let stats = gold_live_stats(&state.storage);
 
     let mut out = String::new();
     out.push_str("# maraca.dev — Only Formally Verified Build System & Registry for Rattle + AnTT\n\n");
@@ -1835,7 +1836,12 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("> Complete single-file guide:   https://maraca.dev/llms-full.txt\n");
     out.push_str("> Remote MCP server (HTTP):     https://maraca.dev/mcp (no auth, 9 read-only tools incl. maraca_get_score & maraca_rankings)\n");
     out.push_str("> Live Bazel Central Registry:  https://maraca.dev/bcr (`common --registry=https://maraca.dev/bcr` for `bazel_dep()`)\n");
-    out.push_str("\n> Live cargo-rattle Index:      https://maraca.dev/rattle-index/ (RFC 0000 upstream interop on `rattle-foundation/rattle` main; 3,420+ verified Rattle packages, 3,262+ zero-sorry proved, 3,090+ Couplet-audited)\n");
+    out.push_str(&format!(
+        "\n> Live cargo-rattle Index:      https://maraca.dev/rattle-index/ (RFC 0000 upstream interop on `rattle-foundation/rattle` main; {}+ verified Rattle packages, {}+ zero-sorry proved, {}+ Couplet-audited)\n",
+        format_thousands(stats.total_seeds),
+        format_thousands(stats.verified_seeds),
+        format_thousands(stats.couplet_audited_seeds)
+    ));
     out.push_str("> - `cargo rattle search --index https://maraca.dev/rattle-index/ <query>` — live package search\n");
     out.push_str("> - `cargo rattle add <name> --index https://maraca.dev/rattle-index/` — add by crate name\n");
     out.push_str("> - `cargo rattle add maraca.dev/seeds/<name> --index https://maraca.dev/rattle-index/` — canonical RFC #723 `from` address\n");
@@ -1944,6 +1950,7 @@ pub async fn llms_full_txt(State(state): State<S>) -> Response {
     let seeds = state.storage.list_all_seeds().unwrap_or_default();
     let code_seeds: Vec<&Seed> = seeds.iter().filter(|s| s.kind != "root").collect();
     let roots: Vec<&Seed> = seeds.iter().filter(|s| s.kind == "root").collect();
+    let stats = gold_live_stats(&state.storage);
 
     let mut out = String::with_capacity(64 * 1024);
     out.push_str("# maraca.dev — Complete Agent & Developer Guide (llms-full.txt)\n\n");
@@ -1957,11 +1964,15 @@ pub async fn llms_full_txt(State(state): State<S>) -> Response {
     out.push_str("> Agent skill:   https://maraca.dev/skill.md\n");
     out.push_str("> Remote MCP:    https://maraca.dev/mcp\n");
     out.push_str("> BCR registry:  https://maraca.dev/bcr\n");
-    out.push_str("> cargo-rattle:  https://maraca.dev/rattle-index/ (RFC 0000 upstream interop, 3,420+ verified packages, 3,262+ zero-sorry proved)\n");
+    out.push_str(&format!(
+        "> cargo-rattle:  https://maraca.dev/rattle-index/ (RFC 0000 upstream interop, {}+ verified packages, {}+ zero-sorry proved)\n",
+        format_thousands(stats.total_seeds),
+        format_thousands(stats.verified_seeds)
+    ));
     out.push_str("> Crater matrix: https://maraca.dev/crater (552/600 (92.0%) proved head-to-head, 5,050 AnTT steps, 0 compile errors; JSON: https://maraca.dev/api/v1/crater)\n");
     out.push_str("> Gold Top 50:   https://maraca.dev/gold (JSON: https://maraca.dev/api/v1/gold)\n");
     out.push_str("> Rebuilds:      https://maraca.dev/toolchains (JSON: https://maraca.dev/api/v1/toolchains/rebuilds)\n\n");
-    out.push_str(SKILL_MD_BODY);
+    out.push_str(&render_skill_md_body(&stats));
     out.push_str("\n\n## Flagship Zero-Dependency Static CLI + Native `--mcp` Tools\n\n");
     out.push_str("- `markitdown-rattle` (`maraca install markitdown_rattle`, 399 KB) — DOCX/PPTX/XLSX/HTML/CSV/ZIP to Markdown (`--mcp`: `convert_to_markdown`, `convert_batch`) · https://github.com/apenugon/markitdown-rattle\n");
     out.push_str("- `merm` (`maraca install merm`, 481 KB) — Mermaid diagrams to pure SVG (`--mcp`: `render_mermaid_svg`, `validate_mermaid`) · https://github.com/apenugon/merm\n");
@@ -2151,16 +2162,75 @@ Complete single-file guide: `https://maraca.dev/llms-full.txt`
 "#;
 
 /// Ready-to-install `SKILL.md` for AI coding agents (Claude Code, Antigravity, Codex, etc.).
-pub async fn skill_md() -> Response {
+/// Ecosystem header metrics are computed live from SQLite so they never go stale.
+pub async fn skill_md(State(state): State<S>) -> Response {
+    let stats = gold_live_stats(&state.storage);
     (
         StatusCode::OK,
         [
             (header::CONTENT_TYPE, "text/markdown; charset=utf-8"),
             (header::CACHE_CONTROL, "public, max-age=300"),
         ],
-        SKILL_MD_BODY,
+        render_skill_md_body(&stats),
     )
         .into_response()
+}
+
+/// Format an integer with thousands separators (e.g. 3439 -> "3,439").
+fn format_thousands(n: u64) -> String {
+    let s = n.to_string();
+    let bytes = s.as_bytes();
+    let mut out = String::with_capacity(s.len() + s.len() / 3);
+    let first_group = s.len() % 3;
+    for (i, b) in bytes.iter().enumerate() {
+        if i > 0 && i % 3 == first_group {
+            out.push(',');
+        }
+        out.push(*b as char);
+    }
+    out
+}
+
+/// Format an integer with thousands separators (e.g. 3439 -> "3,439").
+pub fn format_thousands_pub(n: u64) -> String {
+    format_thousands(n)
+}
+
+/// Render the agent skill body with live DB-derived ecosystem metrics
+/// substituted for the historical hardcoded `3,420+ / 3,262+ / 3,090+` lines,
+/// so /skill.md (and the /llms-full.txt copy of it) stay 100% accurate.
+fn render_skill_md_body(stats: &GoldLiveStats) -> String {
+    SKILL_MD_BODY
+        .replace(
+            "3,420+ verified Rattle packages, 3,262+ zero-sorry proved, 3,090+ Couplet-audited",
+            &format!(
+                "{}+ verified Rattle packages, {}+ zero-sorry proved, {}+ Couplet-audited",
+                format_thousands(stats.total_seeds),
+                format_thousands(stats.verified_seeds),
+                format_thousands(stats.couplet_audited_seeds)
+            ),
+        )
+        .replace(
+            "- **3,420+** verified Rattle packages (141 Grade A+, 1,000 Grade A)",
+            &format!(
+                "- **{}+** verified Rattle packages",
+                format_thousands(stats.total_seeds)
+            ),
+        )
+        .replace(
+            "- **3,262+** zero-sorry formally proved",
+            &format!(
+                "- **{}+** zero-sorry formally proved",
+                format_thousands(stats.verified_seeds)
+            ),
+        )
+        .replace(
+            "- **3,090+** Couplet-audited contracts",
+            &format!(
+                "- **{}+** Couplet-audited contracts",
+                format_thousands(stats.couplet_audited_seeds)
+            ),
+        )
 }
 
 /// Extract public declarations (`pub fn` + `requires`/`ensures` contracts, `pub struct`,
@@ -3354,7 +3424,7 @@ pub async fn crater_report(State(state): State<S>) -> Response {
 
 pub async fn gold_standard(State(state): State<S>) -> Response {
     let path = state.storage.data_dir().join("gold-standard.json");
-    let body: serde_json::Value = tokio::fs::read_to_string(&path)
+    let mut body: serde_json::Value = tokio::fs::read_to_string(&path)
         .await
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
@@ -3364,12 +3434,168 @@ pub async fn gold_standard(State(state): State<S>) -> Response {
                 "gold_standard_top50": { "domain_counts": {}, "packages": [] }
             })
         });
+
+    // Headline metrics must NEVER go stale: always override them from live
+    // SQLite counts so /api/v1/gold (and the /gold SPA that decodes it) match
+    // the homepage instead of the frozen gold-standard.json snapshot.
+    let stats = live_gold_stats(&state);
+    override_gold_payload(&mut body, &stats);
+    clean_gold_package_benchmarks(&mut body);
+
     (
         StatusCode::OK,
         [(header::CACHE_CONTROL, "public, max-age=60".to_string())],
         Json(body),
     )
         .into_response()
+}
+
+/// Live ecosystem headline metrics computed straight from SQLite (never cached).
+#[derive(Debug, Clone, Default)]
+pub struct GoldLiveStats {
+    pub total_seeds: u64,
+    pub total_versions: u64,
+    pub total_benchmarks: u64,
+    pub total_downloads: u64,
+    pub code_seeds: u64,
+    pub roots: u64,
+    pub verified_seeds: u64,
+    pub couplet_audited_seeds: u64,
+}
+
+/// One-shot live headline metrics for the /gold and /llms.txt surfaces:
+/// `COUNT(*) FROM seeds`, `COUNT(*) FROM seed_versions`,
+/// `COUNT(*) FROM benchmarks`, and `meta.total_downloads` — the same source
+/// the homepage reads, so those counters can never drift from it. Category
+/// splits (code seeds vs roots, zero-sorry proved, Couplet-audited) are derived
+/// from the same seed rows for the agent-doc headers.
+pub fn gold_live_stats(storage: &crate::storage::Storage) -> GoldLiveStats {
+    let counts = storage
+        .live_gold_counts()
+        .unwrap_or((0, 0, 0, 0));
+    let seeds = storage.list_all_seeds().unwrap_or_default();
+    let roots = seeds.iter().filter(|s| s.kind == "root").count() as u64;
+    let code_seeds = seeds.len().saturating_sub(roots as usize) as u64;
+    let verified_seeds = seeds
+        .iter()
+        .filter(|s| {
+            s.versions
+                .last()
+                .map(|v| v.verification.proved)
+                .unwrap_or(false)
+        })
+        .count() as u64;
+    let couplet_audited_seeds = seeds
+        .iter()
+        .filter(|s| {
+            s.versions
+                .last()
+                .map(|v| v.verification.couplet_checked_fns > 0)
+                .unwrap_or(false)
+        })
+        .count() as u64;
+    GoldLiveStats {
+        total_seeds: counts.0,
+        total_versions: counts.1,
+        total_benchmarks: counts.2,
+        total_downloads: counts.3,
+        code_seeds,
+        roots,
+        verified_seeds,
+        couplet_audited_seeds,
+    }
+}
+
+/// Rewrite a gold-standard payload's `ecosystem_stats` block (and stamp
+/// `generated_at`) with live SQLite counts so the rendered headline stats are
+/// always current, whatever the on-disk `gold-standard.json` snapshot says.
+pub fn override_gold_payload(body: &mut serde_json::Value, stats: &GoldLiveStats) {
+    if !body.is_object() {
+        return;
+    }
+    body["generated_at"] = serde_json::json!(chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string());
+    body["ecosystem_stats"] = serde_json::json!({
+        "total_seeds": stats.total_seeds,
+        "total_versions": stats.total_versions,
+        "total_benchmarks": stats.total_benchmarks,
+        "total_seed_downloads": stats.total_downloads,
+    });
+}
+
+fn live_gold_stats(state: &S) -> GoldLiveStats {
+    gold_live_stats(&state.storage)
+}
+
+/// Normalize every gold package's `benchmark_highlight` so the SPA never
+/// renders a `0.00x vs baseline` pill: strictly positive ratios survive as
+/// `"fn: 1.23x vs std"`, positive raw timings degrade to
+/// `"fn: 42.0 ns/op"` when no baseline ratio exists, and zero / missing /
+/// unparseable values are cleared to `""` (the Elm view hides empty pills).
+pub fn clean_gold_package_benchmarks(body: &mut serde_json::Value) {
+    let Some(packages) = body
+        .pointer_mut("/gold_standard_top50/packages")
+        .and_then(|v| v.as_array_mut())
+    else {
+        return;
+    };
+    for pkg in packages {
+        if let Some(raw) = pkg.get("benchmark_highlight").and_then(|v| v.as_str()) {
+            pkg["benchmark_highlight"] = serde_json::json!(
+                gold_benchmark_highlight(raw).unwrap_or_default()
+            );
+        }
+    }
+}
+
+/// Clean benchmark callout for a Gold package card, e.g.
+/// `"state_and_transitions: 1.23x vs std"`.
+///
+/// Rules (QA fix: never render `0.00x vs baseline`):
+/// - a headline is only produced when the measured ratio is strictly positive
+///   (`speedup_x > 0.0`) or, when no baseline exists at all, when raw ns/op is
+///   available and positive (clean timing instead of a meaningless `0.00x`);
+/// - zero / negative ratios and missing timings yield `None` (no pill at all).
+pub fn gold_benchmark_highlight(benchmark_highlight: &str) -> Option<String> {
+    let h = benchmark_highlight.trim();
+    if h.is_empty() {
+        return None;
+    }
+    let (label, rest) = match h.split_once(':') {
+        Some((l, r)) => (l.trim(), r.trim()),
+        None => return None,
+    };
+    if label.is_empty() || rest.is_empty() {
+        return None;
+    }
+    // Ratio form: `... <ratio>x vs <baseline>`. Keep only strictly positive
+    // finite ratios; `0.00x` (zero or missing baseline) suppresses the pill.
+    if let Some(idx) = rest.rfind("x vs ") {
+        let ratio_txt = rest[..idx].trim();
+        let baseline = rest[idx + 5..].trim();
+        if !baseline.is_empty() && !ratio_txt.is_empty() {
+            if let Ok(parsed) = ratio_txt.parse::<f64>() {
+                if parsed > 0.0 && parsed.is_finite() {
+                    return Some(format!("{label}: {ratio_txt}x vs {baseline}"));
+                }
+                // Zero / negative ratio: fall through to raw ns/op if the
+                // payload carries one, otherwise suppress the callout.
+            } else {
+                return None;
+            }
+        }
+    }
+    let timing = rest.split_whitespace().next()?;
+    let ns: f64 = timing
+        .trim_end_matches("ns")
+        .trim_end_matches("/")
+        .trim_end_matches("op")
+        .parse()
+        .ok()?;
+    if ns > 0.0 && ns.is_finite() {
+        Some(format!("{label}: {timing} ns/op"))
+    } else {
+        None
+    }
 }
 
 pub async fn toolchain_rebuilds(State(state): State<S>) -> Response {
@@ -5472,5 +5698,125 @@ pub async fn oidc_github_exchange(
             StatusCode::INTERNAL_SERVER_ERROR,
             format!("failed to mint OIDC token: {e}"),
         ),
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn format_thousands_inserts_commas() {
+        assert_eq!(format_thousands(0), "0");
+        assert_eq!(format_thousands(999), "999");
+        assert_eq!(format_thousands(1_000), "1,000");
+        assert_eq!(format_thousands(3_439), "3,439");
+        assert_eq!(format_thousands(13_361), "13,361");
+        assert_eq!(format_thousands(1_234_567), "1,234,567");
+    }
+
+    #[test]
+    fn gold_benchmark_highlight_suppresses_zero_ratio() {
+        // The QA bug: `0.00x vs baseline` must never survive.
+        assert_eq!(
+            gold_benchmark_highlight("state_and_transitions: 0.00x vs baseline"),
+            None
+        );
+        assert_eq!(gold_benchmark_highlight("fn_x: -1.5x vs std"), None);
+        assert_eq!(gold_benchmark_highlight("fn_x: 0x vs std"), None);
+    }
+
+    #[test]
+    fn gold_benchmark_highlight_keeps_strictly_positive_ratio() {
+        assert_eq!(
+            gold_benchmark_highlight("state_and_transitions: 1.23x vs std"),
+            Some("state_and_transitions: 1.23x vs std".to_string())
+        );
+        assert_eq!(
+            gold_benchmark_highlight("fn_x: 0.01x vs baseline"),
+            Some("fn_x: 0.01x vs baseline".to_string())
+        );
+    }
+
+    #[test]
+    fn gold_benchmark_highlight_falls_back_to_raw_timing_without_baseline() {
+        // No baseline ratio but positive raw ns/op -> clean timing instead of 0.00x.
+        assert_eq!(
+            gold_benchmark_highlight("fn_x: 42.5 ns/op"),
+            Some("fn_x: 42.5 ns/op".to_string())
+        );
+        // Zero/negative timing -> suppressed.
+        assert_eq!(gold_benchmark_highlight("fn_x: 0 ns/op"), None);
+    }
+
+    #[test]
+    fn gold_benchmark_highlight_rejects_garbage() {
+        assert_eq!(gold_benchmark_highlight(""), None);
+        assert_eq!(gold_benchmark_highlight("no-colon-here"), None);
+        assert_eq!(gold_benchmark_highlight(": 1.0x vs std"), None);
+        assert_eq!(gold_benchmark_highlight("fn_x: NaNx vs std"), None);
+    }
+
+    #[test]
+    fn override_gold_payload_replaces_stale_ecosystem_stats() {
+        let mut body = serde_json::json!({
+            "status": "ok",
+            "generated_at": "2020-01-01T00:00:00Z",
+            "ecosystem_stats": {
+                "total_seeds": 3420,
+                "total_versions": 3843,
+                "total_benchmarks": 411,
+                "total_seed_downloads": 13075
+            },
+            "gold_standard_top50": { "domain_counts": {}, "packages": [] }
+        });
+        let stats = GoldLiveStats {
+            total_seeds: 3439,
+            total_versions: 4001,
+            total_benchmarks: 450,
+            total_downloads: 13361,
+            ..Default::default()
+        };
+        override_gold_payload(&mut body, &stats);
+        assert_eq!(body["ecosystem_stats"]["total_seeds"], 3439);
+        assert_eq!(body["ecosystem_stats"]["total_versions"], 4001);
+        assert_eq!(body["ecosystem_stats"]["total_benchmarks"], 450);
+        assert_eq!(body["ecosystem_stats"]["total_seed_downloads"], 13361);
+        assert_ne!(body["generated_at"], "2020-01-01T00:00:00Z");
+        // Other payload sections are untouched.
+        assert_eq!(body["status"], "ok");
+    }
+
+    #[test]
+    fn clean_gold_package_benchmarks_clears_zero_ratio_pills() {
+        let mut body = serde_json::json!({
+            "gold_standard_top50": {
+                "domain_counts": {},
+                "packages": [
+                    { "rank": 1, "benchmark_highlight": "state_and_transitions: 0.00x vs baseline" },
+                    { "rank": 2, "benchmark_highlight": "fn_a: 2.5x vs std" },
+                    { "rank": 3, "benchmark_highlight": "" },
+                    { "rank": 4, "benchmark_highlight": "fn_d: 8.0 ns/op" }
+                ]
+            }
+        });
+        clean_gold_package_benchmarks(&mut body);
+        let pkgs = body["gold_standard_top50"]["packages"].as_array().unwrap();
+        assert_eq!(pkgs[0]["benchmark_highlight"], "");
+        assert_eq!(pkgs[1]["benchmark_highlight"], "fn_a: 2.5x vs std");
+        assert_eq!(pkgs[2]["benchmark_highlight"], "");
+        assert_eq!(pkgs[3]["benchmark_highlight"], "fn_d: 8.0 ns/op");
+    }
+
+    #[test]
+    fn gold_live_stats_reads_live_db_counts() {
+        let dir = tempfile::tempdir().unwrap();
+        let storage = crate::storage::Storage::new(dir.path().to_path_buf());
+        let seeds = storage.list_all_seeds().unwrap_or_default();
+        assert_eq!(seeds.len(), 0);
+        let stats = gold_live_stats(&storage);
+        assert_eq!(stats.total_seeds, 0);
+        assert_eq!(stats.total_versions, 0);
+        assert_eq!(stats.total_benchmarks, 0);
+        assert_eq!(stats.total_downloads, 0);
     }
 }
