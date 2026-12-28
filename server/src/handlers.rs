@@ -1972,7 +1972,8 @@ pub async fn llms_full_txt(State(state): State<S>) -> Response {
     out.push_str("> Crater matrix: https://maraca.dev/crater (552/600 (92.0%) proved head-to-head, 5,050 AnTT steps, 0 compile errors; JSON: https://maraca.dev/api/v1/crater)\n");
     out.push_str("> Gold Top 50:   https://maraca.dev/gold (JSON: https://maraca.dev/api/v1/gold)\n");
     out.push_str("> Rebuilds:      https://maraca.dev/toolchains (JSON: https://maraca.dev/api/v1/toolchains/rebuilds)\n\n");
-    out.push_str(&render_skill_md_body(&stats));
+    let cli_ver = latest_cli_version(&state.storage);
+    out.push_str(&render_skill_md_body(&stats, &cli_ver));
     out.push_str("\n\n## Flagship Zero-Dependency Static CLI + Native `--mcp` Tools\n\n");
     out.push_str("- `markitdown-rattle` (`maraca install markitdown_rattle`, 399 KB) — DOCX/PPTX/XLSX/HTML/CSV/ZIP to Markdown (`--mcp`: `convert_to_markdown`, `convert_batch`) · https://github.com/apenugon/markitdown-rattle\n");
     out.push_str("- `merm` (`maraca install merm`, 481 KB) — Mermaid diagrams to pure SVG (`--mcp`: `render_mermaid_svg`, `validate_mermaid`) · https://github.com/apenugon/merm\n");
@@ -2059,7 +2060,7 @@ maraca install <bin_seed>
 - **3,420+** verified Rattle packages (141 Grade A+, 1,000 Grade A)
 - **3,262+** zero-sorry formally proved
 - **3,090+** Couplet-audited contracts
-- **17** verified MIT `rattle_framework_*` crates (web, http, postgres, websocket, passkey, etc.)
+- **18** verified MIT `rattle_framework_*` crates (api, web, http, postgres, websocket, passkey, etc.)
 - **Live Crater (552/600, 92.0% proved)** across Anthropic Rattle 0.1.0 & Rattle Foundation v0.1.0-preview.4 (5,050 AnTT steps, 0 compile errors)
 
 ## Golden Rule: Search & Inspect Before Reimplementing
@@ -2171,7 +2172,7 @@ pub async fn skill_md(State(state): State<S>) -> Response {
             (header::CONTENT_TYPE, "text/markdown; charset=utf-8"),
             (header::CACHE_CONTROL, "public, max-age=300"),
         ],
-        render_skill_md_body(&stats),
+        render_skill_md_body(&stats, &latest_cli_version(&state.storage)),
     )
         .into_response()
 }
@@ -2196,11 +2197,23 @@ pub fn format_thousands_pub(n: u64) -> String {
     format_thousands(n)
 }
 
+/// Read the current published CLI version from `data/cli-latest.json` (fallback `"0.1.17"`).
+fn latest_cli_version(storage: &crate::storage::Storage) -> String {
+    let path = storage.data_dir().join("cli-latest.json");
+    std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+        .and_then(|v| v.get("version").and_then(|x| x.as_str()).map(str::to_string))
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "0.1.17".to_string())
+}
+
 /// Render the agent skill body with live DB-derived ecosystem metrics
 /// substituted for the historical hardcoded `3,420+ / 3,262+ / 3,090+` lines,
 /// so /skill.md (and the /llms-full.txt copy of it) stay 100% accurate.
-fn render_skill_md_body(stats: &GoldLiveStats) -> String {
+fn render_skill_md_body(stats: &GoldLiveStats, cli_version: &str) -> String {
     SKILL_MD_BODY
+        .replace("maraca v0.1.14", &format!("maraca v{}", cli_version))
         .replace(
             "3,420+ verified Rattle packages, 3,262+ zero-sorry proved, 3,090+ Couplet-audited",
             &format!(

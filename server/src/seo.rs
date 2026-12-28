@@ -1408,7 +1408,7 @@ pub async fn maraca_why_page(State(state): State<S>) -> Response {
            <meta property=\"og:title\" content=\"{title_esc}\" />\n\
            <meta property=\"og:description\" content=\"{desc_esc}\" />\n\
            <meta property=\"og:url\" content=\"{canonical}\" />\n\
-           <link rel=\"stylesheet\" href=\"/styles.css?v=29\" />\n\
+           <link rel=\"stylesheet\" href=\"/styles.css?v=30\" />\n\
            {ld_tag}\n\
          </head>\n\
          <body style=\"background:#faf8f4;color:#181816;margin:0;font-family:system-ui,-apple-system,sans-serif;line-height:1.6\">\n\
@@ -1666,7 +1666,7 @@ pub async fn maraca_seed_docs_page(
            <meta property=\"og:title\" content=\"{title_esc}\" />\n\
            <meta property=\"og:description\" content=\"{desc_esc}\" />\n\
            <meta property=\"og:url\" content=\"{canon_esc}\" />\n\
-           <link rel=\"stylesheet\" href=\"/styles.css?v=29\" />\n\
+           <link rel=\"stylesheet\" href=\"/styles.css?v=30\" />\n\
            {ld_tag}\n\
          </head>\n\
          <body style=\"background:#faf8f4;color:#181816;margin:0;font-family:system-ui,-apple-system,sans-serif;line-height:1.55\">\n\
