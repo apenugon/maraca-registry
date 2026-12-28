@@ -230,10 +230,30 @@ fn sanitize_https_url(raw: &str) -> Option<String> {
     Some(format!("https://{host}{path}"))
 }
 
+fn is_valid_index_name(name: &str) -> bool {
+    if !(3..=64).contains(&name.len()) {
+        return false;
+    }
+    let bytes = name.as_bytes();
+    if !bytes[0].is_ascii_lowercase() {
+        return false;
+    }
+    if !bytes
+        .iter()
+        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'_' || *b == b'-')
+    {
+        return false;
+    }
+    if matches!(name, "rattle" | "cargo" | "antt" | "std" | "core" | "alloc") {
+        return false;
+    }
+    !is_windows_reserved(name)
+}
+
 fn build_requires_map(ver: &SeedVersion, all_seeds: &[Seed]) -> BTreeMap<String, String> {
     let mut requires = BTreeMap::new();
     for dep in &ver.dependencies {
-        if dep.optional {
+        if dep.optional || !is_valid_index_name(&dep.name) {
             continue;
         }
         let resolved = resolve_dep_version(&dep.name, &dep.version_req, all_seeds);
@@ -591,7 +611,7 @@ pub async fn index_search(State(state): State<S>, headers: HeaderMap) -> Respons
 
     let mut entries: Vec<SearchEntry> = Vec::with_capacity(all_seeds.len());
     for seed in &all_seeds {
-        if seed.kind == "root" {
+        if seed.kind == "root" || !is_valid_index_name(&seed.name) {
             continue;
         }
         let newest = seed
@@ -599,6 +619,9 @@ pub async fn index_search(State(state): State<S>, headers: HeaderMap) -> Respons
             .iter()
             .filter_map(|v| {
                 let key = parse_semver3(&v.version)?;
+                if build_requires_map(v, &all_seeds).len() > 32 {
+                    return None;
+                }
                 let blob = state.storage.seed_blob_path(&seed.name, &v.version);
                 if blob.exists() {
                     Some((key, v.version.as_str()))
@@ -693,7 +716,7 @@ pub async fn package_index_file(
     let Some(name) = file.strip_suffix(".json") else {
         return (StatusCode::NOT_FOUND, "not found\n").into_response();
     };
-    if prefix != expected_prefix(name) {
+    if !is_valid_index_name(name) || prefix != expected_prefix(name) {
         return (StatusCode::NOT_FOUND, "not found\n").into_response();
     }
 
@@ -737,6 +760,10 @@ pub async fn package_index_file(
         if !is_valid_semver3(&ver.version) || !seen_vers.insert(ver.version.clone()) {
             continue;
         }
+        let requires = build_requires_map(ver, &all_seeds);
+        if requires.len() > 32 {
+            continue;
+        }
         let blob_path = state.storage.seed_blob_path(&seed.name, &ver.version);
         let Ok(tar_gz) = std::fs::read(&blob_path) else {
             continue;
@@ -754,7 +781,7 @@ pub async fn package_index_file(
             sha256: sha256_hex(&zip_bytes),
             size: zip_bytes.len(),
             crates: vec![seed.name.clone()],
-            requires: build_requires_map(ver, &all_seeds),
+            requires,
             description: desc.clone(),
             license: license.clone(),
             repository: repo.clone(),
@@ -797,6 +824,7 @@ pub async fn package_index_file(
 /// `GET /rattle-index/archives/:name/:version/:filename` — Deterministic ZIP archive.
 pub async fn package_archive_zip(
     State(state): State<S>,
+    headers: HeaderMap,
     Path((name, version, filename)): Path<(String, String, String)>,
 ) -> Response {
     let expected_name = format!("{name}-{version}.zip");
@@ -840,8 +868,15 @@ pub async fn package_archive_zip(
         }
     };
 
-    // Count archive downloads using the same privacy-preserving counter (no IP/UA tracking).
-    let _ = state.storage.bump_seed_download(&seed.name, &ver.version);
+    // Count archive downloads using the same privacy-preserving counter (no IP/UA tracking),
+    // skipping internal health/audit requests carrying `X-Maraca-Internal`.
+    if headers.contains_key("x-maraca-internal") {
+        let _ = state
+            .storage
+            .record_internal_seed_download(&seed.name, &ver.version);
+    } else {
+        let _ = state.storage.bump_seed_download(&seed.name, &ver.version);
+    }
 
     (
         StatusCode::OK,
