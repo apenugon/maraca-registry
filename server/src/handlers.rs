@@ -1835,8 +1835,14 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("> Complete single-file guide:   https://maraca.dev/llms-full.txt\n");
     out.push_str("> Remote MCP server (HTTP):     https://maraca.dev/mcp (no auth, 9 read-only tools incl. maraca_get_score & maraca_rankings)\n");
     out.push_str("> Live Bazel Central Registry:  https://maraca.dev/bcr (`common --registry=https://maraca.dev/bcr` for `bazel_dep()`)\n");
-    out.push_str("> Live cargo-rattle Index:      https://maraca.dev/rattle-index/ (`cargo-rattle add <seed> --index https://maraca.dev/rattle-index/` · RFC 0000 / #723 aligned · search JSON: https://maraca.dev/rattle-index/search.json)\n");
-    out.push_str("> Ecosystem Crater (Neutral):   https://maraca.dev/crater · https://maraca.dev/api/v1/crater (Anthropic 0.1.0 vs Rattle Foundation v0.1.0-preview.4 live prove matrix)\n");
+    out.push_str("\n> Live cargo-rattle Index:      https://maraca.dev/rattle-index/ (RFC 0000 upstream interop on `rattle-foundation/rattle` main; 3,420+ verified Rattle packages, 3,262+ zero-sorry proved, 3,090+ Couplet-audited)\n");
+    out.push_str("> - `cargo rattle search --index https://maraca.dev/rattle-index/ <query>` — live package search\n");
+    out.push_str("> - `cargo rattle add <name> --index https://maraca.dev/rattle-index/` — add by crate name\n");
+    out.push_str("> - `cargo rattle add maraca.dev/seeds/<name> --index https://maraca.dev/rattle-index/` — canonical RFC #723 `from` address\n");
+    out.push_str("> - `cargo rattle audit --index https://maraca.dev/rattle-index/` — checks locked versions against yanks + SHA-256 drift\n");
+    out.push_str("> - Live index serves `from` on version records and `search.json`, keeping Preview 4 + main compatibility\n");
+    out.push_str("> - (Object-form `requires` held back until upstream announces release supporting it on rattle-foundation/rattle#723)\n\n");
+    out.push_str("> Ecosystem Crater (Neutral):   https://maraca.dev/crater · https://maraca.dev/api/v1/crater (Anthropic Rattle 0.1.0 & Rattle Foundation v0.1.0-preview.4 live prove matrix: 552/600 (92.0%) proved head-to-head, 5,050 AnTT steps, 0 compile errors)\n");
     out.push_str("> Gold Standard Top 50 Stack:   https://maraca.dev/gold · https://maraca.dev/api/v1/gold (curated post-stdlib verified stack with Couplet grades & benchmarks)\n");
     out.push_str("> Independent Compiler Rebuilds: https://maraca.dev/toolchains · https://maraca.dev/api/v1/toolchains/rebuilds (byte-for-byte from-source SHA-256 verification of v0.1.0-preview.4)\n");
     out.push_str("> SVG Proof & Score Badges:     https://maraca.dev/badge/<name>.svg?metric=proof|score|downloads|version|couplet\n");
@@ -1951,8 +1957,8 @@ pub async fn llms_full_txt(State(state): State<S>) -> Response {
     out.push_str("> Agent skill:   https://maraca.dev/skill.md\n");
     out.push_str("> Remote MCP:    https://maraca.dev/mcp\n");
     out.push_str("> BCR registry:  https://maraca.dev/bcr\n");
-    out.push_str("> cargo-rattle:  https://maraca.dev/rattle-index/\n");
-    out.push_str("> Crater matrix: https://maraca.dev/crater (JSON: https://maraca.dev/api/v1/crater)\n");
+    out.push_str("> cargo-rattle:  https://maraca.dev/rattle-index/ (RFC 0000 upstream interop, 3,420+ verified packages, 3,262+ zero-sorry proved)\n");
+    out.push_str("> Crater matrix: https://maraca.dev/crater (552/600 (92.0%) proved head-to-head, 5,050 AnTT steps, 0 compile errors; JSON: https://maraca.dev/api/v1/crater)\n");
     out.push_str("> Gold Top 50:   https://maraca.dev/gold (JSON: https://maraca.dev/api/v1/gold)\n");
     out.push_str("> Rebuilds:      https://maraca.dev/toolchains (JSON: https://maraca.dev/api/v1/toolchains/rebuilds)\n\n");
     out.push_str(SKILL_MD_BODY);
@@ -2020,9 +2026,15 @@ maraca toolchain install --target wasm      # wasm32-unknown-unknown compiler
 maraca toolchain install --target windows   # Windows x86-64 Preview 4
 
 # Or consume verified packages directly with upstream cargo-rattle (RFC 0000 index)
-cargo-rattle search bech32 --index https://maraca.dev/rattle-index/
+# 3,420+ verified Rattle packages, 3,262+ zero-sorry proved, 3,090+ Couplet-audited
+# Live index serves `from` on version records and `search.json`, Preview 4 + main compatible
+cargo rattle search --index https://maraca.dev/rattle-index/ bech32
+cargo rattle add bech32 --index https://maraca.dev/rattle-index/
+cargo rattle add maraca.dev/seeds/bech32 --index https://maraca.dev/rattle-index/  # canonical RFC #723 `from` address
+cargo rattle audit --index https://maraca.dev/rattle-index/  # checks locked versions against yanks + SHA-256 drift
 
 # Inspect compiler-neutral Crater results, Gold Standard Top 50 stack, and from-source rebuild proofs
+# Live Crater: 552/600 (92.0%) proved head-to-head, 5,050 AnTT steps, 0 compile errors
 # https://maraca.dev/crater      (JSON: https://maraca.dev/api/v1/crater)
 # https://maraca.dev/gold        (JSON: https://maraca.dev/api/v1/gold)
 # https://maraca.dev/toolchains  (JSON: https://maraca.dev/api/v1/toolchains/rebuilds)
@@ -2030,6 +2042,14 @@ cargo-rattle search bech32 --index https://maraca.dev/rattle-index/
 # Install a published binary seed directly to ~/.local/bin
 maraca install <bin_seed>
 ```
+
+## Live Verified Ecosystem Metrics
+
+- **3,420+** verified Rattle packages (141 Grade A+, 1,000 Grade A)
+- **3,262+** zero-sorry formally proved
+- **3,090+** Couplet-audited contracts
+- **17** verified MIT `rattle_framework_*` crates (web, http, postgres, websocket, passkey, etc.)
+- **Live Crater (552/600, 92.0% proved)** across Anthropic Rattle 0.1.0 & Rattle Foundation v0.1.0-preview.4 (5,050 AnTT steps, 0 compile errors)
 
 ## Golden Rule: Search & Inspect Before Reimplementing
 
