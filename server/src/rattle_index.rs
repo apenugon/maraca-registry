@@ -245,7 +245,7 @@ fn is_valid_index_name(name: &str) -> bool {
     {
         return false;
     }
-    if matches!(name, "rattle" | "cargo" | "antt" | "std" | "core" | "alloc") {
+    if matches!(name, "rattle" | "cargo" | "antt" | "access" | "alloc" | "core" | "global" | "heap" | "os" | "std") {
         return false;
     }
     !is_windows_reserved(name)
@@ -554,10 +554,11 @@ pub async fn index_hosts(headers: HeaderMap) -> Response {
         .into_response()
 }
 
+const RESERVED_NAMES_BODY: &str = "rattle\ncargo\nantt\naccess\nalloc\ncore\nglobal\nheap\nos\nstd\n";
+
 /// `GET /rattle-index/reserved.txt` — RFC 0000 reserved package names.
 pub async fn index_reserved(headers: HeaderMap) -> Response {
-    const BODY: &str = "rattle\ncargo\nantt\nstd\ncore\nalloc\n";
-    let etag = format!("\"{}\"", sha256_hex(BODY.as_bytes()));
+    let etag = format!("\"{}\"", sha256_hex(RESERVED_NAMES_BODY.as_bytes()));
     if etag_matches(&headers, &etag) {
         return (
             StatusCode::NOT_MODIFIED,
@@ -575,7 +576,7 @@ pub async fn index_reserved(headers: HeaderMap) -> Response {
             (header::ETAG, etag),
             (header::CACHE_CONTROL, "public, max-age=300".to_string()),
         ],
-        BODY,
+        RESERVED_NAMES_BODY,
     )
         .into_response()
 }
@@ -992,11 +993,51 @@ mod tests {
     #[test]
     fn test_is_valid_index_name_rejects_reserved() {
         assert!(!is_valid_index_name("rattle"));
-        assert!(!is_valid_index_name("std"));
-        assert!(!is_valid_index_name("antt"));
         assert!(!is_valid_index_name("cargo"));
-        assert!(!is_valid_index_name("core"));
+        assert!(!is_valid_index_name("antt"));
+        assert!(!is_valid_index_name("access"));
         assert!(!is_valid_index_name("alloc"));
+        assert!(!is_valid_index_name("core"));
+        assert!(!is_valid_index_name("global"));
+        assert!(!is_valid_index_name("heap"));
+        assert!(!is_valid_index_name("os"));
+        assert!(!is_valid_index_name("std"));
+    }
+
+    #[test]
+    fn test_reserved_index_body_matches_spec() {
+        // RFC 0000 V2 + rattle#706: reserved.txt holds 3 tool names + 7 core std crates,
+        // each terminated with \n, no blank lines, and leaves optional library crates free.
+        assert!(RESERVED_NAMES_BODY.ends_with('\n'), "reserved.txt must end with newline");
+        let lines: Vec<&str> = RESERVED_NAMES_BODY.lines().collect();
+        assert_eq!(lines.len(), 10, "reserved.txt must have exactly 10 entries");
+        for &line in &lines {
+            assert!(!line.is_empty(), "no blank lines allowed in reserved.txt");
+            assert!(!is_valid_index_name(line), "reserved entry `{line}` must be rejected");
+        }
+        for required in ["rattle", "cargo", "antt", "access", "alloc", "core", "global", "heap", "os", "std"] {
+            assert!(lines.contains(&required), "reserved.txt missing `{required}`");
+        }
+        for optional in ["arena", "bump", "gpu", "half"] {
+            assert!(!lines.contains(&optional), "optional library crate `{optional}` must stay free");
+        }
+    }
+
+    #[test]
+    fn test_reserved_index_no_optional_crates() {
+        // rattle#706 settled: arena, bump, gpu, half are FREE to use (not reserved)
+        let reserved_names = ["rattle", "cargo", "antt", "access", "alloc", "core", "global", "heap", "os", "std"];
+        let free_names = ["arena", "bump", "gpu", "half"];
+        
+        // Reserved names should be rejected
+        for name in reserved_names {
+            assert!(!is_valid_index_name(name), "reserved name {} should be invalid", name);
+        }
+        
+        // Optional library crates should be accepted
+        for name in free_names {
+            assert!(is_valid_index_name(name), "free crate {} should be valid", name);
+        }
     }
 
     #[test]
