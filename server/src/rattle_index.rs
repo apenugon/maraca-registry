@@ -275,6 +275,10 @@ fn build_requires_map(ver: &SeedVersion, all_seeds: &[Seed]) -> BTreeMap<String,
     requires
 }
 
+fn crate_name_for(pkg_name: &str) -> String {
+    pkg_name.replace('-', "_")
+}
+
 fn synthesize_rattle_json(
     seed: &Seed,
     ver: &SeedVersion,
@@ -283,11 +287,11 @@ fn synthesize_rattle_json(
     let requires = build_requires_map(ver, all_seeds);
     let mut deps = vec!["std".to_string()];
     for dep_name in requires.keys() {
-        deps.push(dep_name.clone());
+        deps.push(crate_name_for(dep_name));
     }
     let mut crates = BTreeMap::new();
     crates.insert(
-        seed.name.clone(),
+        crate_name_for(&seed.name),
         RattleCrateEntry {
             path: ".".to_string(),
             deps,
@@ -797,7 +801,7 @@ pub async fn package_index_file(
             ),
             sha256: sha256_hex(&zip_bytes),
             size: zip_bytes.len(),
-            crates: vec![seed.name.clone()],
+            crates: vec![crate_name_for(&seed.name)],
             requires,
             description: desc.clone(),
             license: license.clone(),
@@ -1255,5 +1259,31 @@ mod tests {
         assert_eq!(clean_rel_path("./bech32-1.0.0/rule.bzl", "bech32-1.0.0"), None);
         assert_eq!(clean_rel_path("./bech32-1.0.0/README.md", "bech32-1.0.0"), Some("README.md".to_string()));
         assert_eq!(clean_rel_path("./bech32-1.0.0/src/main.rs", "bech32-1.0.0"), Some("src/main.rs".to_string()));
+    }
+
+    #[test]
+    fn test_hyphenated_package_normalizes_crate_names() {
+        let mut seed = make_seed("foo-bar");
+        seed.versions[0].dependencies.push(crate::models::Dependency {
+            name: "baz-qux".to_string(),
+            version_req: "^1.0".to_string(),
+            optional: false,
+        });
+        let dep_seed = make_seed("baz-qux");
+        let all_seeds = vec![seed.clone(), dep_seed];
+        let raw = synthesize_rattle_json(&seed, &seed.versions[0], &all_seeds);
+        let parsed: serde_json::Value = serde_json::from_slice(&raw).unwrap();
+        assert_eq!(parsed["name"], "foo-bar");
+        assert!(parsed["crates"]["foo_bar"].is_object());
+        assert!(parsed["crates"].get("foo-bar").is_none());
+        let deps: Vec<&str> = parsed["crates"]["foo_bar"]["deps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap())
+            .collect();
+        assert!(deps.contains(&"baz_qux"));
+        assert!(!deps.contains(&"baz-qux"));
+        assert!(parsed["requires"]["baz-qux"].is_string());
     }
 }
