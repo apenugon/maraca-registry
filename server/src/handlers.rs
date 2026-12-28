@@ -22,11 +22,15 @@ fn now_rfc3339() -> String {
 }
 
 fn valid_name(name: &str) -> bool {
+    let norm = name.replace('-', "_");
     !name.is_empty()
         && name.len() <= 64
         && name
             .chars()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
+        && !norm.starts_with('_')
+        && !norm.ends_with('_')
+        && !norm.contains("__")
 }
 
 fn valid_username(u: &str) -> bool {
@@ -878,7 +882,7 @@ pub async fn publish_seed(
     if !valid_name(&req.name) {
         return err_json(
             StatusCode::BAD_REQUEST,
-            "invalid seed name: must match [a-z0-9_-]+ and be 1..64 chars",
+            "invalid seed name: must match [a-z0-9_-]+ (1..64 chars), with no leading/trailing _/- or consecutive underscores (RFC 0000)",
         );
     }
     if req.version.is_empty() || req.version.len() > 64 {
