@@ -3917,6 +3917,45 @@ dependencies = []
                     "maraca login --token mrc_... && maraca publish"
                 ]
             ]
+        , div [ class "docs-section", id "cargo-rattle" ]
+            [ h2 [ class "docs-heading" ] [ text "Use with cargo rattle (RFC 0000 Index)" ]
+            , p [ class "docs-lead" ]
+                [ text "Upstream "
+                , code [] [ text "cargo rattle" ]
+                , text " includes "
+                , code [] [ text "maraca" ]
+                , text " as a built-in known index ("
+                , code [] [ text "https://maraca.dev/rattle-index/" ]
+                , text "). Set it as your default registry in "
+                , code [] [ text ".rattle/config.toml" ]
+                , text " (project) or "
+                , code [] [ text "~/.rattle/config.toml" ]
+                , text " (global):"
+                ]
+            , div [ class "panel docs-trust-card" ]
+                (renderMarkdown """
+```toml
+registry.default = "maraca"
+```
+
+### One-off usage without config
+
+```sh
+cargo rattle search --index maraca bech32
+cargo rattle add bech32 --index maraca
+cargo rattle audit --index maraca
+```
+
+### Explicit URL form (any RFC 0000 client)
+
+```sh
+cargo rattle search --index https://maraca.dev/rattle-index/ bech32
+cargo rattle add bech32 --index https://maraca.dev/rattle-index/
+```
+
+The index serves canonical RFC 0000 JSON Lines records with ETag/304 support and deterministic ZIP 2.0 archives for fast incremental syncs and reproducible builds.
+""")
+            ]
         , div [ class "docs-section" ]
             [ h2 [ class "docs-heading" ] [ text "CLI Reference & AI Agent Integration" ]
             , div [ class "panel docs-trust-card" ]

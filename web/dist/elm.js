@@ -17519,6 +17519,7 @@ var $author$project$Views$docStep = F5(
 						]))
 				]));
 	});
+var $elm$html$Html$Attributes$id = $elm$html$Html$Attributes$stringProperty('id');
 var $author$project$Views$docsView = function (model) {
 	return A2(
 		$elm$html$Html$div,
@@ -18571,6 +18572,83 @@ var $author$project$Views$docsView = function (model) {
 								A5($author$project$Views$docStep, model.aU, '6', 'Benchmark performance & publish hardware-tagged results', 'Runs `benches/bench.rt` natively and prints nanosecond/throughput timings. Pass `--publish` after signing in to attach verified hardware timings to your package page.', 'maraca bench'),
 								A5($author$project$Views$docStep, model.aU, '7', 'Sign in and publish your verified package to maraca.dev', 'Create an account at `maraca.dev/#/tokens`, mint a scoped `mrc_...` token, log in, and publish. The registry re-verifies your source tarball and transitive deps inside an isolated x86-64 sandbox.', 'maraca login --token mrc_... && maraca publish')
 							]))
+					])),
+				A2(
+				$elm$html$Html$div,
+				_List_fromArray(
+					[
+						$elm$html$Html$Attributes$class('docs-section'),
+						$elm$html$Html$Attributes$id('cargo-rattle')
+					]),
+				_List_fromArray(
+					[
+						A2(
+						$elm$html$Html$h2,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('docs-heading')
+							]),
+						_List_fromArray(
+							[
+								$elm$html$Html$text('Use with cargo rattle (RFC 0000 Index)')
+							])),
+						A2(
+						$elm$html$Html$p,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('docs-lead')
+							]),
+						_List_fromArray(
+							[
+								$elm$html$Html$text('Upstream '),
+								A2(
+								$elm$html$Html$code,
+								_List_Nil,
+								_List_fromArray(
+									[
+										$elm$html$Html$text('cargo rattle')
+									])),
+								$elm$html$Html$text(' includes '),
+								A2(
+								$elm$html$Html$code,
+								_List_Nil,
+								_List_fromArray(
+									[
+										$elm$html$Html$text('maraca')
+									])),
+								$elm$html$Html$text(' as a built-in known index ('),
+								A2(
+								$elm$html$Html$code,
+								_List_Nil,
+								_List_fromArray(
+									[
+										$elm$html$Html$text('https://maraca.dev/rattle-index/')
+									])),
+								$elm$html$Html$text('). Set it as your default registry in '),
+								A2(
+								$elm$html$Html$code,
+								_List_Nil,
+								_List_fromArray(
+									[
+										$elm$html$Html$text('.rattle/config.toml')
+									])),
+								$elm$html$Html$text(' (project) or '),
+								A2(
+								$elm$html$Html$code,
+								_List_Nil,
+								_List_fromArray(
+									[
+										$elm$html$Html$text('~/.rattle/config.toml')
+									])),
+								$elm$html$Html$text(' (global):')
+							])),
+						A2(
+						$elm$html$Html$div,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('panel docs-trust-card')
+							]),
+						$author$project$Views$renderMarkdown('\n```toml\nregistry.default = "maraca"\n```\n\n### One-off usage without config\n\n```sh\ncargo rattle search --index maraca bech32\ncargo rattle add bech32 --index maraca\ncargo rattle audit --index maraca\n```\n\n### Explicit URL form (any RFC 0000 client)\n\n```sh\ncargo rattle search --index https://maraca.dev/rattle-index/ bech32\ncargo rattle add bech32 --index https://maraca.dev/rattle-index/\n```\n\nThe index serves canonical RFC 0000 JSON Lines records with ETag/304 support and deterministic ZIP 2.0 archives for fast incremental syncs and reproducible builds.\n'))
 					])),
 				A2(
 				$elm$html$Html$div,
