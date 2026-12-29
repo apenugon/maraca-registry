@@ -1866,7 +1866,7 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("On macOS Apple Silicon (arm64): installs `maraca` + `jiayaoqijia/rattle-arm` (independent macOS port; MIR proved via AnTT, arm64 lowering tested not proved).\n\n");
 
     out.push_str("## Agent & Swarm CLI Workflow\n\n");
-    out.push_str("- `maraca mcp`                            — built-in Model Context Protocol (MCP) JSON-RPC 2.0 stdio server with 15 tools (`maraca_search`, `maraca_inspect`, `maraca_shake`, `maraca_audit`, `maraca_diff`, `maraca_plan`, `maraca_impact`, `maraca_tree`, `maraca_lemmas`, `maraca_doc`, `maraca_doctor`, `maraca_lock`, `maraca_check_advisories`, `maraca_verify_log`, `maraca_capabilities`)\n");
+    out.push_str("- `maraca mcp`                            — built-in Model Context Protocol (MCP) JSON-RPC 2.0 stdio server with 15 local stdio tools (`maraca_search`, `maraca_inspect`, `maraca_shake`, `maraca_audit`, `maraca_diff`, `maraca_plan`, `maraca_impact`, `maraca_tree`, `maraca_lemmas`, `maraca_doc`, `maraca_doctor`, `maraca_lock`, `maraca_check_advisories`, `maraca_verify_log`, `maraca_capabilities`); v0.1.29 hardened: MCP `2025-03-26` tool safety annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), zero-token-leak policy (`token_sent: false`), `_provenance` untrusted-content boundary, and zero-download remote modes on `maraca_diff`, `maraca_capabilities`, and `maraca_inspect --contracts`\n");
     out.push_str("- `maraca capabilities [--remote <seed>[@ver]] [--json]` — inspect local or remote (`--remote`) IO/FFI capabilities (`#[unconfined]`, `unsafe`, `extern`, foreign files) & transitive rollups (`maraca-capabilities-v1`)\n");
     out.push_str("- `maraca inspect <seed>[@ver] [--contracts] [--json]` — inspect public API signatures or fetch the live `maraca-contracts-v1` per-version contracts document (`--contracts`)\n");
     out.push_str("- `maraca lemmas [query] [--scope all|toolchain|local|deps] [--json]` — search 21,969+ exported AnTT lemmas/theorems with copy-pasteable `from ... use ...` imports\n");
@@ -1878,12 +1878,13 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("- `maraca inspect <seed> [--json]`        — print public types, `pub fn`, `requires`/`ensures` contracts, and `specs/*.antt`\n");
     out.push_str("- `maraca capabilities [path] [--json]`  — audit the local capability surface (`#[unconfined]` IO, `unsafe`, `extern`/FFI, and non-Rattle foreign files across root & deps, marking unfetched deps `unknown`) without building; `add`/`update` also warn on capability gains\n");
     out.push_str("- `maraca new <name> [--lib | --root]`    — scaffold a verified Rattle project with `maraca.toml`\n");
-    out.push_str("- `maraca init [--from <Rattle.json|rattlebell.json|rtly.toml|Seed.toml>] [--agents] [--ci]` — initialize or migrate an existing Rattle manifest into `maraca.toml` without touching source files\n");
+    out.push_str("- `maraca init [--from <Rattle.json|rattlebell.json|rtly.toml|Seed.toml|rack.toml|BUILD.bazel>] [--agents] [--ci]` — initialize or migrate an existing Rattle manifest into `maraca.toml` without touching source files; v0.1.30 adds `rack.toml` (`rattlerack/cans`) flat import — 6 ecosystem manifest formats total\n");
     out.push_str("- `maraca add <seed> [--git <url> --rev <sha>] [--json]` — download/SHA-256 verify registry or SHA-pinned Git deps\n");
     out.push_str("- `maraca advisories [seed] [--severity <LVL>] [--json]` — query public OSV 1.6.0 Security Advisories from `maraca.dev` (also checked automatically in `maraca audit --online`)\n");
     out.push_str("- `maraca audit [--online] [--severity <informational|low|medium|high|critical>] [--fix] [--dry-run] [--workspace] [--level <LVL>] [--json]` — zero-trust `[policy]` dependency audit (default: `used_functional`; levels: `strict`, `full_functional`, `used_functional`, `proved`, `permissive`); maraca v0.1.28: `--online` severity filter + safe lowest-patched semver auto-upgrades with `--fix` (`--dry-run` previews) and held-range reporting, plus post-`add`/`update` stderr security advisory warnings\n");
     out.push_str("- `maraca diff <pkg> <v1> <v2> [--prove] [--fail-on-weakening] [--json]` — contract-aware SemVer diff + live AnTT kernel refinement proofs (`--prove`, credit: `Zdgsd/rattle-pm`, `dhruvildarji/rattle-audit`)\n");
     out.push_str("- `maraca diff --remote <seed> [<from>] [<to>] [--fail-on-weakening] [--fail-on-escalation] [--json]` — pull a Version Diff Document (`maraca-version-diff-v1`) for any published seed from maraca.dev, defaults to second-to-last vs latest, gating both contract weakening and capability escalation in CI\n");
+    out.push_str("- `maraca bisect --good <lockfile|git-rev> [--dep <name>] [--timeout 180] [--json]` — v0.1.30 O(log N + log V) automated proof-regression bisection across changed dependencies & intermediate registry versions in an isolated zero-mutation tempdir; automatically fetches the zero-download `maraca-version-diff-v1` contract weakening / capability escalation diff explaining *why* the culprit broke the proof, plus exact recovery pin command (`maraca add <pkg>@=<last_good>`)\n");
     out.push_str("- `maraca update [--dry-run] [--json]`    — proof-checked SemVer upgrade (blocks weakened contracts); v0.1.28 prints OSV security advisory warnings on stderr after `add`/`update`\n");
     out.push_str("- `maraca plan [--json]`                  — deterministic topological parallel execution waves for `[workspace]` agent swarms\n");
     out.push_str("- `maraca install <program>`              — build & install a verified Rattle program (e.g. `maraca install vhs_rattle`, `maraca install pbr_rattle`, `maraca install merm`, `maraca install maraca_planner`) into `~/.local/bin`\n");
@@ -2193,7 +2194,7 @@ Configure `maraca` MCP in one command across all detected coding agents (Claude 
 maraca mcp install                  # local stdio MCP (`maraca mcp`)
 maraca mcp install --remote         # hosted HTTP MCP (https://maraca.dev/mcp)
 maraca init --agents                # generate non-clobbering AGENTS.md in any project
-maraca init --from Rattle.json      # convert Rattle.json / rattlebell.json / rtly.toml / Seed.toml -> maraca.toml
+maraca init --from Rattle.json      # convert Rattle.json / rattlebell.json / rtly.toml / Seed.toml / rack.toml / BUILD.bazel -> maraca.toml
 maraca capabilities                 # audit local #[unconfined]/unsafe/extern + contract strength (no build)
 ```
 
@@ -2212,9 +2213,23 @@ Or run the full local stdio MCP server (`maraca mcp`) for local verification, di
 }
 ```
 
-Tools exposed (15): `maraca_search`, `maraca_inspect`, `maraca_shake`, `maraca_audit`, `maraca_diff`, `maraca_plan`, `maraca_impact`, `maraca_tree`, `maraca_lemmas`, `maraca_doc`, `maraca_doctor`, `maraca_lock`, `maraca_check_advisories`, `maraca_verify_log`, `maraca_capabilities`.
+Tools exposed (15): `maraca_search`, `maraca_inspect`, `maraca_shake`, `maraca_audit`, `maraca_diff`, `maraca_plan`, `maraca_impact`, `maraca_tree`, `maraca_lemmas`, `maraca_doc`, `maraca_doctor`, `maraca_lock`, `maraca_check_advisories`, `maraca_verify_log`, `maraca_capabilities`. All 15 tools carry MCP `2025-03-26` tool safety annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) and enforce a zero-token-leak policy (`token_sent: false`) with a `_provenance` untrusted-content boundary. Zero-download remote modes are available on `maraca_diff`, `maraca_capabilities`, and `maraca_inspect --contracts`.
 
 For multi-crate `[workspace]` swarms, run `maraca plan --json` to get deterministic parallel execution waves (computed by the formally proved `maraca_planner` ELF when installed via `maraca install maraca_planner`) and verify each wave concurrently.
+
+## Proof-Regression Bisection (`maraca bisect`, v0.1.30)
+
+Automatically pinpoint which dependency version change broke your proof in O(log N + log V) steps using binary search over the changed dependencies and intermediate registry versions. Bisection runs in an isolated zero-mutation tempdir so your working tree is never touched.
+
+```sh
+# Bisect to find the exact dependency version that broke the proof:
+maraca bisect --good <lockfile|git-rev> [--dep <name>] [--timeout 180] [--json]
+
+# Automatically fetches the zero-download maraca-version-diff-v1 contract weakening /
+# capability escalation diff explaining *why* the culprit broke the proof, plus
+# the exact recovery pin command:
+#   maraca add <pkg>@=<last_good>
+```
 
 ## Multi-Layer Anti-Gaming Verification & Proof-Pinned Lockfile (`maraca.lock`)
 
