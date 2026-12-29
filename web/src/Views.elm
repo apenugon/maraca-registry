@@ -119,6 +119,9 @@ routeToHash r =
         Account ->
             "/tokens"
 
+        AdvisoriesPage ->
+            "/advisories"
+
 
 installCmdFor : String -> String -> String
 installCmdFor kind name =
@@ -326,6 +329,230 @@ kindPill kind =
 
 
 
+-- SECURITY ADVISORIES
+
+
+severityMeta : AdvisorySeverity -> ( String, String )
+severityMeta sev =
+    case sev of
+        SevCritical ->
+            ( "sev-critical", "Critical" )
+
+        SevHigh ->
+            ( "sev-high", "High" )
+
+        SevMedium ->
+            ( "sev-medium", "Medium" )
+
+        SevLow ->
+            ( "sev-low", "Low" )
+
+        SevUnknown ->
+            ( "sev-unknown", "Unknown" )
+
+
+severityPill : AdvisorySeverity -> Html msg
+severityPill sev =
+    let
+        ( cls, label ) =
+            severityMeta sev
+    in
+    span [ class ("sev-pill " ++ cls) ] [ text label ]
+
+
+advisoryVersionRange : SecurityAdvisory -> String
+advisoryVersionRange a =
+    case a.patched_versions of
+        Just p ->
+            if String.isEmpty (String.trim p) then
+                a.affected_versions
+
+            else
+                a.affected_versions ++ " → " ++ p
+
+        Nothing ->
+            if String.isEmpty a.affected_versions then
+                "all versions"
+
+            else
+                a.affected_versions
+
+
+referenceLink : String -> Html msg
+referenceLink ref =
+    if String.startsWith "http" ref then
+        a [ class "adv-ref-link", href ref, target "_blank" ] [ text (String.slice 0 48 ref) ]
+
+    else
+        span [ class "adv-ref-id" ] [ text ref ]
+
+
+advisoryCard : SecurityAdvisory -> Html Msg
+advisoryCard adv =
+    div [ class "panel advisory-card" ]
+        [ div [ class "advisory-card-head" ]
+            [ severityPill adv.severity
+            , span [ class "advisory-seed-link" ]
+                [ a
+                    [ class "pkg-name"
+                    , href (routeToHash (SeedDetail adv.seed_name))
+                    , onClick (NavigateTo (SeedDetail adv.seed_name))
+                    ]
+                    [ text adv.seed_name ]
+                ]
+            , case adv.cve_id of
+                Just cve ->
+                    if String.isEmpty (String.trim cve) then
+                        text ""
+
+                    else
+                        span [ class "advisory-cve" ] [ text cve ]
+
+                Nothing ->
+                    text ""
+            , case adv.references of
+                [] ->
+                    text ""
+
+                refs ->
+                    span [ class "advisory-refs" ]
+                        (List.map referenceLink (List.take 3 refs))
+            ]
+        , if String.isEmpty (String.trim adv.summary) then
+            text ""
+
+          else
+            p [ class "advisory-summary" ] [ text adv.summary ]
+        , div [ class "advisory-versions" ]
+            [ span [ class "advisory-versions-label" ] [ text "Affected" ]
+            , code [ class "advisory-versions-code" ] [ text (advisoryVersionRange adv) ]
+            ]
+        , if String.isEmpty (String.trim adv.details) || adv.details == adv.summary then
+            text ""
+
+          else
+            p [ class "advisory-details" ] [ text adv.details ]
+        , div [ class "advisory-meta" ]
+            [ span []
+                [ text "Published "
+                , text (if String.isEmpty adv.published_at then "recently" else shortTimestamp adv.published_at)
+                ]
+            , if String.isEmpty adv.published_by then
+                text ""
+
+              else
+                span [] [ text (" by " ++ adv.published_by) ]
+            ]
+        ]
+
+
+advisoriesView : Data -> Html Msg
+advisoriesView model =
+    div [ class "container advisories-page" ]
+        [ div [ class "advisories-header" ]
+            [ h1 [ class "advisories-title" ] [ text "Security Advisories" ]
+            , span [ class "advisories-osv-badge" ] [ text "OSV 1.6.0-compatible" ]
+            , p [ class "advisories-lead" ]
+                [ text "Formally verified dependencies can still carry upstream bugs. maraca.dev publishes security advisories in the open "
+                , strong [] [ text "OSV 1.6.0" ]
+                , text " format so humans and CI agents can act on them."
+                ]
+            , div [ class "advisories-api-note" ]
+                [ p [ class "side-note" ]
+                    [ text "Check your dependency graph from the CLI with "
+                    , code [] [ text "maraca audit --online" ]
+                    , text ", or query the public JSON API directly:"
+                    ]
+                , copySnippet model.copiedCmd "curl -s https://maraca.dev/api/v1/advisories"
+                , p [ class "advisories-api-sub" ]
+                    [ text "Per-seed feed: "
+                    , code [] [ text "GET /api/v1/seeds/:name/advisories" ]
+                    ]
+                ]
+            ]
+        , case model.advisories of
+            Success advs ->
+                let
+                    active =
+                        List.filter (\a -> a.status == AdvisoryActive) advs
+                in
+                if List.isEmpty active then
+                    div [ class "panel advisory-empty-card" ]
+                        [ div [ class "advisory-empty-check" ] [ text "✓" ]
+                        , h2 [ class "advisory-empty-title" ]
+                            [ text "0 active security advisories across 3,500+ verified seeds" ]
+                        , p [ class "advisory-empty-sub" ]
+                            [ text "Every published seed and its transitive closure is currently clear of known advisories. New advisories appear here the moment they are published — and "
+                            , code [] [ text "maraca audit --online" ]
+                            , text " fails your build when one affects your lockfile."
+                            ]
+                        , div [ class "advisory-empty-cmds" ]
+                            [ copySnippet model.copiedCmd "maraca audit --online"
+                            , copySnippet model.copiedCmd "curl -s https://maraca.dev/api/v1/advisories"
+                            ]
+                        ]
+
+                else
+                    div [ class "advisory-list" ]
+                        (List.map advisoryCard active)
+
+            LoadingState ->
+                div [ class "state-box" ] [ text "Loading security advisories…" ]
+
+            NotAsked ->
+                div [ class "state-box" ] [ text "Loading security advisories…" ]
+
+            Failure _ ->
+                div [ class "state-box state-err" ]
+                    [ text "Could not load security advisories. Try again, or query the API at "
+                    , code [] [ text "/api/v1/advisories" ]
+                    , text "."
+                    ]
+        ]
+
+
+advisoryBanner : List SecurityAdvisory -> Html Msg
+advisoryBanner advs =
+    if List.isEmpty advs then
+        text ""
+
+    else
+        div [ class "advisory-banner-wrap" ]
+            [ div [ class "container" ]
+                [ div [ class "advisory-banner-row" ]
+                    [ span [ class "advisory-banner-pill" ] [ text "⚠ Security Advisories" ]
+                    , span [ class "advisory-banner-count" ]
+                        [ text
+                            (String.fromInt (List.length advs)
+                                ++ (if List.length advs == 1 then
+                                        " active advisory affects this seed:"
+
+                                    else
+                                        " active advisories affect this seed:"
+                                    )
+                            )
+                        ]
+                    ]
+                , div [ class "advisory-banner-list" ]
+                    (List.map
+                        (\a ->
+                            div [ class "advisory-banner-item" ]
+                                [ severityPill a.severity
+                                , if String.isEmpty a.summary then
+                                    code [ class "advisory-banner-versions" ]
+                                        [ text (advisoryVersionRange a) ]
+
+                                  else
+                                    span [ class "advisory-banner-summary" ]
+                                        [ text (a.summary ++ " (" ++ advisoryVersionRange a ++ ")") ]
+                                ]
+                        )
+                        advs
+                    )
+                ]
+            ]
+
+
 -- ROOT LAYOUT
 
 
@@ -381,6 +608,7 @@ topHeader model =
                 , topLink model.route Roots "Roots"
                 , topLink model.route Crater "Crater"
                 , topLink model.route Gold "Gold 50"
+                , topLink model.route AdvisoriesPage "Advisories"
                 , topLink model.route Toolchains "Toolchains"
                 , topLink model.route TransparencyLog "Log"
                 , topLink model.route QuickStart "Docs"
@@ -469,6 +697,9 @@ pageView model =
 
         Gold ->
             goldView model
+
+        AdvisoriesPage ->
+            advisoriesView model
 
 
 
@@ -1808,6 +2039,7 @@ detailView model d =
                 ]
             ]
         , mirrorClaimBanner model d
+        , advisoryBanner model.seedAdvisories
         , div [ class "tabs-bar" ]
             [ div [ class "tabs-inner" ]
                 [ tabBtn model.detailTab TabReadme "Readme"
@@ -3895,8 +4127,11 @@ dependencies = []
                 ]
             , div [ class "docs-steps" ]
                 [ docStep model.copiedCmd "1" "Install maraca and the prebuilt Rattle 0.1.0 + AnTT toolchain"
-                    "Downloads the static `maraca` binary (SHA-256 verified) + pre-checked Rattle 0.1.0 bundle for Linux x86-64 or Apple Silicon macOS. Or skip prebuilts entirely by setting `MARACA_RATTLE_DIR=/path/to/rattle/rattle`."
+                    "Downloads the static `maraca` binary (SHA-256 verified) + pre-checked Rattle 0.1.0 bundle for Linux x86-64 or Apple Silicon macOS. On Windows, use the PowerShell installer instead. Or skip prebuilts entirely by setting `MARACA_RATTLE_DIR=/path/to/rattle/rattle`."
                     "curl -fsSL https://maraca.dev/install.sh | sh"
+                , docStep model.copiedCmd "1w" "Windows: install maraca with PowerShell"
+                    "Same SHA-256-verified prebuilt toolchain for Windows x86-64, installed via the PowerShell one-liner."
+                    "irm https://maraca.dev/install.ps1 | iex"
                 , docStep model.copiedCmd "2" "Create a new Seed, Program, or AnTT Root"
                     "Generates `maraca.toml` plus starter source, spec, and proof files. Use `--lib` for a library Seed, `--bin` (default) for a runnable Program, or `--root` for a pure AnTT proof library."
                     "maraca new my_wallet --lib && cd my_wallet"

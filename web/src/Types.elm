@@ -22,6 +22,20 @@ type Route
     | Account
     | Crater
     | Gold
+    | AdvisoriesPage
+
+
+type AdvisoryStatus
+    = AdvisoryActive
+    | AdvisoryWithdrawn
+
+
+type AdvisorySeverity
+    = SevCritical
+    | SevHigh
+    | SevMedium
+    | SevLow
+    | SevUnknown
 
 
 type AuthTab
@@ -83,6 +97,8 @@ type alias Data =
     , transparencyLog : Maybe LogEntriesResponse
     , crater : Maybe CraterData
     , gold : Maybe GoldData
+    , advisories : RemoteData (List SecurityAdvisory)
+    , seedAdvisories : List SecurityAdvisory
     , craterFilter : String
     , craterSearch : String
     , goldDomainFilter : String
@@ -382,6 +398,30 @@ type alias GoldData =
     }
 
 
+type RemoteData a
+    = NotAsked
+    | LoadingState
+    | Failure Http.Error
+    | Success a
+
+
+type alias SecurityAdvisory =
+    { id : String
+    , seed_name : String
+    , affected_versions : String
+    , patched_versions : Maybe String
+    , severity : AdvisorySeverity
+    , summary : String
+    , details : String
+    , cve_id : Maybe String
+    , references : List String
+    , status : AdvisoryStatus
+    , published_by : String
+    , published_at : String
+    , updated_at : String
+    }
+
+
 type alias UserPublic =
     { id : Int
     , username : String
@@ -625,6 +665,8 @@ type Msg
     | CraterFilterChanged String
     | CraterSearchChanged String
     | GoldDomainFilterChanged String
+    | GotAdvisories (Result Http.Error (List SecurityAdvisory))
+    | GotSeedAdvisories (Result Http.Error (List SecurityAdvisory))
 
 
 
@@ -1111,6 +1153,68 @@ craterDataDecoder =
         |> andMap (Json.oneOf [ Json.field "total_steps" Json.int, Json.succeed 0 ])
         |> andMap (Json.field "failure_buckets" (Json.dict craterFailureBucketDecoder))
         |> andMap (Json.field "packages" (Json.list craterPackageDecoder))
+
+
+advisoryStatusDecoder : Json.Decoder AdvisoryStatus
+advisoryStatusDecoder =
+    Json.map
+        (\s ->
+            if String.toLower (String.trim s) == "withdrawn" then
+                AdvisoryWithdrawn
+
+            else
+                AdvisoryActive
+        )
+        (Json.oneOf [ Json.field "status" Json.string, Json.succeed "active" ])
+
+
+advisorySeverityDecoder : Json.Decoder AdvisorySeverity
+advisorySeverityDecoder =
+    Json.map
+        (\s ->
+            case String.toLower (String.trim s) of
+                "critical" ->
+                    SevCritical
+
+                "high" ->
+                    SevHigh
+
+                "medium" ->
+                    SevMedium
+
+                "moderate" ->
+                    SevMedium
+
+                "low" ->
+                    SevLow
+
+                _ ->
+                    SevUnknown
+        )
+        (Json.oneOf [ Json.field "severity" Json.string, Json.succeed "unknown" ])
+
+
+securityAdvisoryDecoder : Json.Decoder SecurityAdvisory
+securityAdvisoryDecoder =
+    Json.succeed SecurityAdvisory
+        |> andMap (Json.oneOf [ Json.field "id" Json.string, Json.succeed "" ])
+        |> andMap (Json.field "seed_name" Json.string)
+        |> andMap (Json.oneOf [ Json.field "affected_versions" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "patched_versions" (Json.nullable Json.string), Json.succeed Nothing ])
+        |> andMap advisorySeverityDecoder
+        |> andMap (Json.oneOf [ Json.field "summary" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "details" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "cve_id" (Json.nullable Json.string), Json.succeed Nothing ])
+        |> andMap (Json.oneOf [ Json.field "references" (Json.list Json.string), Json.succeed [] ])
+        |> andMap advisoryStatusDecoder
+        |> andMap (Json.oneOf [ Json.field "published_by" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "published_at" Json.string, Json.succeed "" ])
+        |> andMap (Json.oneOf [ Json.field "updated_at" Json.string, Json.succeed "" ])
+
+
+advisoriesResponseDecoder : Json.Decoder (List SecurityAdvisory)
+advisoriesResponseDecoder =
+    Json.field "advisories" (Json.list securityAdvisoryDecoder)
 
 
 goldPackageDecoder : Json.Decoder GoldPackage

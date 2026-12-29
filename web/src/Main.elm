@@ -70,6 +70,9 @@ viewDocument model =
                     Gold ->
                         "Gold Standard Top 50 — maraca.dev"
 
+                    AdvisoriesPage ->
+                        "Security Advisories — maraca.dev"
+
                     SeedDetail name ->
                         name ++ " — maraca.dev"
 
@@ -211,6 +214,12 @@ parseRoute url =
         [ "gold" ] ->
             Gold
 
+        [ "advisories" ] ->
+            AdvisoriesPage
+
+        [ "advisories", _ ] ->
+            AdvisoriesPage
+
         [ "toolchains" ] ->
             Toolchains
 
@@ -254,6 +263,7 @@ loadDetail route =
                 , Api.fetchSeedInterface name GotSeedInterface
                 , Api.fetchSeedBenchmarks name GotSeedBenchmarks
                 , Api.fetchSeedScore name GotSeedScore
+                , Api.fetchSeedAdvisories name GotSeedAdvisories
                 ]
 
         TransparencyLog ->
@@ -270,6 +280,9 @@ loadDetail route =
 
         Toolchains ->
             Api.fetchRebuilds GotRebuilds
+
+        AdvisoriesPage ->
+            Api.fetchAdvisories GotAdvisories
 
         _ ->
             Cmd.none
@@ -318,6 +331,8 @@ emptyData route =
     , transparencyLog = Nothing
     , crater = Nothing
     , gold = Nothing
+    , advisories = NotAsked
+    , seedAdvisories = []
     , craterFilter = "All"
     , craterSearch = ""
     , goldDomainFilter = "All"
@@ -372,7 +387,7 @@ readyUpdate key msg data =
                     else
                         data.sort
             in
-            ( Ready key { data | route = route, sort = nextSort, detailTab = TabReadme, seedDetail = detailFor route, seedInterface = Nothing, seedBenchmarks = [], seedScore = Nothing }
+            ( Ready key { data | route = route, sort = nextSort, detailTab = TabReadme, seedDetail = detailFor route, seedInterface = Nothing, seedBenchmarks = [], seedScore = Nothing, seedAdvisories = [] }
             , Cmd.batch
                 [ loadDetail route
                 , case route of
@@ -454,6 +469,7 @@ readyUpdate key msg data =
                     , seedInterface = Nothing
                     , seedBenchmarks = []
                     , seedScore = Nothing
+                    , seedAdvisories = []
                 }
             , Cmd.batch
                 [ loadDetail route
@@ -566,6 +582,18 @@ readyUpdate key msg data =
 
         GotGold (Err _) ->
             ( Ready key data, Cmd.none )
+
+        GotAdvisories (Ok advs) ->
+            ( Ready key { data | advisories = Success advs }, Cmd.none )
+
+        GotAdvisories (Err err) ->
+            ( Ready key { data | advisories = Failure err }, Cmd.none )
+
+        GotSeedAdvisories (Ok advs) ->
+            ( Ready key { data | seedAdvisories = List.filter (\a -> a.status == AdvisoryActive) advs }, Cmd.none )
+
+        GotSeedAdvisories (Err _) ->
+            ( Ready key { data | seedAdvisories = [] }, Cmd.none )
 
         GotRebuilds (Ok rebuilds) ->
             ( Ready key { data | rebuilds = Just rebuilds }, Cmd.none )

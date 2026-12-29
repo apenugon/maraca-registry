@@ -7,6 +7,8 @@ module Api exposing
     , fetchHealth
     , fetchMe
     , fetchRebuilds
+    , fetchAdvisories
+    , fetchSeedAdvisories
     , fetchSeedBenchmarks
     , fetchSeedDetail
     , fetchSeedInterface
@@ -324,4 +326,20 @@ fetchRebuilds toMsg =
     Http.get
         { url = apiUrl [ "toolchains", "rebuilds" ] []
         , expect = Http.expectJson toMsg rebuildsResponseDecoder
+        }
+
+
+fetchAdvisories : (Result Http.Error (List SecurityAdvisory) -> msg) -> Cmd msg
+fetchAdvisories toMsg =
+    Http.get
+        { url = apiUrl [ "advisories" ] []
+        , expect = Http.expectJson toMsg advisoriesResponseDecoder
+        }
+
+
+fetchSeedAdvisories : String -> (Result Http.Error (List SecurityAdvisory) -> msg) -> Cmd msg
+fetchSeedAdvisories name toMsg =
+    Http.get
+        { url = apiUrl [ "seeds", name, "advisories" ] []
+        , expect = Http.expectJson toMsg advisoriesResponseDecoder
         }
