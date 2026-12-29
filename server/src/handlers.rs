@@ -1846,6 +1846,7 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("> Health & stats JSON:          https://maraca.dev/api/v1/health\n");
     out.push_str("> Search API JSON:              https://maraca.dev/api/v1/seeds?q=<query>&verified=true&sort=score\n");
     out.push_str("> Quality Score & Rankings:     https://maraca.dev/api/v1/seeds/<name>/score · https://maraca.dev/api/v1/rankings?sort=score (both return `score` 0-100 AND `score_tenths` 0-1000 tenths precision for exact tie-free ranking)\n");
+    out.push_str("> Stack Builder:                https://maraca.dev/#/builder (interactive seed composition with deep-link `?pkgs=a,b,c`; supports maraca CLI, maraca.toml, cargo-rattle, and Bazel bzlmod snippets)\n");
     out.push_str("> Public API + contracts JSON:  https://maraca.dev/api/v1/seeds/<name>/interface\n");
     out.push_str("> Contracts Document (maraca-contracts-v1):  https://maraca.dev/api/v1/seeds/<name>/versions/<version>/contracts (per `pub fn` `requires`/`ensures`, spec-strength grade, IO/FFI capability counts; latest-version alias: /api/v1/seeds/<name>/contracts; MCP tool: `get_contracts`)\n");
     out.push_str("> Capability audit CLI:        maraca capabilities [path] [--json] (#[unconfined] IO, unsafe, extern/FFI, and non-Rattle foreign files across crate + deps, no build required)\n");
@@ -2226,6 +2227,7 @@ maraca publish --json
 GitHub Actions CI: `uses: apenugon/setup-maraca@v1`
 Live catalog + cheat sheet: `https://maraca.dev/llms.txt`
 Complete single-file guide: `https://maraca.dev/llms-full.txt`
+Stack Builder: `https://maraca.dev/#/builder` (deep-link `?pkgs=a,b,c`; outputs maraca CLI, maraca.toml, cargo-rattle, Bazel bzlmod snippets)
 "#;
 
 /// Ready-to-install `SKILL.md` for AI coding agents (Claude Code, Antigravity, Codex, etc.).
@@ -3384,6 +3386,7 @@ pub async fn seed_badge_svg(
                 .unwrap_or(false);
             let detail = SeedDetail::from_seed_with_benchmark(seed, &all_seeds, has_bench);
             let sc = detail.score.score;
+            let score_tenths = detail.score.score_tenths;
             let col = match sc {
                 90..=100 => "#059669",
                 80..=89 => "#10b981",
@@ -3391,7 +3394,16 @@ pub async fn seed_badge_svg(
                 50..=64 => "#f59e0b",
                 _ => "#64748b",
             };
-            (format!("{}/100 ({})", sc, detail.score.grade), col)
+            // Use tenths-precision score: if score_tenths % 10 != 0, show tenths (e.g., "A · 82.7/100")
+            // Otherwise show integer (e.g., "A+ · 100/100")
+            let formatted = if score_tenths % 10 != 0 {
+                let whole = score_tenths / 10;
+                let tenth = score_tenths % 10;
+                format!("{} · {}.{}/100", detail.score.grade, whole, tenth)
+            } else {
+                format!("{} · {}/100", detail.score.grade, score_tenths / 10)
+            };
+            (formatted, col)
         }
         "version" => (
             format!(

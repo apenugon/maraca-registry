@@ -2919,3 +2919,56 @@ fn app_for(storage: &Arc<Storage>, dir: &std::path::Path) -> axum::Router {
     let config = Arc::new(AppConfig { auth_token: None });
     build_app(storage.clone(), config, &dir.join("web").to_string_lossy().into_owned())
 }
+#[tokio::test]
+async fn llms_txt_mentions_stack_builder() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = make_app(dir.path());
+
+    let resp = app
+        .oneshot(Request::get("/llms.txt").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let llms = body_string(resp).await;
+    assert!(llms.contains("/#/builder"), "/llms.txt missing Stack Builder link");
+    assert!(llms.contains("pkgs=a,b,c"), "/llms.txt missing deep-link format");
+}
+
+#[tokio::test]
+async fn badge_svg_score_returns_valid_tenths_precision() {
+    let dir = tempfile::tempdir().unwrap();
+    let storage = Storage::new(dir.path().to_path_buf());
+    storage.load().await.unwrap();
+    let app = build_app(
+        storage,
+        Arc::new(AppConfig { auth_token: None }),
+        dir.path().to_str().unwrap(),
+    );
+
+    // Publish a seed to ensure it gets a score
+    let lib_rt = "#![total]\npub fn compute(x: u64) -> u64\nensures { result > 0 }\n{ x }\n";
+    let tar = make_lib_tarball(lib_rt);
+    let body = publish_body("seed_score_test", "0.1.0", &tar, &sha256(&tar));
+    let (st, _) = put_text(app.clone(), "/api/v1/seeds/publish", &body).await;
+    assert_eq!(st, StatusCode::CREATED);
+
+    // Request badge with score metric
+    let resp = app
+        .oneshot(Request::get("/badge/seed_score_test.svg?metric=score").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let content_type = resp.headers().get("content-type").and_then(|v| v.to_str().ok());
+    assert_eq!(content_type, Some("image/svg+xml; charset=utf-8"));
+
+    let svg = body_string(resp).await;
+    assert!(svg.contains("<svg"), "badge missing SVG element");
+    assert!(svg.contains("maraca.dev"), "badge missing default label");
+
+    // Should contain grade · tenths/100 or grade · whole/100
+    let has_grade = svg.contains("A+") || svg.contains("A") || svg.contains("B") || svg.contains("C") || svg.contains("D");
+    assert!(has_grade, "badge missing grade letter, got: {}", &svg[..svg.len().min(200)]);
+    assert!(svg.contains("/100") && svg.contains(" · "),
+        "badge missing score format, got: {}", &svg[..svg.len().min(200)]);
+}

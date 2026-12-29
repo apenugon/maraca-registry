@@ -268,6 +268,7 @@ pub async fn maraca_sitemap_xml(State(state): State<S>) -> Response {
         ("https://maraca.dev/llms.txt", "0.7", "daily"),
         ("https://maraca.dev/llms-full.txt", "0.7", "daily"),
         ("https://maraca.dev/skill.md", "0.7", "weekly"),
+        ("https://maraca.dev/builder", "0.8", "weekly"),
     ];
     for (url, prio, freq) in static_urls {
         xml.push_str(&format!(
