@@ -1862,7 +1862,9 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("- `maraca search [query] --json`          — find existing verified seeds/programs/roots BEFORE writing from scratch\n");
     out.push_str("- `maraca inspect <seed> [--json]`        — print public types, `pub fn`, `requires`/`ensures` contracts, and `specs/*.antt`\n");
     out.push_str("- `maraca new <name> [--lib | --root]`    — scaffold a verified Rattle project with `maraca.toml`\n");
+    out.push_str("- `maraca init [--from <Rattle.json|rattlebell.json|rtly.toml|Seed.toml>] [--agents] [--ci]` — initialize or migrate an existing Rattle manifest into `maraca.toml` without touching source files\n");
     out.push_str("- `maraca add <seed> [--git <url> --rev <sha>] [--json]` — download/SHA-256 verify registry or SHA-pinned Git deps\n");
+    out.push_str("- `maraca advisories [seed] [--severity <LVL>] [--json]` — query public OSV 1.6.0 Security Advisories from `maraca.dev` (also checked automatically in `maraca audit --online`)\n");
     out.push_str("- `maraca audit [--online] [--workspace] [--level <LVL>] [--json]` — zero-trust `[policy]` dependency audit (default: `used_functional`; levels: `strict`, `full_functional`, `used_functional`, `proved`, `permissive`)\n");
     out.push_str("- `maraca diff <pkg> <v1> <v2> [--prove] [--fail-on-weakening] [--json]` — contract-aware SemVer diff + live AnTT kernel refinement proofs (`--prove`, credit: `Zdgsd/rattle-pm`, `dhruvildarji/rattle-audit`)\n");
     out.push_str("- `maraca update [--dry-run] [--json]`    — proof-checked SemVer upgrade (blocks weakened contracts)\n");
@@ -2052,6 +2054,10 @@ maraca install <bin_seed>
 Query known vulnerabilities for any verified seed before adopting or upgrading it:
 
 ```sh
+# CLI (human-readable table or --json; also checked automatically by `maraca audit --online`)
+maraca advisories
+maraca advisories <seed> --severity high --json
+
 # All active advisories (filter: ?seed=<name>&severity=critical|high|medium|low|informational&status=active|withdrawn|all&limit=200)
 curl -fsSL "https://maraca.dev/api/v1/advisories?seed=<seed>&severity=high"
 # Per-seed advisories (200 OK + empty array for unknown/unaffected seeds; ?include_withdrawn=true)
@@ -2093,7 +2099,7 @@ Before writing a utility, parser, math function, compression codec, or domain mo
    maraca add <seed> --json
    ```
 
-## Zero-Install Remote MCP & One-Command Coding-Agent Setup (`maraca v0.1.14`)
+## Zero-Install Remote MCP & One-Command Coding-Agent Setup
 
 Official MCP Registry IDs: **`dev.maraca/registry`** and **`dev.maraca/rattle-registry`**
 
@@ -2103,6 +2109,7 @@ Configure `maraca` MCP in one command across all detected coding agents (Claude 
 maraca mcp install                  # local stdio MCP (`maraca mcp`)
 maraca mcp install --remote         # hosted HTTP MCP (https://maraca.dev/mcp)
 maraca init --agents                # generate non-clobbering AGENTS.md in any project
+maraca init --from Rattle.json      # convert Rattle.json / rattlebell.json / rtly.toml / Seed.toml -> maraca.toml
 ```
 
 Or connect any MCP-compatible agent directly with zero local install via streamable HTTP (10 read-only tools including `maraca_search_seeds`, `maraca_get_seed`, `maraca_get_score`, `maraca_rankings`, `maraca_get_interface`, `maraca_list_toolchains`, `maraca_verify_log`, `check_advisories`):
@@ -2121,7 +2128,7 @@ Or run the full local stdio MCP server (`maraca mcp`) for local verification, di
 }
 ```
 
-Tools exposed: `maraca_search`, `maraca_inspect`, `maraca_shake`, `maraca_audit`, `maraca_diff`, `maraca_plan`, `maraca_impact`, `maraca_tree`, `maraca_lemmas`, `maraca_doc`, `maraca_doctor`, `maraca_lock`.
+Tools exposed (14): `maraca_search`, `maraca_inspect`, `maraca_shake`, `maraca_audit`, `maraca_diff`, `maraca_plan`, `maraca_impact`, `maraca_tree`, `maraca_lemmas`, `maraca_doc`, `maraca_doctor`, `maraca_lock`, `maraca_check_advisories`, `maraca_verify_log`.
 
 For multi-crate `[workspace]` swarms, run `maraca plan --json` to get deterministic parallel execution waves (computed by the formally proved `maraca_planner` ELF when installed via `maraca install maraca_planner`) and verify each wave concurrently.
 
