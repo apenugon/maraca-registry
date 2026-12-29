@@ -1624,7 +1624,7 @@ async fn hosted_remote_mcp_streamable_http_endpoint() {
         .unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
     let tools_json: serde_json::Value = serde_json::from_str(&body_string(resp).await).unwrap();
-    assert_eq!(tools_json["result"]["tools"].as_array().unwrap().len(), 10);
+    assert_eq!(tools_json["result"]["tools"].as_array().unwrap().len(), 11);
 
     // 3b. REST /api/v1/seeds/:name/score and /api/v1/rankings
     let (st, score_json) = get_json(app.clone(), "/api/v1/seeds/mcp_demo/score").await;
@@ -2580,7 +2580,7 @@ async fn mcp_check_advisories_and_compare_page() {
     .await;
     assert_eq!(status, StatusCode::CREATED);
 
-    // 1. tools/list advertises check_advisories (10 tools total)
+    // 1. tools/list advertises check_advisories (11 tools total)
     let (status, list) = post_json(
         app.clone(),
         "/mcp",
@@ -2590,7 +2590,7 @@ async fn mcp_check_advisories_and_compare_page() {
     .await;
     assert_eq!(status, StatusCode::OK);
     let tools = list["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 10);
+    assert_eq!(tools.len(), 11);
     assert!(tools.iter().any(|t| t["name"] == "check_advisories"));
 
     // 2. tools/call check_advisories per-seed returns the active advisory
@@ -2618,6 +2618,297 @@ async fn mcp_check_advisories_and_compare_page() {
     assert!(html.contains("/api/v1/advisories"));
     assert!(html.contains("check_advisories"));
     assert!(html.contains("--index maraca"));
+}
+
+// ---------- per-version Contracts Document API ----------
+
+/// Build a tarball containing both `src/lib.rt` and `specs/Lib.antt`.
+fn make_tarball_with_specs(lib_rt: &str, specs: &[(&str, &str)]) -> Vec<u8> {
+    let mut enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    {
+        let mut builder = tar::Builder::new(&mut enc);
+        let bytes = lib_rt.as_bytes();
+        let mut header = tar::Header::new_gnu();
+        header.set_size(bytes.len() as u64);
+        header.set_mode(0o644);
+        header.set_cksum();
+        builder
+            .append_data(&mut header, "src/lib.rt", bytes)
+            .unwrap();
+        for (path, contents) in specs {
+            let b = contents.as_bytes();
+            let mut header = tar::Header::new_gnu();
+            header.set_size(b.len() as u64);
+            header.set_mode(0o644);
+            header.set_cksum();
+            builder.append_data(&mut header, *path, b).unwrap();
+        }
+        builder.finish().unwrap();
+    }
+    enc.finish().unwrap()
+}
+
+#[tokio::test]
+async fn seed_version_contracts_returns_document() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = make_app(dir.path());
+
+    let lib_rt = "#![total]
+
+#[unconfined]
+#[total]
+pub fn read_file(path: [] const u8) -> [] const u8
+    requires { path.len() <= 4096 }
+    ensures { result.len() <= 65536 }
+    { path }
+";
+    let specs = &[("specs/Lib.antt", "-- Library spec\npub theorems : Nat -> Prop\n")];
+    let tar = make_tarball_with_specs(lib_rt, specs);
+    let body = publish_body("contracts_demo", "0.1.0", &tar, &sha256(&tar));
+    let (status, _) = put_text(
+        app.clone(),
+        "/api/v1/seeds/publish",
+        &body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    // Per-version endpoint
+    let (status, json) = get_json(
+        app.clone(),
+        "/api/v1/seeds/contracts_demo/versions/0.1.0/contracts",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["schema"], "maraca-contracts-v1");
+    assert_eq!(json["seed"], "contracts_demo");
+    assert_eq!(json["version"], "0.1.0");
+    assert_eq!(json["kind"], "lib");
+    assert_eq!(json["yanked"], false);
+    assert_eq!(json["status"], "verified");
+    assert!(json["tarball_sha256"].as_str().is_some());
+    assert!(json["published_at"].as_str().is_some());
+
+    // verification block
+    assert_eq!(json["verification"]["proved"], true);
+    assert_eq!(json["verification"]["axioms"], 0);
+    assert_eq!(json["verification"]["proof_holes"], 0);
+
+    // summary: 1 pub fn, 1 never_panics (#[total]), 1 unconfined
+    assert_eq!(json["summary"]["pub_fn_count"], 1);
+    assert_eq!(json["summary"]["never_panics_fn_count"], 1);
+    assert_eq!(json["summary"]["contracted_fn_count"], 1);
+    assert_eq!(json["summary"]["spec_files_count"], 1);
+
+    // capabilities: 1 #[unconfined] pub fn
+    assert_eq!(json["capabilities"]["unconfined_fn_count"], 1);
+    assert_eq!(json["capabilities"]["unsafe_fn_count"], 0);
+    assert_eq!(json["capabilities"]["extern_fn_count"], 0);
+    assert!(json["capabilities"]["foreign_files"].as_array().is_some());
+
+    // functions: one entry with requires/ensures extracted, total, never_panics, unconfined flags
+    let fns = json["functions"].as_array().unwrap();
+    assert_eq!(fns.len(), 1);
+    let fn0 = &fns[0];
+    assert_eq!(fn0["name"], "read_file");
+    assert_eq!(fn0["file"], "src/lib.rt");
+    assert_eq!(fn0["total"], true);
+    assert_eq!(fn0["never_panics"], true);
+    assert_eq!(fn0["unconfined"], true);
+    assert_eq!(fn0["unsafe_fn"], false);
+    let requires = fn0["requires"].as_array().unwrap();
+    assert_eq!(requires.len(), 1);
+    assert!(requires[0].as_str().unwrap().contains("path.len() <= 4096"), "requires: {requires:?}");
+    let ensures = fn0["ensures"].as_array().unwrap();
+    assert_eq!(ensures.len(), 1);
+    assert!(ensures[0].as_str().unwrap().contains("result.len() <= 65536"), "ensures: {ensures:?}");
+    assert!(fn0["strength"].as_str().is_some());
+    assert!(fn0["reason"].as_str().is_some());
+
+    // spec_theorems: at least one entry from the .antt file
+    let theorems = json["spec_theorems"].as_array().unwrap();
+    assert!(!theorems.is_empty(), "expected at least one spec theorem");
+    assert!(theorems[0]["file"].as_str().unwrap().ends_with("Lib.antt"));
+
+    // Latest-version alias endpoint returns the same document
+    let (status, latest) = get_json(
+        app.clone(),
+        "/api/v1/seeds/contracts_demo/contracts",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(latest["schema"], "maraca-contracts-v1");
+    assert_eq!(latest["version"], "0.1.0");
+    assert_eq!(latest["functions"], json["functions"]);
+
+    // 404: unknown seed
+    let (status, json) = get_json(
+        app.clone(),
+        "/api/v1/seeds/nope/versions/0.1.0/contracts",
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(json["error"].as_str().is_some());
+
+    // 404: unknown version
+    let (status, json) = get_json(
+        app.clone(),
+        "/api/v1/seeds/contracts_demo/versions/9.9.9/contracts",
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(json["error"].as_str().is_some());
+
+    // 404: unknown seed via latest alias
+    let (status, _) = get_json(app.clone(), "/api/v1/seeds/nope/contracts").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn seed_version_contracts_unverified_and_no_contracts() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = make_app(dir.path());
+
+    // A tarball with proved = false AND no pub fns (only a pub type export) -> unverified
+    let lib_rt = "pub struct Marker;\n";
+    let tar = make_lib_tarball(lib_rt);
+    let mut body: serde_json::Value =
+        serde_json::from_str(&publish_body("contracts_unverified", "0.1.0", &tar, &sha256(&tar)))
+            .unwrap();
+    body["verification"]["proved"] = serde_json::json!(false);
+    let (status, _) = put_text(
+        app.clone(),
+        "/api/v1/seeds/publish",
+        &serde_json::to_string(&body).unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let (status, json) = get_json(
+        app.clone(),
+        "/api/v1/seeds/contracts_unverified/versions/0.1.0/contracts",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["status"], "unverified");
+    assert_eq!(json["verification"]["proved"], false);
+    // Empty contracts -> no_contracts path only when proved; unverified takes precedence.
+    assert_eq!(json["functions"].as_array().unwrap().len(), 0);
+    assert_eq!(json["spec_theorems"].as_array().unwrap().len(), 0);
+
+    // Now publish a proved seed with no pub fns and no specs -> no_contracts
+    let tar2 = make_lib_tarball("pub struct EmptyMarker;\n");
+    let (status, _) = put_text(
+        app.clone(),
+        "/api/v1/seeds/publish",
+        &publish_body("contracts_empty", "0.1.0", &tar2, &sha256(&tar2)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, json) = get_json(
+        app.clone(),
+        "/api/v1/seeds/contracts_empty/versions/0.1.0/contracts",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["status"], "no_contracts");
+    assert_eq!(json["verification"]["proved"], true);
+}
+
+#[tokio::test]
+async fn mcp_get_contracts_tool() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = make_app(dir.path());
+
+    let lib_rt = "#![total]\npub fn safe_add(a: i64, b: i64) -> i64\nrequires { a >= 0 }\nensures { result >= 0 }\n{ a + b }\n";
+    let tar = make_lib_tarball(lib_rt);
+    let (status, _) = put_text(
+        app.clone(),
+        "/api/v1/seeds/publish",
+        &publish_body("contracts_mcp", "0.1.0", &tar, &sha256(&tar)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    // tools/list must now advertise `get_contracts`.
+    let (status, list) = post_json(
+        app.clone(),
+        "/mcp",
+        None,
+        serde_json::json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {} }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let tools = list["result"]["tools"].as_array().unwrap();
+    assert_eq!(tools.len(), 11);
+    assert!(tools.iter().any(|t| t["name"] == "get_contracts"));
+
+    // Call get_contracts without version -> latest.
+    let (status, call) = post_json(
+        app.clone(),
+        "/mcp",
+        None,
+        serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": { "name": "get_contracts", "arguments": { "seed": "contracts_mcp" } }
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(call["result"]["isError"], false);
+    let text = call["result"]["content"][0]["text"].as_str().unwrap();
+    let parsed: serde_json::Value = serde_json::from_str(text).unwrap();
+    assert_eq!(parsed["url"].as_str().unwrap(),
+        "https://maraca.dev/api/v1/seeds/contracts_mcp/versions/0.1.0/contracts");
+    assert_eq!(parsed["contracts"]["schema"], "maraca-contracts-v1");
+    assert_eq!(parsed["contracts"]["seed"], "contracts_mcp");
+    assert_eq!(parsed["contracts"]["version"], "0.1.0");
+    assert_eq!(parsed["contracts"]["status"], "verified");
+    let fns = parsed["contracts"]["functions"].as_array().unwrap();
+    assert_eq!(fns.len(), 1);
+    assert_eq!(fns[0]["name"], "safe_add");
+    assert_eq!(fns[0]["unconfined"], false);
+    assert_eq!(fns[0]["requires"].as_array().unwrap().len(), 1);
+    assert_eq!(fns[0]["ensures"].as_array().unwrap().len(), 1);
+
+    // Call get_contracts with an explicit version -> same doc, no loopback.
+    let (status, call) = post_json(
+        app.clone(),
+        "/mcp",
+        None,
+        serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 3,
+            "method": "tools/call",
+            "params": { "name": "get_contracts", "arguments": {
+                "seed": "contracts_mcp", "version": "0.1.0" } }
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let text = call["result"]["content"][0]["text"].as_str().unwrap();
+    let parsed: serde_json::Value = serde_json::from_str(text).unwrap();
+    assert_eq!(parsed["contracts"]["version"], "0.1.0");
+
+    // Unknown seed -> isError true.
+    let (status, call) = post_json(
+        app.clone(),
+        "/mcp",
+        None,
+        serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 4,
+            "method": "tools/call",
+            "params": { "name": "get_contracts", "arguments": { "seed": "does_not_exist" } }
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(call["result"]["isError"], true);
+    let err_text = call["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(err_text.contains("does_not_exist"), "err: {err_text}");
 }
 
 fn app_for(storage: &Arc<Storage>, dir: &std::path::Path) -> axum::Router {

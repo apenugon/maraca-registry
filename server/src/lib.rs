@@ -10,6 +10,7 @@ use tower_http::cors::CorsLayer;
 use tower_http::services::{ServeDir, ServeFile};
 
 pub mod bcr;
+pub mod contracts;
 pub mod couplet;
 pub mod handlers;
 pub mod mcp;
@@ -266,6 +267,14 @@ pub fn build_app_with_verifier(
         .route(
             "/api/v1/seeds/:name/interface",
             get(handlers::seed_interface),
+        )
+        .route(
+            "/api/v1/seeds/:name/contracts",
+            get(handlers::seed_latest_contracts),
+        )
+        .route(
+            "/api/v1/seeds/:name/versions/:version/contracts",
+            get(handlers::seed_version_contracts),
         )
         .route(
             "/api/v1/seeds/:name/badge.svg",

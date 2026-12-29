@@ -25,7 +25,7 @@ const PROTOCOL_VERSION: &str = "2025-03-26";
 const SERVER_NAME: &str = "maraca-registry";
 const SERVER_VERSION: &str = "0.2.0";
 /// Number of read-only tools advertised by `tools/list` and `GET /mcp`.
-const TOOL_COUNT: usize = 10;
+const TOOL_COUNT: usize = 11;
 
 /// `GET /mcp` — Human & client discovery document for the remote Streamable HTTP MCP server.
 pub async fn mcp_info() -> Response {
@@ -49,7 +49,8 @@ pub async fn mcp_info() -> Response {
             "maraca_verify_log",
             "check_advisories",
             "rewrite_list_targets",
-            "rewrite_get_target"
+            "rewrite_get_target",
+            "get_contracts"
         ],
         "clientConfig": {
             "mcpServers": {
@@ -370,6 +371,19 @@ fn tool_definitions() -> Value {
                 "required": ["id"],
                 "properties": {
                     "id": { "type": "string", "description": "Target slug ID (e.g. brotli, bpe_tokenizer, libpng, sqlite, dns_resolver)." }
+                }
+            },
+            "annotations": ro
+        },
+        {
+            "name": "get_contracts",
+            "description": "Fetch the machine-readable `maraca-contracts-v1` JSON document for one published version of a maraca.dev Rattle seed: per-`pub fn` `requires`/`ensures` clauses with contract-strength grades (full_spec / bounds_only / vacuous / none), AnTT `spec_theorems`, `capabilities` (unconfined / unsafe / extern counts, foreign source files), `summary`, and the version's AnTT `verification` block. Omit `version` to fetch the latest published version.",
+            "inputSchema": {
+                "type": "object",
+                "required": ["seed"],
+                "properties": {
+                    "seed": { "type": "string", "description": "Exact package name (e.g. sha256, brotli, bpe_tokenizer)." },
+                    "version": { "type": "string", "description": "Optional explicit version (e.g. `0.1.0`). Omit to use the latest published version." }
                 }
             },
             "annotations": ro
@@ -904,6 +918,28 @@ async fn call_tool(state: &S, name: &str, args: &Value) -> Result<Value, String>
                     "min_tests_passed": contract.min_tests_passed,
                     "layers": layers
                 }
+            }))
+        }
+        "get_contracts" => {
+            let seed_name = args
+                .get("seed")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| "missing required argument `seed`".to_string())?;
+            let version = args
+                .get("version")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+            let doc = crate::contracts::build_contracts_for_seed(&state.storage, seed_name, version).await?;
+            Ok(json!({
+                "url": format!(
+                    "https://maraca.dev/api/v1/seeds/{}/versions/{}/contracts",
+                    seed_name,
+                    doc["version"].as_str().unwrap_or("")
+                ),
+                "contracts": doc
             }))
         }
         other => Err(format!("unknown tool `{other}`")),

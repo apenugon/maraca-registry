@@ -1816,7 +1816,7 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("> Research preview (not security audited; do not use in production).\n");
     out.push_str("> Machine-readable agent skill: https://maraca.dev/skill.md\n");
     out.push_str("> Complete single-file guide:   https://maraca.dev/llms-full.txt\n");
-    out.push_str("> Remote MCP server (HTTP):     https://maraca.dev/mcp (no auth, 10 read-only tools incl. check_advisories, maraca_get_score & maraca_rankings)\n");
+    out.push_str("> Remote MCP server (HTTP):     https://maraca.dev/mcp (no auth, 11 read-only tools incl. check_advisories, maraca_get_score & maraca_rankings, get_contracts)\n");
     out.push_str("> Live Bazel Central Registry:  https://maraca.dev/bcr (`common --registry=https://maraca.dev/bcr` for `bazel_dep()`)\n");
     out.push_str(&format!(
         "\n> Live cargo-rattle Index:      https://maraca.dev/rattle-index/ (RFC 0000 upstream interop on `rattle-foundation/rattle` main; {}+ verified Rattle packages, {}+ zero-sorry proved, {}+ Couplet-audited)\n",
@@ -2112,7 +2112,7 @@ maraca init --agents                # generate non-clobbering AGENTS.md in any p
 maraca init --from Rattle.json      # convert Rattle.json / rattlebell.json / rtly.toml / Seed.toml -> maraca.toml
 ```
 
-Or connect any MCP-compatible agent directly with zero local install via streamable HTTP (10 read-only tools including `maraca_search_seeds`, `maraca_get_seed`, `maraca_get_score`, `maraca_rankings`, `maraca_get_interface`, `maraca_list_toolchains`, `maraca_verify_log`, `check_advisories`):
+Or connect any MCP-compatible agent directly with zero local install via streamable HTTP (11 read-only tools including `maraca_search_seeds`, `maraca_get_seed`, `maraca_get_score`, `maraca_rankings`, `maraca_get_interface`, `maraca_list_toolchains`, `maraca_verify_log`, `check_advisories`, `get_contracts`):
 
 ```sh
 claude mcp add --transport http maraca https://maraca.dev/mcp
@@ -2475,103 +2475,62 @@ pub async fn seed_interface(
         Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("reading blob: {e}")),
     };
 
+    // Single-pass tarball inspection: collect Rattle sources, AnTT spec files,
+    // foreign-file paths, and per-file counts. `seed_interface` still runs
+    // `extract_rattle_public_interface` per Rattle source file for its richer
+    // exports (struct/enum/trait blocks) and `extract_antt_public_items` per
+    // spec file for its 40-item theorem cap; only the archive walk is shared.
+    let inspection = crate::contracts::inspect_tarball(&seed.kind, &tarball);
+    let crate_total = inspection.crate_total;
+    let has_unsafe = inspection.has_unsafe;
+    let unconfined_fn_count = inspection.unconfined_fn_count;
+    let total_fn_count = inspection.total_fn_count;
+    let never_panics_fn_count = inspection.never_panics_fn_count;
+
     let mut exports_by_file: Vec<serde_json::Value> = Vec::new();
     let mut specs_by_file: Vec<serde_json::Value> = Vec::new();
     let mut contract_fns: Vec<serde_json::Value> = Vec::new();
     let mut spec_theorems: Vec<serde_json::Value> = Vec::new();
     let mut raw_src_files: Vec<(String, String)> = Vec::new();
     let mut raw_spec_texts: Vec<String> = Vec::new();
-    let mut total_spec_bytes: usize = 0;
-    const MAX_SPEC_BYTES: usize = 64 * 1024;
 
-    let mut crate_total = false;
-    let mut pub_fn_count: usize = 0;
-    let mut total_fn_count: usize = 0;
-    let mut never_panics_fn_count: usize = 0;
-    let mut unconfined_fn_count: usize = 0;
-    let mut has_unsafe = false;
-
-    let gz = flate2::read::GzDecoder::new(std::io::Cursor::new(&tarball));
-    let mut archive = tar::Archive::new(gz);
-    if let Ok(entries) = archive.entries() {
-        for entry_res in entries {
-            let Ok(entry) = entry_res else { continue };
-            if !entry.header().entry_type().is_file() {
-                continue;
-            }
-            let Ok(path) = entry.path() else { continue };
-            let path_str = path.to_string_lossy().trim_start_matches("./").to_string();
-            if path_str.starts_with("src/") && (path_str.ends_with(".rt") || path_str.ends_with(".rs")) {
-                let mut text = String::new();
-                use std::io::Read;
-                if entry.take(512 * 1024).read_to_string(&mut text).is_ok() {
-                    if text.lines().any(|l| l.trim() == "#![total]") {
-                        crate_total = true;
-                    }
-                    if text.lines().any(|l| {
-                        let t = l.trim_start();
-                        !t.starts_with("//") && (t.contains("unsafe {") || t.starts_with("unsafe fn ") || t.starts_with("pub unsafe fn "))
-                    }) {
-                        has_unsafe = true;
-                    }
-                    let decls = extract_rattle_public_interface(&text);
-                    for d in &decls {
-                        if d.contains("pub fn ") {
-                            pub_fn_count += 1;
-                            if crate_total || d.contains("#[total]") {
-                                total_fn_count += 1;
-                            }
-                            if crate_total || d.contains("#[total]") || d.contains("#[never_panics]") {
-                                never_panics_fn_count += 1;
-                            }
-                            if d.contains("#[unconfined]") {
-                                unconfined_fn_count += 1;
-                            }
-                            if d.contains("requires ") || d.contains("requires{") || d.contains("ensures ") || d.contains("ensures{") {
-                                contract_fns.push(serde_json::json!({
-                                    "file": path_str,
-                                    "declaration": d,
-                                }));
-                            }
-                        }
-                    }
-                    if !decls.is_empty() {
-                        exports_by_file.push(serde_json::json!({
-                            "file": path_str,
-                            "declarations": decls,
-                        }));
-                    }
-                    raw_src_files.push((path_str.clone(), text));
-                }
-            } else if ((path_str.starts_with("specs/") || (seed.kind == "root" && path_str.starts_with("src/")))
-                && path_str.ends_with(".antt"))
-                && total_spec_bytes < MAX_SPEC_BYTES
-            {
-                let mut text = String::new();
-                use std::io::Read;
-                let budget = (MAX_SPEC_BYTES - total_spec_bytes) as u64;
-                if entry.take(budget).read_to_string(&mut text).is_ok() {
-                    total_spec_bytes += text.len();
-                    for item in extract_antt_public_items(&text) {
-                        if spec_theorems.len() < 40 {
-                            spec_theorems.push(serde_json::json!({
-                                "file": path_str,
-                                "declaration": item,
-                            }));
-                        }
-                    }
-                    raw_spec_texts.push(text.clone());
-                    specs_by_file.push(serde_json::json!({
-                        "file": path_str,
-                        "content": text,
-                    }));
-                    if seed.kind == "root" && total_spec_bytes >= MAX_SPEC_BYTES {
-                        break;
-                    }
-                }
+    for src in &inspection.rattle_sources {
+        let text = &src.source;
+        let decls = extract_rattle_public_interface(text);
+        for d in &decls {
+            if d.contains("pub fn ") && (d.contains("requires ") || d.contains("requires{") || d.contains("ensures ") || d.contains("ensures{")) {
+                contract_fns.push(serde_json::json!({
+                    "file": src.path,
+                    "declaration": d,
+                }));
             }
         }
+        if !decls.is_empty() {
+            exports_by_file.push(serde_json::json!({
+                "file": src.path,
+                "declarations": decls,
+            }));
+        }
+        raw_src_files.push((src.path.clone(), text.clone()));
     }
+    for spec in &inspection.antt_specs {
+        for item in extract_antt_public_items(&spec.source) {
+            if spec_theorems.len() < 40 {
+                spec_theorems.push(serde_json::json!({
+                    "file": spec.path,
+                    "declaration": item,
+                }));
+            }
+        }
+        raw_spec_texts.push(spec.source.clone());
+        specs_by_file.push(serde_json::json!({
+            "file": spec.path,
+            "content": spec.source,
+        }));
+    }
+    const MAX_SPEC_BYTES: usize = 64 * 1024;
+    let total_spec_bytes: usize = inspection.antt_specs.iter().map(|s| s.source.len()).sum();
+    let mut pub_fn_count: usize = 0; // reassigned below from graded_pub_fns
 
     // Grade every `pub fn` for true mathematical spec compliance vs bounds/shape-only contracts.
     let shape_only_specs = crate::spec_strength::collect_shape_only_specs(&raw_spec_texts);
@@ -2907,6 +2866,80 @@ pub async fn seed_interface(
             "specs": specs_by_file,
             "specs_truncated": total_spec_bytes >= MAX_SPEC_BYTES,
         })),
+    )
+        .into_response()
+}
+
+// ---------- per-version contracts document ----------
+
+/// `GET /api/v1/seeds/:name/versions/:version/contracts`
+///
+/// Machine-readable Contracts Document for a single published seed version.
+/// Shape: `{ "schema": "maraca-contracts-v1", "seed": ..., "version": ..., ... }`.
+pub async fn seed_version_contracts(
+    State(state): State<S>,
+    Path((name, version)): Path<(String, String)>,
+) -> Response {
+    let all_seeds = match state.storage.list_all_seeds() {
+        Ok(s) => s,
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
+    };
+    let Some(seed) = all_seeds.iter().find(|s| s.name == name) else {
+        return err_json(StatusCode::NOT_FOUND, format!("seed `{name}` not found"));
+    };
+    let Some(ver) = seed.versions.iter().find(|v| v.version == version) else {
+        return err_json(
+            StatusCode::NOT_FOUND,
+            format!("seed `{name}` has no version `{version}`"),
+        );
+    };
+    let blob_path = state.storage.seed_blob_path(&seed.name, &ver.version);
+    let tarball = match state.storage.read_blob(&blob_path).await {
+        Ok(b) => b,
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("reading blob: {e}")),
+    };
+    let inspection = crate::contracts::inspect_tarball(&seed.kind, &tarball);
+    let doc = crate::contracts::build_contracts_document(seed, ver, &inspection);
+    (
+        StatusCode::OK,
+        [(header::CACHE_CONTROL, "public, max-age=60")],
+        Json(doc),
+    )
+        .into_response()
+}
+
+/// `GET /api/v1/seeds/:name/contracts`
+///
+/// Convenience alias for `versions/latest`: resolves the latest published
+/// version of the seed and delegates to the same contracts-document builder.
+pub async fn seed_latest_contracts(
+    State(state): State<S>,
+    Path(name): Path<String>,
+) -> Response {
+    let all_seeds = match state.storage.list_all_seeds() {
+        Ok(s) => s,
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
+    };
+    let Some(seed) = all_seeds.iter().find(|s| s.name == name) else {
+        return err_json(StatusCode::NOT_FOUND, format!("seed `{name}` not found"));
+    };
+    let Some(ver) = seed.versions.last() else {
+        return err_json(
+            StatusCode::NOT_FOUND,
+            format!("seed `{name}` has no published versions"),
+        );
+    };
+    let blob_path = state.storage.seed_blob_path(&seed.name, &ver.version);
+    let tarball = match state.storage.read_blob(&blob_path).await {
+        Ok(b) => b,
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("reading blob: {e}")),
+    };
+    let inspection = crate::contracts::inspect_tarball(&seed.kind, &tarball);
+    let doc = crate::contracts::build_contracts_document(seed, ver, &inspection);
+    (
+        StatusCode::OK,
+        [(header::CACHE_CONTROL, "public, max-age=60")],
+        Json(doc),
     )
         .into_response()
 }
