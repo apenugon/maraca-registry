@@ -7,7 +7,7 @@
 # Optional:
 #   $env:MARACA_INSTALL_DIR = "C:\tools\maraca"   # default: %LOCALAPPDATA%\maraca\bin
 #   $env:RATTLE_VERSION     = "0.1.0"             # toolchain channel
-#   $env:MARACA_VERSION     = "v0.1.33"           # GitHub release tag to install
+#   $env:MARACA_VERSION     = "v0.1.34"           # GitHub release tag to install
 
 [CmdletBinding()]
 param()
@@ -16,15 +16,15 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference    = 'SilentlyContinue'   # iwr progress bar eats ~10x bandwidth on PS 5.1
 
 $Registry  = 'https://maraca.dev'
-$Version   = if ($env:MARACA_VERSION) { $env:MARACA_VERSION } else { 'v0.1.33' }
+$Version   = if ($env:MARACA_VERSION) { $env:MARACA_VERSION } else { 'v0.1.34' }
 
 $MaracaExeName      = 'maraca-x86_64-windows.exe'
 $MaracaUrl          = "https://github.com/apenugon/maraca/releases/download/$Version/$MaracaExeName"
 $MaracaUrlFallback  = "$Registry/downloads/$MaracaExeName"
 $MaracaSha256Url    = "https://github.com/apenugon/maraca/releases/download/$Version/$MaracaExeName.sha256"
 
-# Pinned SHA-256 for v0.1.33; custom $env:MARACA_VERSION falls back to $MaracaSha256Url.
-$MaracaSha256Pin    = if ($Version -eq 'v0.1.33') { '539456fa7faec5faf374b65144980929ce987ea4ccc42d5d26018180bf162c08' } else { '' }
+# Pinned SHA-256 for v0.1.34; custom $env:MARACA_VERSION falls back to $MaracaSha256Url.
+$MaracaSha256Pin    = if ($Version -eq 'v0.1.34') { 'cad58232d118ffa18ac49ad62ba685ae41e662a6ceb19fcc91e4a2e01d13b3ea' } else { '' }
 
 $DefaultLocalAppData = if ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } else { Join-Path $HOME 'AppData\Local' }
 $InstallDir  = if ($env:MARACA_INSTALL_DIR) { $env:MARACA_INSTALL_DIR }
