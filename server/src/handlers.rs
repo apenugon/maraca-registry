@@ -1816,7 +1816,7 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("> Research preview (not security audited; do not use in production).\n");
     out.push_str("> Machine-readable agent skill: https://maraca.dev/skill.md\n");
     out.push_str("> Complete single-file guide:   https://maraca.dev/llms-full.txt\n");
-    out.push_str("> Remote MCP server (HTTP):     https://maraca.dev/mcp (no auth, 9 read-only tools incl. maraca_get_score & maraca_rankings)\n");
+    out.push_str("> Remote MCP server (HTTP):     https://maraca.dev/mcp (no auth, 10 read-only tools incl. check_advisories, maraca_get_score & maraca_rankings)\n");
     out.push_str("> Live Bazel Central Registry:  https://maraca.dev/bcr (`common --registry=https://maraca.dev/bcr` for `bazel_dep()`)\n");
     out.push_str(&format!(
         "\n> Live cargo-rattle Index:      https://maraca.dev/rattle-index/ (RFC 0000 upstream interop on `rattle-foundation/rattle` main; {}+ verified Rattle packages, {}+ zero-sorry proved, {}+ Couplet-audited)\n",
@@ -1853,7 +1853,7 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("On macOS Apple Silicon (arm64): installs `maraca` + `jiayaoqijia/rattle-arm` (independent macOS port; MIR proved via AnTT, arm64 lowering tested not proved).\n\n");
 
     out.push_str("## Agent & Swarm CLI Workflow\n\n");
-    out.push_str("- `maraca mcp`                            — built-in Model Context Protocol (MCP) JSON-RPC 2.0 stdio server with 12 tools (`maraca_search`, `maraca_inspect`, `maraca_shake`, `maraca_audit`, `maraca_diff`, `maraca_plan`, `maraca_impact`, `maraca_tree`, `maraca_lemmas`, `maraca_doc`, `maraca_doctor`, `maraca_lock`)\n");
+    out.push_str("- `maraca mcp`                            — built-in Model Context Protocol (MCP) JSON-RPC 2.0 stdio server with 14 tools (`maraca_search`, `maraca_inspect`, `maraca_shake`, `maraca_audit`, `maraca_diff`, `maraca_plan`, `maraca_impact`, `maraca_tree`, `maraca_lemmas`, `maraca_doc`, `maraca_doctor`, `maraca_lock`, `maraca_check_advisories`, `maraca_verify_log`)\n");
     out.push_str("- `maraca lemmas [query] [--scope all|toolchain|local|deps] [--json]` — search 21,969+ exported AnTT lemmas/theorems with copy-pasteable `from ... use ...` imports\n");
     out.push_str("- `maraca tree [--io] [--json]`           — dependency tree with optional `--io` audit of `#[unconfined]`/`unsafe`/`extern` capability surfaces\n");
     out.push_str("- `maraca impact <member...> [--json]`    — reverse-DAG workspace impact analysis for downstream re-verification\n");
@@ -2105,7 +2105,7 @@ maraca mcp install --remote         # hosted HTTP MCP (https://maraca.dev/mcp)
 maraca init --agents                # generate non-clobbering AGENTS.md in any project
 ```
 
-Or connect any MCP-compatible agent directly with zero local install via streamable HTTP (9 read-only tools including `maraca_search_seeds`, `maraca_get_seed`, `maraca_get_score`, `maraca_rankings`, `maraca_get_interface`, `maraca_list_toolchains`, `maraca_verify_log`):
+Or connect any MCP-compatible agent directly with zero local install via streamable HTTP (10 read-only tools including `maraca_search_seeds`, `maraca_get_seed`, `maraca_get_score`, `maraca_rankings`, `maraca_get_interface`, `maraca_list_toolchains`, `maraca_verify_log`, `check_advisories`):
 
 ```sh
 claude mcp add --transport http maraca https://maraca.dev/mcp
