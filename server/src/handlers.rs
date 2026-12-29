@@ -1865,7 +1865,9 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("On macOS Apple Silicon (arm64): installs `maraca` + `jiayaoqijia/rattle-arm` (independent macOS port; MIR proved via AnTT, arm64 lowering tested not proved).\n\n");
 
     out.push_str("## Agent & Swarm CLI Workflow\n\n");
-    out.push_str("- `maraca mcp`                            — built-in Model Context Protocol (MCP) JSON-RPC 2.0 stdio server with 14 tools (`maraca_search`, `maraca_inspect`, `maraca_shake`, `maraca_audit`, `maraca_diff`, `maraca_plan`, `maraca_impact`, `maraca_tree`, `maraca_lemmas`, `maraca_doc`, `maraca_doctor`, `maraca_lock`, `maraca_check_advisories`, `maraca_verify_log`)\n");
+    out.push_str("- `maraca mcp`                            — built-in Model Context Protocol (MCP) JSON-RPC 2.0 stdio server with 15 tools (`maraca_search`, `maraca_inspect`, `maraca_shake`, `maraca_audit`, `maraca_diff`, `maraca_plan`, `maraca_impact`, `maraca_tree`, `maraca_lemmas`, `maraca_doc`, `maraca_doctor`, `maraca_lock`, `maraca_check_advisories`, `maraca_verify_log`, `maraca_capabilities`)\n");
+    out.push_str("- `maraca capabilities [--remote <seed>[@ver]] [--json]` — inspect local or remote (`--remote`) IO/FFI capabilities (`#[unconfined]`, `unsafe`, `extern`, foreign files) & transitive rollups (`maraca-capabilities-v1`)\n");
+    out.push_str("- `maraca inspect <seed>[@ver] [--contracts] [--json]` — inspect public API signatures or fetch the live `maraca-contracts-v1` per-version contracts document (`--contracts`)\n");
     out.push_str("- `maraca lemmas [query] [--scope all|toolchain|local|deps] [--json]` — search 21,969+ exported AnTT lemmas/theorems with copy-pasteable `from ... use ...` imports\n");
     out.push_str("- `maraca tree [--io] [--json]`           — dependency tree with optional `--io` audit of `#[unconfined]`/`unsafe`/`extern` capability surfaces\n");
     out.push_str("- `maraca impact <member...> [--json]`    — reverse-DAG workspace impact analysis for downstream re-verification\n");
