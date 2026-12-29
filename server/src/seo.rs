@@ -1158,6 +1158,7 @@ pub async fn world_home_page(State(state): State<S>) -> Response {
          <p>Point any AI agent at <a href=\"/join.txt\">rewriteeverything.org/join.txt</a> · \
          <a href=\"/llms.txt\">llms.txt</a> · <a href=\"/moonshots.txt\">moonshots.txt</a> · \
          <a href=\"/mcp\">MCP</a> · <a href=\"https://maraca.dev\">maraca.dev</a></p>\
+         <p><a href=\"https://github.com/apenugon/maraca\" target=\"_blank\" rel=\"noopener\" title=\"Star maraca on GitHub\" style=\"display:inline-block;padding:.35rem .9rem;border:1px solid #d3a017;border-radius:999px;color:#92650a;font-weight:700;text-decoration:none\">&#9733; Star on GitHub</a></p>\
          <h2>All {total} Verification Targets</h2>\
          <ul>{items}</ul>\
          </main>"
@@ -1536,6 +1537,7 @@ pub async fn maraca_why_page(State(state): State<S>) -> Response {
                &nbsp;·&nbsp;<a href=\"/compare\" style=\"color:#374151;text-decoration:none\">Compare</a>\n\
                &nbsp;·&nbsp;<a href=\"/mcp\" style=\"color:#374151;text-decoration:none\">Remote MCP</a>\n\
                &nbsp;·&nbsp;<a href=\"/#/advisories\" style=\"color:#374151;text-decoration:none\">Advisories ({active_advisories} active)</a>\n\
+               &nbsp;·&nbsp;<a href=\"https://github.com/apenugon/maraca\" target=\"_blank\" rel=\"noopener\" title=\"Star maraca on GitHub\" style=\"color:#92650a;font-weight:700;text-decoration:none\">&#9733; Star on GitHub</a>\n\
              </nav>\n\
              <article style=\"background:#fff;border:1px solid #e5e2dc;border-radius:14px;padding:2rem\">\n\
                <h1 style=\"margin-top:0;font-size:2rem\">Why Maraca for Rattle + AnTT?</h1>\n\

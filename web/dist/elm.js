@@ -10675,6 +10675,8 @@ var $elm$html$Html$Events$onClick = function (msg) {
 		'click',
 		$elm$json$Json$Decode$succeed(msg));
 };
+var $elm$html$Html$Attributes$rel = _VirtualDom_attribute('rel');
+var $elm$html$Html$Attributes$title = $elm$html$Html$Attributes$stringProperty('title');
 var $author$project$Views$footerView = function (model) {
 	return A2(
 		$elm$html$Html$footer,
@@ -10857,6 +10859,20 @@ var $author$project$Views$footerView = function (model) {
 								_List_fromArray(
 									[
 										$elm$html$Html$text('Rattle ↗')
+									])),
+								A2(
+								$elm$html$Html$a,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('footer-star'),
+										$elm$html$Html$Attributes$href('https://github.com/apenugon/maraca'),
+										$elm$html$Html$Attributes$target('_blank'),
+										$elm$html$Html$Attributes$rel('noopener'),
+										$elm$html$Html$Attributes$title('Star maraca on GitHub')
+									]),
+								_List_fromArray(
+									[
+										$elm$html$Html$text('★ Star maraca on GitHub ↗')
 									]))
 							]))
 					]))
@@ -10879,7 +10895,6 @@ var $elm$html$Html$code = _VirtualDom_node('code');
 var $author$project$Types$CopyInstall = function (a) {
 	return {$: 23, a: a};
 };
-var $elm$html$Html$Attributes$title = $elm$html$Html$Attributes$stringProperty('title');
 var $elm$html$Html$Attributes$type_ = $elm$html$Html$Attributes$stringProperty('type');
 var $author$project$Views$copySnippet = F2(
 	function (copiedCmd, cmd) {
@@ -15076,7 +15091,6 @@ var $author$project$Views$provenDetailsSection = function (iface) {
 					]))
 			]));
 };
-var $elm$html$Html$Attributes$rel = _VirtualDom_attribute('rel');
 var $author$project$Views$fullCertificatePanel = F4(
 	function (isRoot, closure, v, maybeIface) {
 		var ver = v.bU;
@@ -17310,7 +17324,18 @@ var $author$project$Views$detailView = F2(
 														]),
 													_List_Nil)
 												])),
-											A2($author$project$Views$copySnippet, model.aY, '[![maraca proof](https://maraca.dev/badge/' + (d.x + ('.svg)](https://maraca.dev/seeds/' + (d.x + (') [![maraca score](https://maraca.dev/badge/' + (d.x + ('.svg?metric=score)](https://maraca.dev/seeds/' + (d.x + (') [![maraca downloads](https://maraca.dev/badge/' + (d.x + ('.svg?metric=downloads)](https://maraca.dev/seeds/' + (d.x + ')'))))))))))))
+											A2($author$project$Views$copySnippet, model.aY, '[![maraca proof](https://maraca.dev/badge/' + (d.x + ('.svg)](https://maraca.dev/seeds/' + (d.x + (') [![maraca score](https://maraca.dev/badge/' + (d.x + ('.svg?metric=score)](https://maraca.dev/seeds/' + (d.x + (') [![maraca downloads](https://maraca.dev/badge/' + (d.x + ('.svg?metric=downloads)](https://maraca.dev/seeds/' + (d.x + ')')))))))))))),
+											A2(
+											$elm$html$Html$p,
+											_List_fromArray(
+												[
+													$elm$html$Html$Attributes$class('side-note')
+												]),
+											_List_fromArray(
+												[
+													$elm$html$Html$text('Or add a Built with maraca badge:')
+												])),
+											A2($author$project$Views$copySnippet, model.aY, '[![Built with maraca](https://img.shields.io/badge/built%20with-maraca-f5b82e)](https://github.com/apenugon/maraca)')
 										])),
 									A2(
 									$elm$html$Html$div,
@@ -20686,6 +20711,20 @@ var $author$project$Views$homeView = function (model) {
 												_List_fromArray(
 													[
 														$elm$html$Html$text('Rattle Repo ↗')
+													])),
+												A2(
+												$elm$html$Html$a,
+												_List_fromArray(
+													[
+														$elm$html$Html$Attributes$class('hero-star-link'),
+														$elm$html$Html$Attributes$href('https://github.com/apenugon/maraca'),
+														$elm$html$Html$Attributes$target('_blank'),
+														$elm$html$Html$Attributes$rel('noopener'),
+														$elm$html$Html$Attributes$title('Star maraca on GitHub')
+													]),
+												_List_fromArray(
+													[
+														$elm$html$Html$text('★ Star maraca on GitHub ↗')
 													]))
 											]))
 									])),
@@ -24297,13 +24336,15 @@ var $author$project$Views$topHeader = function (model) {
 								$elm$html$Html$a,
 								_List_fromArray(
 									[
-										$elm$html$Html$Attributes$class('topbar-link topbar-gh'),
+										$elm$html$Html$Attributes$class('topbar-star'),
 										$elm$html$Html$Attributes$href('https://github.com/apenugon/maraca'),
-										$elm$html$Html$Attributes$target('_blank')
+										$elm$html$Html$Attributes$target('_blank'),
+										$elm$html$Html$Attributes$rel('noopener'),
+										$elm$html$Html$Attributes$title('Star maraca on GitHub')
 									]),
 								_List_fromArray(
 									[
-										$elm$html$Html$text('GitHub ↗')
+										$elm$html$Html$text('★ Star')
 									])),
 								function () {
 								var _v0 = model.am;

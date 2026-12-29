@@ -613,7 +613,14 @@ topHeader model =
                 , topLink model.route TransparencyLog "Log"
                 , topLink model.route QuickStart "Docs"
                 , a [ class "topbar-link topbar-gh", href "https://discord.gg/ZqFTvpWVJ", target "_blank" ] [ text "Discord ↗" ]
-                , a [ class "topbar-link topbar-gh", href "https://github.com/apenugon/maraca", target "_blank" ] [ text "GitHub ↗" ]
+                , a
+                    [ class "topbar-star"
+                    , href "https://github.com/apenugon/maraca"
+                    , target "_blank"
+                    , rel "noopener"
+                    , title "Star maraca on GitHub"
+                    ]
+                    [ text "★ Star" ]
                 , case model.currentUser of
                     Just user ->
                         a
@@ -782,6 +789,14 @@ homeView model =
                             [ text "maraca.dev Source ↗" ]
                         , a [ class "btn-outline-light", href "https://github.com/anthropics/rattle", target "_blank" ]
                             [ text "Rattle Repo ↗" ]
+                        , a
+                            [ class "hero-star-link"
+                            , href "https://github.com/apenugon/maraca"
+                            , target "_blank"
+                            , rel "noopener"
+                            , title "Star maraca on GitHub"
+                            ]
+                            [ text "★ Star maraca on GitHub ↗" ]
                         ]
                     ]
                 , div [ class "hero-quickstart-card" ]
@@ -2180,6 +2195,9 @@ detailView model d =
                             ++ d.name
                             ++ ")"
                         )
+                    , p [ class "side-note" ] [ text "Or add a Built with maraca badge:" ]
+                    , copySnippet model.copiedCmd
+                        "[![Built with maraca](https://img.shields.io/badge/built%20with-maraca-f5b82e)](https://github.com/apenugon/maraca)"
                     ]
                 , div [ class "side-card" ]
                     [ h3 [ class "side-title" ] [ text "Metadata" ]
@@ -4662,6 +4680,14 @@ footerView model =
                 , a [ href "https://github.com/apenugon/maraca", target "_blank" ] [ text "maraca CLI ↗" ]
                 , a [ href "https://github.com/apenugon/maraca-registry", target "_blank" ] [ text "Registry Source ↗" ]
                 , a [ href "https://github.com/anthropics/rattle", target "_blank" ] [ text "Rattle ↗" ]
+                , a
+                    [ class "footer-star"
+                    , href "https://github.com/apenugon/maraca"
+                    , target "_blank"
+                    , rel "noopener"
+                    , title "Star maraca on GitHub"
+                    ]
+                    [ text "★ Star maraca on GitHub ↗" ]
                 ]
             ]
         ]
