@@ -2295,6 +2295,13 @@ detailView model d =
                             , title ("Machine-readable Contracts Document (maraca-contracts-v1) for " ++ d.name ++ " v" ++ d.latest_version)
                             ]
                             [ text "Contracts JSON" ]
+                        , a
+                            [ class "btn-secondary-full"
+                            , href ("/api/v1/seeds/" ++ d.name ++ "/versions/" ++ d.latest_version ++ "/capabilities")
+                            , target "_blank"
+                            , title ("Machine-readable Capabilities Document (maraca-capabilities-v1) for " ++ d.name ++ " v" ++ d.latest_version)
+                            ]
+                            [ text "Capabilities JSON" ]
                         , a [ class "btn-secondary-full", href ("/api/v1/seeds/" ++ d.name ++ "/interface"), target "_blank" ]
                             [ text "Formal Interface JSON" ]
                         ]
@@ -3871,7 +3878,7 @@ Building with Rattle should not require a 4-hour Bazel bootstrap or blind trust 
 | **Proof-pinned reproducible lockfile (`maraca.lock`)** | Pins exact versions, tarball/Git commit SHA-256 digests, proof certificates (`proved`, `axioms`, `proof_holes`), and Stage-5 compiler SHA-256. Enforce zero drift in CI via `maraca lock --check`, `--locked`, and offline `--frozen`. |
 | **Zero-trust `[policy]` (`used_functional` default)** | Call-site contract auditing lets you adopt partially verified crates (e.g. async runtimes) safely whenever every function **your crate calls** has machine-checked AnTT contracts — or tighten to `full_functional` / `strict` with per-crate allowlists and vacuous-contract rejection. |
 | **Proof-Checked SemVer & second-kernel recheck** | `maraca diff --fail-on-weakening` and `maraca update` block upgrades that weaken `ensures`, strengthen `requires`, or add `unsafe`/`extern`. `maraca shake --recheck-core` independently rechecks theorems via `antt-core`. |
-| **Workspaces, MCP & AI Agent Swarms** | `[workspace]` monorepos, `maraca plan --json` parallel swarm waves, `maraca impact` reverse-DAG change analysis, `maraca tree --io` capability auditing, `maraca lemmas` (21,969-decl AnTT theorem search), built-in 14-tool MCP stdio server (`maraca mcp`), `maraca doctor`, `maraca inspect`, `maraca shake --brief`, `/llms.txt`, `/skill.md`, and `apenugon/maraca@main` GitHub Action. |
+| **Workspaces, MCP & AI Agent Swarms** | `[workspace]` monorepos, `maraca plan --json` parallel swarm waves, `maraca impact` reverse-DAG change analysis, `maraca tree --io` capability auditing, `maraca lemmas` (21,969-decl AnTT theorem search), built-in 15-tool MCP stdio server (`maraca mcp`), hosted 12-tool remote MCP (`https://maraca.dev/mcp` incl. `get_contracts` & `get_capabilities`), `maraca doctor`, `maraca inspect`, `maraca shake --brief`, `/llms.txt`, `/skill.md`, Stack Builder (`/#/builder`), and `apenugon/maraca@main` GitHub Action. |
 | **Sandboxed `Verified Together ✓` Registry + BYO Compiler** | Every upload to `maraca.dev` is re-proved in an isolated sandbox with its transitive closure and tagged with hardware benchmarks — or point `MARACA_RATTLE_DIR` at your own locally bootstrapped `anthropics/rattle` checkout for full trust independence. |
 """)
             ]
@@ -4294,7 +4301,7 @@ curl -fsSL "https://maraca.dev/api/v1/seeds/fin_money/contracts"          # late
 | `functions[]` | Per-`pub fn` declaration plus `requires` / `ensures` clauses, `strength` grade (`full_spec`, `bounds_only`, `vacuous`, or `none`), the grading `reason`, and `total` / `never_panics` / `unconfined` / `unsafe_fn` flags |
 | `spec_theorems[]` | Public `pub` declarations extracted from `specs/*.antt` (theorem/abbrev signatures your `ensures` clauses lean on) |
 
-The same document powers the hosted MCP tool **`get_contracts`** (`{"seed": "<name>", "version": "<optional>"}`), so agents and CI use one identical shape whether they call REST, MCP, or the CLI.
+The same document powers the hosted MCP tools **`get_contracts`** (`{"seed": "<name>", "version": "<optional>"}`) and **`get_capabilities`** (`{"seed": "<name>", "version": "<optional>"}`), so agents and CI use one identical shape whether they call REST, MCP, or the CLI. Per-version capabilities are also available at `GET /api/v1/seeds/:name/versions/:version/capabilities` (`maraca-capabilities-v1`).
 
 ### `maraca capabilities [path] [--json]`
 
@@ -4399,8 +4406,9 @@ maraca doctor
 
 ### Built for AI Coding Agents, Swarms & CI
 
-- **Built-in MCP Server (`maraca mcp`)** — Zero-dependency JSON-RPC 2.0 stdio server exposing 14 structured tools (`maraca_search`, `maraca_inspect`, `maraca_shake`, `maraca_audit`, `maraca_diff`, `maraca_plan`, `maraca_impact`, `maraca_tree`, `maraca_lemmas`, `maraca_doc`, `maraca_doctor`, `maraca_lock`, `maraca_check_advisories`, `maraca_verify_log`) directly to Claude Code, Cursor, Codex, and Antigravity.
-- **Contracts Documents & Capability Audits (`maraca capabilities`)** — `maraca capabilities [path] [--json]` prints every `#[unconfined]` IO entrypoint, `unsafe`/`extern` surface, and non-Rattle foreign file across the local crate and its dependencies without building (and `add`/`update` warn on capability gains); per-version contracts & capability counts ship over REST at `GET /api/v1/seeds/:name/versions/:version/contracts` (`maraca-contracts-v1`) and as the hosted MCP tool `get_contracts`.
+- **Built-in MCP Server (`maraca mcp`)** — Zero-dependency JSON-RPC 2.0 stdio server exposing 15 structured tools (`maraca_search`, `maraca_inspect`, `maraca_shake`, `maraca_audit`, `maraca_diff`, `maraca_plan`, `maraca_impact`, `maraca_tree`, `maraca_lemmas`, `maraca_doc`, `maraca_doctor`, `maraca_lock`, `maraca_check_advisories`, `maraca_verify_log`, `maraca_capabilities`) directly to Claude Code, Cursor, Codex, and Antigravity.
+- **Hosted Remote MCP (12 tools)** — Zero-auth Streamable HTTP server at `https://maraca.dev/mcp` exposing 12 read-only tools (`maraca_search_seeds`, `maraca_get_seed`, `maraca_get_score`, `maraca_rankings`, `maraca_get_interface`, `maraca_list_toolchains`, `maraca_verify_log`, `check_advisories`, `rewrite_list_targets`, `rewrite_get_target`, `get_contracts`, `get_capabilities`). Try the Interactive Stack Builder at [/#/builder](/#/builder) for multi-package dependency planning.
+- **Contracts Documents & Capability Audits (`maraca capabilities`)** — `maraca capabilities [path] [--json]` prints every `#[unconfined]` IO entrypoint, `unsafe`/`extern` surface, and non-Rattle foreign file across the local crate and its dependencies without building (and `add`/`update` warn on capability gains); per-version contracts & capability counts ship over REST at `GET /api/v1/seeds/:name/versions/:version/contracts` (`maraca-contracts-v1`) and per-version capabilities at `GET /api/v1/seeds/:name/versions/:version/capabilities` (`maraca-capabilities-v1`), available via REST, the hosted MCP tool `get_contracts`, and `maraca capabilities`.
 - **Instant AnTT Theorem Search (`maraca lemmas`)** — Indexes 21,969+ exported AnTT lemmas across `std.*`, `native.*`, `Rattle.core.*`, `Rattle.std.*`, and workspace deps in `<0.1s` with copy-pasteable `from … use …` imports.
 - **Dependency I/O Auditing & Impact Analysis (`maraca tree --io`, `maraca impact`)** — Inspect transitive `#[unconfined]`/`unsafe`/`extern` capability surfaces and compute exact downstream re-verification plans for monorepo edits.
 - **Parallel Swarm Waves (`maraca plan --json`)** — Computes level-order topological waves for `[workspace]` repositories so multi-agent swarms can prove and test independent crates concurrently.
