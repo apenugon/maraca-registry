@@ -2063,6 +2063,42 @@ detailView model d =
                         [ h1 [ class "pkg-banner-name" ] [ text d.name ]
                         , span [ class "pkg-banner-ver" ] [ text d.latest_version ]
                         , kindPill d.kind
+                        , if List.length d.versions >= 2 then
+                            let
+                                versionsNewest =
+                                    List.reverse d.versions
+
+                                prevV =
+                                    List.drop 1 versionsNewest |> List.head
+
+                                latestV =
+                                    List.head versionsNewest
+
+                                diffLabel =
+                                    case ( prevV, latestV ) of
+                                        ( Just p, Just l ) ->
+                                            "Diff v" ++ p.version ++ " → v" ++ l.version
+
+                                        _ ->
+                                            ""
+                            in
+                            button
+                                [ class "banner-diff-btn"
+                                , type_ "button"
+                                , title "Compare the two most recent versions"
+                                , onClick
+                                    (case ( prevV, latestV ) of
+                                        ( Just p, Just l ) ->
+                                            RunVersionDiff d.name p.version l.version
+
+                                        _ ->
+                                            NoOp
+                                    )
+                                ]
+                                [ text diffLabel ]
+
+                          else
+                            text ""
                         , case latest of
                             Just lv ->
                                 let

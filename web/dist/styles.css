@@ -1100,6 +1100,33 @@ a:hover {
   border-radius: 4px;
 }
 
+.banner-diff-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  background: var(--gold);
+  color: var(--gold-ink);
+  font-size: 13px;
+  font-weight: 700;
+  font-family: var(--sans);
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+  white-space: nowrap;
+  margin-left: 2px;
+}
+
+.banner-diff-btn:hover {
+  background: var(--gold-hover);
+}
+
+.banner-diff-btn:active {
+  background: var(--gold-hover);
+  opacity: 0.9;
+}
+
 .pkg-banner-desc {
   margin: 8px 0 0;
   font-size: 15px;
@@ -2616,6 +2643,10 @@ a:hover {
   }
   .pkg-banner-ver {
     font-size: 14px;
+  }
+  .banner-diff-btn {
+    font-size: 12px;
+    padding: 4px 10px;
   }
   .pkg-banner-desc {
     font-size: 14px;

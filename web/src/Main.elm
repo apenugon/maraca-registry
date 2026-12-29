@@ -1086,7 +1086,8 @@ readyUpdate key msg data =
         RunVersionDiff seedName fromV toV ->
             ( Ready key
                 { data
-                    | diffFrom = fromV
+                    | detailTab = TabVersions
+                    , diffFrom = fromV
                     , diffTo = toV
                     , versionDiff = DiffLoading fromV toV
                 }

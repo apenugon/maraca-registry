@@ -2719,7 +2719,7 @@ var _VirtualDom_mapEventTuple = F2(function(func, tuple)
 var _VirtualDom_mapEventRecord = F2(function(func, record)
 {
 	return {
-		F: func(record.F),
+		G: func(record.G),
 		aS: record.aS,
 		aL: record.aL
 	}
@@ -2989,7 +2989,7 @@ function _VirtualDom_makeCallback(eventNode, initialHandler)
 		// 3 = Custom
 
 		var value = result.a;
-		var message = !tag ? value : tag < 3 ? value.a : value.F;
+		var message = !tag ? value : tag < 3 ? value.a : value.G;
 		var stopPropagation = tag == 1 ? value.b : tag == 3 && value.aS;
 		var currentEventNode = (
 			stopPropagation && event.stopPropagation(),
@@ -5788,7 +5788,7 @@ var $author$project$Main$emptyData = function (route) {
 		as: '',
 		aE: false,
 		aZ: '',
-		I: false,
+		J: false,
 		cs: _List_Nil,
 		ad: '',
 		ct: _List_Nil,
@@ -5801,7 +5801,7 @@ var $author$project$Main$emptyData = function (route) {
 		a5: '',
 		au: $elm$core$Maybe$Nothing,
 		av: $elm$core$Maybe$Nothing,
-		J: 0,
+		F: 0,
 		t: '',
 		u: '',
 		bd: $elm$core$Maybe$Nothing,
@@ -9467,7 +9467,7 @@ var $author$project$Main$init = F3(
 			return _Utils_update(
 				d,
 				{
-					J: $author$project$Main$currentTab(url),
+					F: $author$project$Main$currentTab(url),
 					t: A2($author$project$Main$paramValueOf, url, 'from'),
 					u: A2($author$project$Main$paramValueOf, url, 'to'),
 					q: maybeSession,
@@ -10237,11 +10237,11 @@ var $author$project$Main$readyUpdate = F3(
 						_Utils_update(
 							data,
 							{
-								I: false,
+								J: false,
 								ad: keepBuilderQuery,
 								at: !$elm$core$List$isEmpty(data.ap),
 								s: $author$project$Main$builderSelectedFor(route),
-								J: nextTab,
+								F: nextTab,
 								t: nextDiffFrom,
 								u: nextDiffTo,
 								j: route,
@@ -10315,11 +10315,11 @@ var $author$project$Main$readyUpdate = F3(
 						_Utils_update(
 							data,
 							{
-								I: false,
+								J: false,
 								ad: '',
 								at: !$elm$core$List$isEmpty(data.ap),
 								s: $author$project$Main$builderSelectedFor(route),
-								J: 0,
+								F: 0,
 								o: $elm$core$Maybe$Nothing,
 								e: keepQuery,
 								j: route,
@@ -10461,7 +10461,7 @@ var $author$project$Main$readyUpdate = F3(
 									N: $author$project$Types$Loaded(detail),
 									aA: false,
 									C: function () {
-										var _v13 = data.J;
+										var _v13 = data.F;
 										if (_v13 === 4) {
 											return (fromV !== '') ? A2($author$project$Types$DiffLoading, fromV, toV) : $author$project$Types$DiffIdle;
 										} else {
@@ -10470,7 +10470,7 @@ var $author$project$Main$readyUpdate = F3(
 									}()
 								})),
 						function () {
-							var _v14 = data.J;
+							var _v14 = data.F;
 							if (_v14 === 4) {
 								return (fromV !== '') ? A4($author$project$Api$fetchVersionDiff, detail.bs, fromV, toV, $author$project$Types$GotVersionDiff) : $elm$core$Platform$Cmd$none;
 							} else {
@@ -10793,7 +10793,7 @@ var $author$project$Main$readyUpdate = F3(
 						key,
 						_Utils_update(
 							data,
-							{I: false, s: nextSelected})),
+							{J: false, s: nextSelected})),
 					A2(
 						$elm$browser$Browser$Navigation$replaceUrl,
 						key,
@@ -10808,7 +10808,7 @@ var $author$project$Main$readyUpdate = F3(
 						key,
 						_Utils_update(
 							data,
-							{I: false, s: merged})),
+							{J: false, s: merged})),
 					A2(
 						$elm$browser$Browser$Navigation$replaceUrl,
 						key,
@@ -10830,7 +10830,7 @@ var $author$project$Main$readyUpdate = F3(
 						key,
 						_Utils_update(
 							data,
-							{I: false, s: _List_Nil})),
+							{J: false, s: _List_Nil})),
 					A2(
 						$elm$browser$Browser$Navigation$replaceUrl,
 						key,
@@ -10843,7 +10843,7 @@ var $author$project$Main$readyUpdate = F3(
 						key,
 						_Utils_update(
 							data,
-							{I: true})),
+							{J: true})),
 					$author$project$Main$copyToClipboard(shareUrl));
 			case 13:
 				var q = msg.a;
@@ -10977,7 +10977,7 @@ var $author$project$Main$readyUpdate = F3(
 						key,
 						_Utils_update(
 							data,
-							{J: tab, C: nextDiffState})),
+							{F: tab, C: nextDiffState})),
 					autoDiffCmd);
 			case 21:
 				return _Utils_Tuple2(
@@ -11019,6 +11019,7 @@ var $author$project$Main$readyUpdate = F3(
 						_Utils_update(
 							data,
 							{
+								F: 4,
 								t: fromV,
 								u: toV,
 								C: A2($author$project$Types$DiffLoading, fromV, toV)
@@ -14643,7 +14644,7 @@ var $author$project$Views$builderView = function (model) {
 												_List_fromArray(
 													[
 														$elm$html$Html$text(
-														model.I ? 'Share URL copied ✓' : 'Copy Share URL')
+														model.J ? 'Share URL copied ✓' : 'Copy Share URL')
 													])),
 												A2(
 												$elm$html$Html$span,
@@ -15541,6 +15542,11 @@ var $author$project$Views$craterView = function (model) {
 			}()
 			]));
 };
+var $author$project$Types$NoOp = {$: 0};
+var $author$project$Types$RunVersionDiff = F3(
+	function (a, b, c) {
+		return {$: 60, a: a, b: b, c: c};
+	});
 var $author$project$Views$advisoryBanner = function (advs) {
 	return $elm$core$List$isEmpty(advs) ? $elm$html$Html$text('') : A2(
 		$elm$html$Html$div,
@@ -16465,6 +16471,27 @@ var $author$project$Views$dependenciesPanel = F2(
 				]));
 	});
 var $elm$html$Html$dl = _VirtualDom_node('dl');
+var $elm$core$List$drop = F2(
+	function (n, list) {
+		drop:
+		while (true) {
+			if (n <= 0) {
+				return list;
+			} else {
+				if (!list.b) {
+					return list;
+				} else {
+					var x = list.a;
+					var xs = list.b;
+					var $temp$n = n - 1,
+						$temp$list = xs;
+					n = $temp$n;
+					list = $temp$list;
+					continue drop;
+				}
+			}
+		}
+	});
 var $author$project$Views$formatBytes = function (b) {
 	return (_Utils_cmp(b, (1024 * 1024) * 1024) > -1) ? ($author$project$Views$trimFloat(((b / 1024) / 1024) / 1024) + ' GB') : ((_Utils_cmp(b, 1024 * 1024) > -1) ? ($author$project$Views$trimFloat((b / 1024) / 1024) + ' MB') : ((b >= 1024) ? ($author$project$Views$trimFloat(b / 1024) + ' KB') : ($elm$core$String$fromInt(b) + ' B')));
 };
@@ -17701,27 +17728,6 @@ var $author$project$Views$provenSummaryCard = function (iface) {
 };
 var $elm$core$String$lines = _String_lines;
 var $elm$html$Html$blockquote = _VirtualDom_node('blockquote');
-var $elm$core$List$drop = F2(
-	function (n, list) {
-		drop:
-		while (true) {
-			if (n <= 0) {
-				return list;
-			} else {
-				if (!list.b) {
-					return list;
-				} else {
-					var x = list.a;
-					var xs = list.b;
-					var $temp$n = n - 1,
-						$temp$list = xs;
-					n = $temp$n;
-					list = $temp$list;
-					continue drop;
-				}
-			}
-		}
-	});
 var $author$project$Views$isTableSeparator = function (s) {
 	return A2($elm$core$String$contains, '-', s) && (A2($elm$core$String$contains, '|', s) && A2(
 		$elm$core$String$all,
@@ -18435,10 +18441,6 @@ var $author$project$Views$tabBtn = F3(
 				[
 					$elm$html$Html$text(label)
 				]));
-	});
-var $author$project$Types$RunVersionDiff = F3(
-	function (a, b, c) {
-		return {$: 60, a: a, b: b, c: c};
 	});
 var $author$project$Types$DiffFromChanged = function (a) {
 	return {$: 58, a: a};
@@ -19491,14 +19493,57 @@ var $author$project$Views$detailView = F2(
 														])),
 													$author$project$Views$kindPill(d.ax),
 													function () {
+													if ($elm$core$List$length(d.b2) >= 2) {
+														var versionsNewest = $elm$core$List$reverse(d.b2);
+														var prevV = $elm$core$List$head(
+															A2($elm$core$List$drop, 1, versionsNewest));
+														var latestV = $elm$core$List$head(versionsNewest);
+														var diffLabel = function () {
+															var _v1 = _Utils_Tuple2(prevV, latestV);
+															if ((!_v1.a.$) && (!_v1.b.$)) {
+																var p = _v1.a.a;
+																var l = _v1.b.a;
+																return 'Diff v' + (p.b0 + (' → v' + l.b0));
+															} else {
+																return '';
+															}
+														}();
+														return A2(
+															$elm$html$Html$button,
+															_List_fromArray(
+																[
+																	$elm$html$Html$Attributes$class('banner-diff-btn'),
+																	$elm$html$Html$Attributes$type_('button'),
+																	$elm$html$Html$Attributes$title('Compare the two most recent versions'),
+																	$elm$html$Html$Events$onClick(
+																	function () {
+																		var _v0 = _Utils_Tuple2(prevV, latestV);
+																		if ((!_v0.a.$) && (!_v0.b.$)) {
+																			var p = _v0.a.a;
+																			var l = _v0.b.a;
+																			return A3($author$project$Types$RunVersionDiff, d.bs, p.b0, l.b0);
+																		} else {
+																			return $author$project$Types$NoOp;
+																		}
+																	}())
+																]),
+															_List_fromArray(
+																[
+																	$elm$html$Html$text(diffLabel)
+																]));
+													} else {
+														return $elm$html$Html$text('');
+													}
+												}(),
+													function () {
 													if (!latest.$) {
 														var lv = latest.a;
 														var closureSuffix = (d.cC.b$ && ($elm$core$List$length(d.cC.cA) > 1)) ? (' · ' + ($elm$core$String$fromInt(
 															$elm$core$List$length(d.cC.cA)) + ' pkgs')) : '';
 														var axSuffix = (!d.cC.bW) ? '' : (' · ' + ($elm$core$String$fromInt(d.cC.bW) + ' axioms'));
-														var _v1 = A3($author$project$Views$bannerTierMeta, lv.b_.ay, lv.b_.V, lv.b_.ag);
-														var bCls = _v1.a;
-														var bLabel = _v1.b;
+														var _v3 = A3($author$project$Views$bannerTierMeta, lv.b_.ay, lv.b_.V, lv.b_.ag);
+														var bCls = _v3.a;
+														var bLabel = _v3.b;
 														return A2(
 															$elm$html$Html$span,
 															_List_fromArray(
@@ -19526,9 +19571,9 @@ var $author$project$Views$detailView = F2(
 													}
 												}(),
 													function () {
-													var _v2 = d.W;
-													if (!_v2.$) {
-														var sc = _v2.a;
+													var _v4 = d.W;
+													if (!_v4.$) {
+														var sc = _v4.a;
 														return A2(
 															$elm$html$Html$span,
 															_List_fromArray(
@@ -19589,22 +19634,22 @@ var $author$project$Views$detailView = F2(
 								]),
 							_List_fromArray(
 								[
-									A3($author$project$Views$tabBtn, model.J, 0, 'Readme'),
-									A3($author$project$Views$tabBtn, model.J, 1, 'Proofs & Verification'),
+									A3($author$project$Views$tabBtn, model.F, 0, 'Readme'),
+									A3($author$project$Views$tabBtn, model.F, 1, 'Proofs & Verification'),
 									A3(
 									$author$project$Views$tabBtn,
-									model.J,
+									model.F,
 									2,
 									'Benchmarks (' + ($elm$core$String$fromInt(
 										$elm$core$List$length(model.ai)) + ')')),
 									A3(
 									$author$project$Views$tabBtn,
-									model.J,
+									model.F,
 									3,
 									'Dependencies (' + ($elm$core$String$fromInt(depsCount) + ')')),
 									A3(
 									$author$project$Views$tabBtn,
-									model.J,
+									model.F,
 									4,
 									'Versions (' + ($elm$core$String$fromInt(
 										$elm$core$List$length(d.b2)) + ')'))
@@ -19627,8 +19672,8 @@ var $author$project$Views$detailView = F2(
 							_List_fromArray(
 								[
 									function () {
-									var _v3 = model.J;
-									switch (_v3) {
+									var _v5 = model.F;
+									switch (_v5) {
 										case 0:
 											return A2(
 												$elm$html$Html$div,
@@ -19644,18 +19689,18 @@ var $author$project$Views$detailView = F2(
 														}
 													}(),
 														function () {
-														var _v5 = model.aj;
-														if (!_v5.$) {
-															var iface = _v5.a;
+														var _v7 = model.aj;
+														if (!_v7.$) {
+															var iface = _v7.a;
 															return _Utils_eq(iface.bs, d.bs) ? $author$project$Views$provenSummaryCard(iface) : $elm$html$Html$text('');
 														} else {
 															return $elm$html$Html$text('');
 														}
 													}(),
 														function () {
-														var _v6 = model.ai;
-														if (_v6.b) {
-															var firstRun = _v6.a;
+														var _v8 = model.ai;
+														if (_v8.b) {
+															var firstRun = _v8.a;
 															return $author$project$Views$benchHighlightStrip(firstRun);
 														} else {
 															return $elm$html$Html$text('');
@@ -19836,14 +19881,14 @@ var $author$project$Views$detailView = F2(
 												]))
 										])),
 									function () {
-									var _v8 = d.W;
-									if (!_v8.$) {
-										var sc = _v8.a;
+									var _v10 = d.W;
+									if (!_v10.$) {
+										var sc = _v10.a;
 										return $author$project$Views$scoreBreakdownSideCard(sc);
 									} else {
-										var _v9 = model.ak;
-										if (!_v9.$) {
-											var sc = _v9.a;
+										var _v11 = model.ak;
+										if (!_v11.$) {
+											var sc = _v11.a;
 											return _Utils_eq(sc.aO, d.bs) ? $author$project$Views$scoreBreakdownSideCard(sc) : $elm$html$Html$text('');
 										} else {
 											return $elm$html$Html$text('');
