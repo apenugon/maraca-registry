@@ -11,7 +11,7 @@ use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde_json::json;
 
-use crate::models::{Seed, SeedDetail, WorldTargetRecord};
+use crate::models::{SecurityAdvisory, Seed, SeedDetail, WorldTargetRecord};
 use crate::target_contracts::contract_for_target;
 use crate::ApiState;
 
@@ -264,6 +264,7 @@ pub async fn maraca_sitemap_xml(State(state): State<S>) -> Response {
         ("https://maraca.dev/toolchains", "0.8", "weekly"),
         ("https://maraca.dev/log", "0.7", "hourly"),
         ("https://maraca.dev/docs", "0.8", "weekly"),
+        ("https://maraca.dev/compare", "0.8", "weekly"),
         ("https://maraca.dev/llms.txt", "0.7", "daily"),
         ("https://maraca.dev/llms-full.txt", "0.7", "daily"),
         ("https://maraca.dev/skill.md", "0.7", "weekly"),
@@ -1373,17 +1374,114 @@ pub async fn world_target_page(
 
 /// Dedicated SEO/GEO landing page (`/why` and `/compare`) highlighting Maraca's
 /// verified build system, 8-tier proof grading, and AI-agent MCP workflow.
-pub async fn maraca_why_page(State(state): State<S>) -> Response {
+/// Live, DB-derived ecosystem counters rendered on `/why` (which also serves
+/// `/compare`). Every number is read from SQLite per request so the page can
+/// never advertise a stale hardcoded snapshot.
+struct WhyStats {
+    total_seeds: usize,
+    full_spec: usize,
+    zero_sorry: usize,
+    couplet_audited: usize,
+    total_downloads: u64,
+    active_advisories: usize,
+    total_advisories: usize,
+}
+
+fn why_stats(state: &S) -> WhyStats {
     let seeds = state.storage.list_all_seeds().unwrap_or_default();
-    let total_seeds = seeds.len();
     let full_spec = seeds
         .iter()
         .filter(|s| proof_tier_display(s).0 == "full_spec")
         .count();
-    let total_dl = state.storage.total_downloads().unwrap_or(0);
-    let title = "Why Maraca? — Formally Verified Build System & Rattle Registry | maraca.dev";
+    let zero_sorry = seeds
+        .iter()
+        .filter(|s| {
+            s.versions
+                .last()
+                .map(|v| v.verification.proved && v.verification.axioms == 0)
+                .unwrap_or(false)
+        })
+        .count();
+    let couplet_audited = seeds
+        .iter()
+        .filter(|s| {
+            s.versions
+                .last()
+                .map(|v| v.verification.couplet_checked_fns > 0)
+                .unwrap_or(false)
+        })
+        .count();
+    WhyStats {
+        total_seeds: seeds.len(),
+        full_spec,
+        zero_sorry,
+        couplet_audited,
+        total_downloads: state.storage.total_downloads().unwrap_or(0),
+        active_advisories: state.storage.count_active_advisories().unwrap_or(0),
+        total_advisories: state
+            .storage
+            .count_advisories(None, None, None)
+            .unwrap_or(0),
+    }
+}
+
+/// Thousands-separated live counter, e.g. `3,505`.
+fn thousands(n: usize) -> String {
+    let digits = n.to_string();
+    let bytes = digits.as_bytes();
+    let first = digits.len() % 3;
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
+    for (i, b) in bytes.iter().enumerate() {
+        if i > 0 && i % 3 == first {
+            out.push(',');
+        }
+        out.push(*b as char);
+    }
+    out
+}
+
+/// Five most recent active advisories as crawlable SSR list items.
+fn advisory_list_html(state: &S) -> String {
+    let recent: Vec<SecurityAdvisory> = state
+        .storage
+        .list_advisories(None, None, Some("active"), 5)
+        .unwrap_or_default();
+    if recent.is_empty() {
+        return "<li>No open advisories right now — every published seed is clear.</li>".to_string();
+    }
+    recent
+        .iter()
+        .map(|a| {
+            format!(
+                "<li><a href=\"https://maraca.dev/api/v1/advisories/{id}\"><code>{id}</code></a> \
+                 <strong>{sev}</strong> — <a href=\"/seeds/{seed}\">{seed}</a> \
+                 (affected <code>{aff}</code>, patched <code>{fix}</code>) — {sum}</li>",
+                id = esc_html(&a.id),
+                sev = esc_html(&a.severity),
+                seed = esc_html(&a.seed_name),
+                aff = esc_html(&a.affected_versions),
+                fix = esc_html(a.patched_versions.as_deref().unwrap_or("none yet")),
+                sum = esc_html(&a.summary),
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("")
+}
+
+pub async fn maraca_why_page(State(state): State<S>) -> Response {
+    let stats = why_stats(&state);
+    let seeds_fmt = thousands(stats.total_seeds);
+    let full_spec_fmt = thousands(stats.full_spec);
+    let zero_sorry_fmt = thousands(stats.zero_sorry);
+    let couplet_fmt = thousands(stats.couplet_audited);
+    let downloads_fmt = thousands(stats.total_downloads as usize);
+    let active_advisories = stats.active_advisories;
+    let total_advisories = stats.total_advisories;
+    let advisory_items = advisory_list_html(&state);
+
+    let title = "Why Maraca? — Formally Verified Build System, Rattle Registry & OSV Security Advisories | maraca.dev";
     let desc = format!(
-        "Why build Rattle software with Maraca ({total_seeds} verified packages, {full_spec} full_spec, {total_dl} downloads): zero-Bazel native driver, formally proved build planner, exact 8-tier spec grading, proof mutation testing, Ed25519 transparency log, and remote MCP server."
+        "Why build Rattle software with Maraca ({seeds_fmt} verified seeds, {full_spec_fmt} full_spec, {zero_sorry_fmt} zero-sorry proved, {couplet_fmt} Couplet-audited, {downloads_fmt} downloads, {active_advisories} active OSV 1.6.0 Security Advisories): zero-Bazel native driver, formally proved build planner, exact 8-tier spec grading, proof mutation testing, Ed25519 transparency log, native Linux/macOS/Windows CLI, built-in cargo-rattle index, and a remote MCP server."
     );
     let canonical = "https://maraca.dev/why";
     let ld = json!({
@@ -1391,8 +1489,25 @@ pub async fn maraca_why_page(State(state): State<S>) -> Response {
         "@type": "TechArticle",
         "headline": title,
         "url": canonical,
+        "sameAs": ["https://maraca.dev/compare"],
         "description": desc,
-        "about": ["Rattle programming language", "AnTT proof assistant", "Formal verification", "Package manager"]
+        "about": [
+            "Rattle programming language",
+            "AnTT proof assistant",
+            "Formal verification",
+            "Package manager",
+            "OSV 1.6.0 security advisories"
+        ],
+        "hasPart": {
+            "@type": "Dataset",
+            "name": "maraca.dev Security Advisories (OSV 1.6.0 compatible)",
+            "url": "https://maraca.dev/api/v1/advisories",
+            "sameAs": "https://osv.dev/",
+            "variableMeasured": [
+                { "@type": "PropertyValue", "name": "active advisories", "value": active_advisories },
+                { "@type": "PropertyValue", "name": "total advisories", "value": total_advisories }
+            ]
+        }
     });
     let body = format!(
         "<!DOCTYPE html>\n\
@@ -1414,16 +1529,33 @@ pub async fn maraca_why_page(State(state): State<S>) -> Response {
          <body style=\"background:#faf8f4;color:#181816;margin:0;font-family:system-ui,-apple-system,sans-serif;line-height:1.6\">\n\
            <main style=\"max-width:920px;margin:0 auto;padding:2rem 1.25rem 4rem\">\n\
              <nav style=\"margin-bottom:1.25rem;font-size:.94rem\">\n\
-               <a href=\"/\" style=\"color:#1d3c27;font-weight:700;text-decoration:none\">← maraca.dev ({total_seeds} packages)</a>\n\
+               <a href=\"/\" style=\"color:#1d3c27;font-weight:700;text-decoration:none\">← maraca.dev ({seeds_fmt} packages)</a>\n\
                &nbsp;·&nbsp;<a href=\"/seeds\" style=\"color:#374151;text-decoration:none\">Seeds</a>\n\
                &nbsp;·&nbsp;<a href=\"/toolchains\" style=\"color:#374151;text-decoration:none\">Toolchains</a>\n\
                &nbsp;·&nbsp;<a href=\"/docs\" style=\"color:#374151;text-decoration:none\">Docs</a>\n\
+               &nbsp;·&nbsp;<a href=\"/compare\" style=\"color:#374151;text-decoration:none\">Compare</a>\n\
                &nbsp;·&nbsp;<a href=\"/mcp\" style=\"color:#374151;text-decoration:none\">Remote MCP</a>\n\
+               &nbsp;·&nbsp;<a href=\"/api/v1/advisories\" style=\"color:#374151;text-decoration:none\">Advisories ({active_advisories} active)</a>\n\
              </nav>\n\
              <article style=\"background:#fff;border:1px solid #e5e2dc;border-radius:14px;padding:2rem\">\n\
                <h1 style=\"margin-top:0;font-size:2rem\">Why Maraca for Rattle + AnTT?</h1>\n\
                <p style=\"font-size:1.05rem;color:#3f3f3c\">{desc_esc}</p>\n\
-               <pre style=\"background:#181816;color:#faf8f4;padding:1rem;border-radius:8px;overflow-x:auto\">curl -fsSL https://maraca.dev/install.sh | sh\n# or on macOS / Linux via Homebrew:\nbrew install apenugon/tap/maraca</pre>\n\
+               <p style=\"font-size:1.05rem;color:#3f3f3c\">{desc_esc}</p>\n\
+               <p style=\"margin-top:1rem\">Shopping for a Rattle build or package workflow? This same page, with these same live numbers, also serves as <a href=\"/compare\"><code>/compare</code></a>.</p>\n\
+               <h2 style=\"margin-top:2rem\">Native CLI on Linux, macOS, and Windows x86-64</h2>\n\
+               <p>Each platform below downloads a prebuilt, dependency-free <code>maraca</code> binary — no Bazel, no MSVC, no Rust toolchain. Windows is a first-class native x86-64 build, not a WSL or cross-compile shim:</p>\n\
+               <pre style=\"background:#181816;color:#faf8f4;padding:1rem;border-radius:8px;overflow-x:auto\"># Linux x86-64 (musl — runs on any distro):\ncurl -fsSL https://maraca.dev/install.sh | sh\n\n# macOS Apple Silicon (arm64) via Homebrew:\nbrew install apenugon/tap/maraca\n\n# Windows x86-64 (PowerShell 5.1+ or 7+):\nirm https://maraca.dev/install.ps1 | iex</pre>\n\
+               <p style=\"font-size:.94rem;color:#3f3f3c\">The Windows <code>install.ps1</code> pulls the same pinned release and verifies the same SHA-256 digest as the Linux and macOS installers.</p>\n\
+               <h2 style=\"margin-top:2rem\">Security Advisories (OSV 1.6.0 compatible)</h2>\n\
+               <p>maraca.dev publishes <strong>{active_advisories} active</strong> / <strong>{total_advisories} total</strong> Security Advisories in the OSV 1.6.0 shape, so OSV-aware scanners and coding agents read them with no custom adapter. One live feed backs the web UI, the REST API, the CLI, and the remote MCP server:</p>\n\
+               <pre style=\"background:#181816;color:#faf8f4;padding:1rem;border-radius:8px;overflow-x:auto\"># Web UI:  https://maraca.dev/#/advisories\n\n# JSON API (filters: ?seed= &amp;severity= &amp;status=active|withdrawn|all):\ncurl -fsSL \"https://maraca.dev/api/v1/advisories?seed=&lt;seed&gt;\"\n\n# CLI: local policy audit plus live advisory check:\nmaraca audit --online\n\n# MCP tool (remote, no auth):  check_advisories {{ \"seed\": \"&lt;seed&gt;\" }}</pre>\n\
+               <p style=\"margin-top:1rem\">Most recent active advisories:</p>\n\
+               <ul style=\"font-size:.94rem\">\n\
+               {advisory_items}\n\
+               </ul>\n\
+               <h2 style=\"margin-top:2rem\">Keep your own <code>cargo rattle</code> workflow</h2>\n\
+               <p>You do not have to adopt the maraca CLI. maraca.dev is a built-in <code>cargo-rattle</code> index (RFC 0000), so the upstream community tool resolves and audits verified seeds natively:</p>\n\
+               <pre style=\"background:#181816;color:#faf8f4;padding:1rem;border-radius:8px;overflow-x:auto\"># .rattle/config.toml (or ~/.rattle/config.toml):\nregistry.default = \"maraca\"\n\n# ...or pass the flag explicitly:\ncargo rattle search --index maraca &lt;query&gt;\ncargo rattle add &lt;name&gt; --index maraca\ncargo rattle add maraca.dev/seeds/&lt;name&gt; --index maraca\ncargo rattle audit --index maraca\n\n# Index root: https://maraca.dev/rattle-index/</pre>\n\
                <h2 style=\"margin-top:2rem\">What Sets Maraca Apart</h2>\n\
                <div style=\"overflow-x:auto\">\n\
                <table style=\"width:100%;border-collapse:collapse;font-size:.93rem\">\n\
@@ -1433,6 +1565,9 @@ pub async fn maraca_why_page(State(state): State<S>) -> Response {
                    <th style=\"padding:.65rem\">Traditional Unverified Build / Git Pins</th>\n\
                  </tr></thead>\n\
                  <tbody>\n\
+                   <tr style=\"border-bottom:1px solid #ece9e3\"><td style=\"padding:.65rem;font-weight:600\">Security Advisories</td><td style=\"padding:.65rem\">OSV 1.6.0-compatible feed per seed — <a href=\"/#/advisories\">web UI</a>, <code>/api/v1/advisories</code>, <code>maraca audit --online</code>, and MCP <code>check_advisories</code> ({active_advisories} active, {total_advisories} total)</td><td style=\"padding:.65rem\">CVEs and changelogs with no machine-readable per-package feed</td></tr>\n\
+                   <tr style=\"border-bottom:1px solid #ece9e3\"><td style=\"padding:.65rem;font-weight:600\">Cross-Platform CLI</td><td style=\"padding:.65rem\">Native prebuilt binaries for Linux x86-64 (musl), macOS Apple Silicon, and Windows x86-64 (<code>irm https://maraca.dev/install.ps1 | iex</code>) with zero external dependencies</td><td style=\"padding:.65rem\">Build from source, or a WSL / cross-compile workaround for Windows</td></tr>\n\
+                   <tr style=\"border-bottom:1px solid #ece9e3\"><td style=\"padding:.65rem;font-weight:600\">Upstream Interop</td><td style=\"padding:.65rem\">Built-in <code>cargo rattle</code> index (<code>registry.default = \"maraca\"</code> or <code>--index maraca</code> &rarr; <code>https://maraca.dev/rattle-index/</code>)</td><td style=\"padding:.65rem\">One vendor's package manager only</td></tr>\n\
                    <tr style=\"border-bottom:1px solid #ece9e3\"><td style=\"padding:.65rem;font-weight:600\">Verified Build Driver</td><td style=\"padding:.65rem\">Zero-Bazel native driver backed by a formally proved Rattle/AnTT build planner ELF (<code>0</code> axioms, <code>0</code> holes)</td><td style=\"padding:.65rem\">Unverified Bazel rules and hand-maintained build graphs</td></tr>\n\
                    <tr style=\"border-bottom:1px solid #ece9e3\"><td style=\"padding:.65rem;font-weight:600\">Spec-Strength Grading</td><td style=\"padding:.65rem\">Exact 8-tier proof provenance (<code>Full Spec</code>, <code>Proof Root</code>, <code>Partial Spec</code>, <code>Total &amp; Safe</code>, <code>Memory Safe</code>) — never hides weak contracts behind a generic badge</td><td style=\"padding:.65rem\">No visibility into vacuous <code>⊤</code> or bounds-only specs</td></tr>\n\
                    <tr style=\"border-bottom:1px solid #ece9e3\"><td style=\"padding:.65rem;font-weight:600\">Proof Mutation Testing</td><td style=\"padding:.65rem\">Built-in CLI (<code>maraca audit --mutate</code>) and server-side mutant kill verification to reject tautological specs</td><td style=\"padding:.65rem\">Manual review only</td></tr>\n\
@@ -1440,13 +1575,14 @@ pub async fn maraca_why_page(State(state): State<S>) -> Response {
                    <tr style=\"border-bottom:1px solid #ece9e3\"><td style=\"padding:.65rem;font-weight:600\">Compiler &amp; Closure Pinning</td><td style=\"padding:.65rem\">Proof-pinned <code>maraca.lock</code>, <code>Verified Together</code> transitive compiler SHA-256 checks, and Ed25519 RFC 6962 transparency log (<code>maraca verify-log</code>)</td><td style=\"padding:.65rem\">Ad-hoc commit hashes without transitive proof-closure checks</td></tr>\n\
                    <tr style=\"border-bottom:1px solid #ece9e3\"><td style=\"padding:.65rem;font-weight:600\">Secretless CI &amp; OIDC</td><td style=\"padding:.65rem\">One-line GitHub Action (<code>uses: apenugon/maraca@main</code>) with <code>shake</code>, <code>audit</code>, mutation testing, and secretless OIDC <code>publish: true</code></td><td style=\"padding:.65rem\">Custom container pipelines and static API keys</td></tr>\n\
                    <tr style=\"border-bottom:1px solid #ece9e3\"><td style=\"padding:.65rem;font-weight:600\">AI Agent &amp; Swarm Native</td><td style=\"padding:.65rem\">Official MCP Registry (<code>dev.maraca/registry</code>), remote Streamable HTTP <code>https://maraca.dev/mcp</code>, local <code>maraca mcp</code> (12 tools), and <code>maraca lemmas</code> (21,969+ AnTT declarations)</td><td style=\"padding:.65rem\">Raw source scraping and manual grep</td></tr>\n\
-                   <tr><td style=\"padding:.65rem;font-weight:600\">Ecosystem Catalog</td><td style=\"padding:.65rem\"><strong>{total_seeds} verified packages</strong> ({full_spec} <code>full_spec</code>), Linux x86_64 &amp; Apple Silicon macOS support, or point <code>MARACA_RATTLE_DIR</code> at your own source build</td><td style=\"padding:.65rem\">Fragmented repositories with no unified discovery</td></tr>\n\
+                   <tr><td style=\"padding:.65rem;font-weight:600\">Ecosystem Catalog</td><td style=\"padding:.65rem\"><strong>{seeds_fmt} verified seeds</strong> ({full_spec_fmt} <code>full_spec</code>, {zero_sorry_fmt} zero-sorry proved, {couplet_fmt} Couplet-audited, {downloads_fmt} downloads), with native Linux x86-64, macOS Apple Silicon, and Windows x86-64 builds, or point <code>MARACA_RATTLE_DIR</code> at your own source build</td><td style=\"padding:.65rem\">Fragmented repositories with no unified discovery</td></tr>\n\
                  </tbody>\n\
                </table>\n\
                </div>\n\
+               <p style=\"margin-top:1rem;font-size:.92rem;color:#57534e\">Community first: maraca.dev is an unofficial community project (not by or affiliated with Anthropic) and a research preview — not security audited, so please do not use it in production. Nothing here asks you to abandon your current stack: upstream <code>cargo-rattle</code>, Bazel Central Registry mirrors, and hand-pinned Git dependencies keep working alongside it.</p>\n\
                <h2 style=\"margin-top:2rem\">Connect Any AI Agent in 10 Seconds (Remote MCP)</h2>\n\
-               <p>Listed on the Official MCP Registry as <code>dev.maraca/registry</code>. Zero auth, zero install required:</p>\n\
-               <pre style=\"background:#181816;color:#faf8f4;padding:1rem;border-radius:8px;overflow-x:auto\">{{\n  \"mcpServers\": {{\n    \"maraca\": {{\n      \"type\": \"http\",\n      \"url\": \"https://maraca.dev/mcp\"\n    }}\n  }}\n}}</pre>\n\
+               <p>Listed on the Official MCP Registry as <code>dev.maraca/registry</code>. Zero auth, zero install required, and the <code>check_advisories</code> tool lets an agent answer \"is this seed safe to adopt or upgrade?\" in a single call:</p>\n\
+               <pre style=\"background:#181816;color:#faf8f4;padding:1rem;border-radius:8px;overflow-x:auto\">{{\n  \"mcpServers\": {{\n    \"maraca\": {{\n      \"type\": \"http\",\n      \"url\": \"https://maraca.dev/mcp\"\n    }}\n  }}\n}}\n\n# tool: check_advisories {{ \"seed\": \"&lt;seed&gt;\" }}  -&gt;  OSV 1.6.0 record + plain-language summary</pre>\n\
                <p style=\"margin-top:1.5rem\">Want to help verify critical open-source libraries in Rattle? Browse open targets at <a href=\"https://rewriteeverything.org\">rewriteeverything.org</a>.</p>\n\
              </article>\n\
            </main>\n\
@@ -1455,6 +1591,14 @@ pub async fn maraca_why_page(State(state): State<S>) -> Response {
         title_esc = esc_html(title),
         desc_esc = esc_html(&desc),
         ld_tag = json_ld_tag(&ld),
+        seeds_fmt = seeds_fmt,
+        full_spec_fmt = full_spec_fmt,
+        zero_sorry_fmt = zero_sorry_fmt,
+        couplet_fmt = couplet_fmt,
+        downloads_fmt = downloads_fmt,
+        active_advisories = active_advisories,
+        total_advisories = total_advisories,
+        advisory_items = advisory_items,
     );
     html_response(StatusCode::OK, body)
 }

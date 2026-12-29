@@ -24,6 +24,8 @@ type S = Arc<ApiState>;
 const PROTOCOL_VERSION: &str = "2025-03-26";
 const SERVER_NAME: &str = "maraca-registry";
 const SERVER_VERSION: &str = "0.2.0";
+/// Number of read-only tools advertised by `tools/list` and `GET /mcp`.
+const TOOL_COUNT: usize = 10;
 
 /// `GET /mcp` — Human & client discovery document for the remote Streamable HTTP MCP server.
 pub async fn mcp_info() -> Response {
@@ -35,6 +37,8 @@ pub async fn mcp_info() -> Response {
         "endpoint": "https://maraca.dev/mcp",
         "mirrorEndpoint": "https://rewriteeverything.org/mcp",
         "auth": "none (read-only)",
+        "toolCount": TOOL_COUNT,
+        "advisories": "OSV 1.6.0 Security Advisories via the check_advisories tool",
         "tools": [
             "maraca_search_seeds",
             "maraca_get_seed",
@@ -43,6 +47,7 @@ pub async fn mcp_info() -> Response {
             "maraca_get_interface",
             "maraca_list_toolchains",
             "maraca_verify_log",
+            "check_advisories",
             "rewrite_list_targets",
             "rewrite_get_target"
         ],
@@ -151,12 +156,15 @@ async fn handle_one(state: &S, req: &Value) -> Option<Value> {
                         "name": SERVER_NAME,
                         "version": SERVER_VERSION
                     },
-                    "instructions": "Query verified Rattle packages, exact 8-tier AnTT proof certificates, formal interfaces, Ed25519 transparency log checkpoints on maraca.dev, and verified rewrite bounties on rewriteeverything.org."
+                    "instructions": "Query verified Rattle packages, exact 8-tier AnTT proof certificates, formal interfaces, Ed25519 transparency log checkpoints and OSV 1.6.0 Security Advisories (check_advisories) on maraca.dev, and verified rewrite bounties on rewriteeverything.org."
                 }),
             )
         }
         "ping" => ok_rpc(id, json!({})),
-        "tools/list" => ok_rpc(id, json!({ "tools": tool_definitions() })),
+        "tools/list" => ok_rpc(
+            id,
+            json!({ "tools": tool_definitions(), "toolCount": TOOL_COUNT }),
+        ),
         "tools/call" => {
             let name = params
                 .get("name")
@@ -323,6 +331,19 @@ fn tool_definitions() -> Value {
                 "type": "object",
                 "properties": {
                     "limit": { "type": "integer", "minimum": 1, "maximum": 50, "default": 10 }
+                }
+            },
+            "annotations": ro
+        },
+        {
+            "name": "check_advisories",
+            "description": "Check OSV 1.6.0-compatible Security Advisories for maraca.dev Rattle seeds. Pass `seed` for one package (active advisories, plus withdrawn ones when `include_withdrawn`); omit `seed` to list every active advisory across the registry. Answers the question 'is this verified package safe to adopt or upgrade?' with a machine-readable record and a plain-language summary.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "seed": { "type": "string", "description": "Optional exact package name (e.g. sha256, brotli, bech32). Omit to list every active advisory." },
+                    "severity": { "type": "string", "enum": ["critical", "high", "medium", "low", "informational"], "description": "Optional severity filter (global list only; ignored when `seed` is given)." },
+                    "include_withdrawn": { "type": "boolean", "default": false, "description": "Per-seed mode: also return advisories withdrawn after triage." }
                 }
             },
             "annotations": ro
@@ -662,6 +683,135 @@ async fn call_tool(state: &S, name: &str, args: &Value) -> Result<Value, String>
                 "recent_entries": entries
             }))
         }
+        "check_advisories" => {
+            let seed = args
+                .get("seed")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+            let include_withdrawn = args
+                .get("include_withdrawn")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let severity = args
+                .get("severity")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+
+            match seed {
+                // Per-seed: every advisory (active, plus withdrawn on request) for one package.
+                Some(seed_name) => {
+                    let items = state
+                        .storage
+                        .list_seed_advisories(seed_name, include_withdrawn)
+                        .map_err(|e| format!("db error: {e}"))?;
+                    let active = items
+                        .iter()
+                        .filter(|a| a.status == "active")
+                        .collect::<Vec<_>>();
+                    let withdrawn = items.len().saturating_sub(active.len());
+                    let advisories: Vec<Value> = items
+                        .iter()
+                        .map(|a| advisory_payload(a))
+                        .collect();
+                    let summary = if active.is_empty() {
+                        format!(
+                            "0 active advisories for `{seed_name}`: no open security findings published for this seed{}.",
+                            if withdrawn > 0 {
+                                format!(" ({withdrawn} withdrawn)")
+                            } else {
+                                String::new()
+                            }
+                        )
+                    } else {
+                        format!(
+                            "{} active advisory(ies) for `{seed_name}`: {}",
+                            active.len(),
+                            active
+                                .iter()
+                                .map(|a| format!(
+                                    "`{}` ({}, affected {}, patched {})",
+                                    a.id,
+                                    a.severity,
+                                    a.affected_versions,
+                                    a.patched_versions.as_deref().unwrap_or("unpatched")
+                                ))
+                                .collect::<Vec<_>>()
+                                .join("; ")
+                        )
+                    };
+                    Ok(json!({
+                        "schema": ADVISORY_SCHEMA,
+                        "seed": seed_name,
+                        "seed_url": format!("https://maraca.dev/seeds/{seed_name}"),
+                        "advisories_url": format!(
+                            "https://maraca.dev/api/v1/seeds/{seed_name}/advisories"),
+                        "include_withdrawn": include_withdrawn,
+                        "total": advisories.len(),
+                        "active_count": active.len(),
+                        "withdrawn_count": withdrawn,
+                        "active_severities": severity_census(&active),
+                        "summary": summary,
+                        "advisories": advisories
+                    }))
+                }
+                // Global: every active advisory (optionally filtered by severity).
+                None => {
+                    let items = state
+                        .storage
+                        .list_advisories(None, severity, Some("active"), ADVISORY_LIMIT)
+                        .map_err(|e| format!("db error: {e}"))?;
+                    let total_active = state
+                        .storage
+                        .count_advisories(None, severity, Some("active"))
+                        .unwrap_or(items.len());
+                    let advisories: Vec<Value> =
+                        items.iter().map(|a| advisory_payload(a)).collect();
+                    let summary = if advisories.is_empty() {
+                        format!(
+                            "0 active advisories{}: the registry currently has no open security findings matching this filter.",
+                            severity
+                                .map(|s| format!(" at severity `{s}`"))
+                                .unwrap_or_default()
+                        )
+                    } else {
+                        format!(
+                            "{} active advisory(ies){} (showing the most recent {}/{total_active}): {}",
+                            total_active,
+                            severity
+                                .map(|s| format!(" at severity `{s}`"))
+                                .unwrap_or_default(),
+                            advisories.len(),
+                            advisories
+                                .iter()
+                                .take(5)
+                                .map(|a| format!(
+                                    "`{}` {} ({}, seed `{}`)",
+                                    a["id"].as_str().unwrap_or("?"),
+                                    a["severity"].as_str().unwrap_or("?"),
+                                    a["affected_versions"].as_str().unwrap_or("?"),
+                                    a["seed_name"].as_str().unwrap_or("?")
+                                ))
+                                .collect::<Vec<_>>()
+                                .join("; ")
+                        )
+                    };
+                    Ok(json!({
+                        "schema": ADVISORY_SCHEMA,
+                        "seed": Value::Null,
+                        "scope": "registry-wide",
+                        "severity_filter": severity,
+                        "advisories_url": "https://maraca.dev/api/v1/advisories",
+                        "returned": advisories.len(),
+                        "total_active": total_active,
+                        "active_severities": severity_census(&items),
+                        "summary": summary,
+                        "advisories": advisories
+                    }))
+                }
+            }
+        }
         "rewrite_list_targets" => {
             let status = args.get("status").and_then(|v| v.as_str()).unwrap_or("");
             let category = args
@@ -760,17 +910,97 @@ async fn call_tool(state: &S, name: &str, args: &Value) -> Result<Value, String>
     }
 }
 
+/// OSV-compatible response schema stamp shared by the advisory list and detail routes.
+const ADVISORY_SCHEMA: &str = "osv-maraca-v1";
+/// Cap on registry-wide advisory listings returned through MCP (newest first).
+const ADVISORY_LIMIT: usize = 100;
+
+/// Crisp MCP payload for one advisory: maraca fields plus the OSV 1.6.0 record
+/// and a human-readable one-liner.
+fn advisory_payload(advisory: &crate::models::SecurityAdvisory) -> Value {
+    json!({
+        "id": advisory.id,
+        "seed_name": advisory.seed_name,
+        "severity": advisory.severity,
+        "status": advisory.status,
+        "affected_versions": advisory.affected_versions,
+        "patched_versions": advisory.patched_versions,
+        "summary": advisory.summary,
+        "cve_id": advisory.cve_id,
+        "aliases": advisory.aliases(),
+        "references": advisory.references,
+        "published_at": advisory.published_at,
+        "url": format!(
+            "https://maraca.dev/api/v1/advisories/{}",
+            advisory.id
+        ),
+        "seed_url": format!(
+            "https://maraca.dev/seeds/{}",
+            advisory.seed_name
+        ),
+        "osv": advisory.osv_summary(),
+        "fix_hint": fix_hint(advisory)
+    })
+}
+
+/// Plain-language remediation hint for one advisory.
+fn fix_hint(advisory: &crate::models::SecurityAdvisory) -> String {
+    match advisory.status.as_str() {
+        "withdrawn" => format!(
+            "`{}` was withdrawn: no action needed.",
+            advisory.id
+        ),
+        _ => match advisory.patched_versions.as_deref().map(str::trim) {
+            Some(fixed) if !fixed.is_empty() && fixed != "*" => format!(
+                "Upgrade `{}` to {fixed} (currently affected: {}).",
+                advisory.seed_name, advisory.affected_versions
+            ),
+            _ => format!(
+                "No fixed release yet for `{}` (currently affected: {}); pin `maraca.lock` and re-check.",
+                advisory.seed_name, advisory.affected_versions
+            ),
+        },
+    }
+}
+
+/// Count advisories per severity, most severe first.
+fn severity_census<T: std::borrow::Borrow<crate::models::SecurityAdvisory>>(
+    advisories: &[T],
+) -> Value {
+    let mut counts: Vec<(String, usize)> = crate::models::ADVISORY_SEVERITIES
+        .iter()
+        .map(|sev| {
+            let n = advisories
+                .iter()
+                .filter(|a| a.borrow().severity == *sev)
+                .count();
+            (sev.to_string(), n)
+        })
+        .collect();
+    counts.retain(|(_, n)| *n > 0);
+    json!({
+        "counts": counts
+            .iter()
+            .map(|(s, n)| json!({ "severity": s, "count": n }))
+            .collect::<Vec<_>>()
+    })
+}
+
 fn read_resource(state: &S, uri: &str) -> Result<String, String> {
     match uri {
         "maraca://llms.txt" => {
             let seeds = state.storage.list_all_seeds().unwrap_or_default();
+            let advisories = state.storage.count_active_advisories().unwrap_or(0);
             Ok(format!(
                 "# maraca.dev — Verified Rattle Package Registry\n\
                  Packages: {}\n\
+                 Active OSV 1.6.0 Security Advisories: {}\n\
                  Remote MCP: https://maraca.dev/mcp\n\
                  API: https://maraca.dev/api/v1/seeds\n\
+                 Advisories API: https://maraca.dev/api/v1/advisories\n\
                  Full guide: https://maraca.dev/llms.txt\n",
-                seeds.len()
+                seeds.len(),
+                advisories
             ))
         }
         "rewriteeverything://join.txt" => {

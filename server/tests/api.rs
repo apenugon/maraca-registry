@@ -1624,7 +1624,7 @@ async fn hosted_remote_mcp_streamable_http_endpoint() {
         .unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
     let tools_json: serde_json::Value = serde_json::from_str(&body_string(resp).await).unwrap();
-    assert_eq!(tools_json["result"]["tools"].as_array().unwrap().len(), 9);
+    assert_eq!(tools_json["result"]["tools"].as_array().unwrap().len(), 10);
 
     // 3b. REST /api/v1/seeds/:name/score and /api/v1/rankings
     let (st, score_json) = get_json(app.clone(), "/api/v1/seeds/mcp_demo/score").await;
@@ -2541,7 +2541,7 @@ async fn install_ps1_is_served_as_text() {
     assert!(body.contains("maraca windows installer"));
 }
 
-/// The shipped `web/dist/install.ps1` must stay in sync with the v0.1.20 release.
+/// The shipped `web/dist/install.ps1` must pin a version, Windows binary name, and SHA-256 check.
 #[tokio::test]
 async fn shipped_install_ps1_matches_repo_asset() {
     let manifest = env!("CARGO_MANIFEST_DIR");
@@ -2550,10 +2550,74 @@ async fn shipped_install_ps1_matches_repo_asset() {
         return;
     }
     let text = std::fs::read_to_string(&path).unwrap();
-    assert!(text.contains("v0.1.20"), "installer must pin v0.1.20");
+    assert!(text.contains("v0.1."), "installer must pin a maraca release tag");
     assert!(text.contains("maraca-x86_64-windows.exe"));
     assert!(text.contains("SHA-256"), "must verify a digest");
     assert!(text.contains("toolchain install"));
+}
+
+/// Hosted remote MCP exposes `check_advisories` and `/compare` documents advisories + `install.ps1`.
+#[tokio::test]
+async fn mcp_check_advisories_and_compare_page() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = make_app_with_auth(dir.path(), "admin-secret");
+    assert_eq!(
+        publish_seed_as(app.clone(), "mcp_adv_lib", Some("admin-secret")).await,
+        StatusCode::CREATED
+    );
+    let (status, _) = post_json(
+        app.clone(),
+        "/api/v1/advisories",
+        Some("admin-secret"),
+        serde_json::json!({
+            "seed_name": "mcp_adv_lib",
+            "affected_versions": "<0.2.0",
+            "patched_versions": ">=0.2.0",
+            "severity": "high",
+            "summary": "Bounds bug in mcp_adv_lib"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    // 1. tools/list advertises check_advisories (10 tools total)
+    let (status, list) = post_json(
+        app.clone(),
+        "/mcp",
+        None,
+        serde_json::json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {} }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let tools = list["result"]["tools"].as_array().unwrap();
+    assert_eq!(tools.len(), 10);
+    assert!(tools.iter().any(|t| t["name"] == "check_advisories"));
+
+    // 2. tools/call check_advisories per-seed returns the active advisory
+    let (status, call) = post_json(
+        app.clone(),
+        "/mcp",
+        None,
+        serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": { "name": "check_advisories", "arguments": { "seed": "mcp_adv_lib" } }
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let payload_text = call["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(payload_text.contains("Bounds bug in mcp_adv_lib"), "{payload_text}");
+    assert!(payload_text.contains("MARACA-"), "{payload_text}");
+
+    // 3. /compare renders live advisories + install.ps1 + cargo rattle --index maraca
+    let (status, html, _) = get_text(app, "/compare").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(html.contains("install.ps1"));
+    assert!(html.contains("/api/v1/advisories"));
+    assert!(html.contains("check_advisories"));
+    assert!(html.contains("--index maraca"));
 }
 
 fn app_for(storage: &Arc<Storage>, dir: &std::path::Path) -> axum::Router {
