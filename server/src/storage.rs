@@ -16,8 +16,8 @@ use subtle::ConstantTimeEq;
 
 use crate::models::{
     ApiTokenInfo, AuthIdentity, BenchmarkEntry, BenchmarkRun, CreatedApiToken, Database,
-    Dependency, Seed, SeedVersion, ToolchainRelease, UserProfile, UserPublic, Verification,
-    WorldLeaseRecord, WorldTargetRecord,
+    Dependency, SecurityAdvisory, Seed, SeedVersion, ToolchainRelease, UserProfile, UserPublic,
+    Verification, WorldLeaseRecord, WorldTargetRecord,
 };
 use crate::oidc::TrustedPublisher;
 use crate::tlog::{self, InclusionProof, LogEntry, SignedCheckpoint};
@@ -243,6 +243,23 @@ CREATE TABLE IF NOT EXISTS seed_repo_locks (
     repository TEXT NOT NULL,
     locked_at  TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS security_advisories (
+    id                 TEXT PRIMARY KEY,
+    seed_name          TEXT NOT NULL,
+    affected_versions  TEXT NOT NULL,
+    patched_versions   TEXT,
+    severity           TEXT NOT NULL,
+    summary            TEXT NOT NULL,
+    details            TEXT NOT NULL DEFAULT '',
+    cve_id             TEXT,
+    references_json    TEXT NOT NULL DEFAULT '[]',
+    status             TEXT NOT NULL DEFAULT 'active',
+    published_by       TEXT,
+    published_at       TEXT NOT NULL,
+    updated_at         TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_advisories_seed ON security_advisories(seed_name, status);
 "#;
 
 impl Storage {
@@ -2383,6 +2400,395 @@ impl Storage {
             }
             tx.commit()?;
             Ok(claimed)
+        })
+    }
+
+    /// Which advisories a caller may write (create under `seed_name`, or patch `id`).
+    ///
+    /// Mirrors seed-publish ownership: registry admins and GitHub OIDC publishers
+    /// allowed for the seed win outright; ordinary users must own the seed row;
+    /// an unowned (official) seed is admin/OIDC-only.
+    pub fn check_advisory_write(
+        &self,
+        auth: &AuthIdentity,
+        seed_name: &str,
+    ) -> Result<std::result::Result<(), PublishOwnerError>> {
+        self.with_conn(|conn| {
+            if auth.is_admin() {
+                return Ok(Ok(()));
+            }
+            if let Some(allowed) = auth.is_oidc_allowed_for(seed_name) {
+                return Ok(if allowed { Ok(()) } else { Err(PublishOwnerError::OwnedByOther(
+                    format!("OIDC token for {} is not a trusted publisher for `{seed_name}`", auth.username()),
+                )) });
+            }
+            let owner: Option<(Option<i64>, Option<String>)> = conn
+                .query_row(
+                    "SELECT s.owner_user_id, u.username
+                     FROM seeds s
+                     LEFT JOIN users u ON u.id = s.owner_user_id
+                     WHERE s.name = ?1",
+                    params![seed_name],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()?;
+            match owner {
+                Some((owner_id, owner_name)) => match owner_id {
+                    Some(oid) if Some(oid) == auth.user_id() => Ok(Ok(())),
+                    Some(_) => Ok(Err(PublishOwnerError::OwnedByOther(
+                        owner_name.unwrap_or_else(|| "another user".to_string()),
+                    ))),
+                    None => Ok(Err(PublishOwnerError::AdminOnlySeed)),
+                },
+                // Seed does not exist yet: ownership is decided by the caller (404 vs create).
+                None => Ok(Ok(())),
+            }
+        })
+    }
+
+    /// Mint the next sequential advisory id for `year` (`MARACA-YYYY-NNNN`).
+    fn next_advisory_id_tx(tx: &rusqlite::Transaction<'_>, year: i64) -> Result<String> {
+        let prefix = format!("MARACA-{year}-");
+        let like = format!("{prefix}%");
+        let max_seq: Option<i64> = tx
+            .query_row(
+                "SELECT MAX(CAST(SUBSTR(id, ?1) AS INTEGER))
+                 FROM security_advisories
+                 WHERE id LIKE ?2",
+                params![prefix.len() as i64 + 1, like],
+                |r| r.get(0),
+            )?;
+        let next = max_seq.unwrap_or(0).max(0) + 1;
+        Ok(format!("{prefix}{next:04}"))
+    }
+
+    /// Validate a caller-supplied advisory id, returning the canonical uppercase form.
+    /// Accepts `MARACA-YYYY-NNNN` (4-digit sequence) only.
+    pub fn validate_advisory_id(id: &str) -> Result<String> {
+        let id = id.trim().to_ascii_uppercase();
+        let mut parts = id.split('-');
+        let (Some(prefix), Some(year), Some(seq), None) =
+            (parts.next(), parts.next(), parts.next(), parts.next())
+        else {
+            bail!("invalid advisory id `{id}`: expected format MARACA-YYYY-NNNN");
+        };
+        if prefix != "MARACA" {
+            bail!("invalid advisory id `{id}`: expected format MARACA-YYYY-NNNN");
+        }
+        if year.len() != 4 || !year.chars().all(|c| c.is_ascii_digit()) {
+            bail!("invalid advisory id `{id}`: year must be 4 digits");
+        }
+        if seq.len() != 4 || !seq.chars().all(|c| c.is_ascii_digit()) {
+            bail!("invalid advisory id `{id}`: sequence must be 4 digits (NNNN)");
+        }
+        Ok(id)
+    }
+
+    /// Public advisory list with optional seed / severity / status filters.
+    /// `status == None` or `Some("all")` disables the status filter.
+    pub fn list_advisories(
+        &self,
+        seed: Option<&str>,
+        severity: Option<&str>,
+        status: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<SecurityAdvisory>> {
+        let mut sql = String::from(
+            "SELECT id, seed_name, affected_versions, patched_versions, severity, summary,
+                    details, cve_id, references_json, status, published_by, published_at, updated_at
+             FROM security_advisories WHERE 1 = 1",
+        );
+        let mut args: Vec<String> = Vec::new();
+        if let Some(s) = seed.map(str::trim).filter(|s| !s.is_empty()) {
+            sql.push_str(" AND seed_name = ?");
+            args.push(s.to_string());
+        }
+        if let Some(sv) = severity.map(str::trim).filter(|s| !s.is_empty()) {
+            sql.push_str(" AND severity = ?");
+            args.push(sv.to_ascii_lowercase());
+        }
+        match status.map(str::trim).filter(|s| !s.is_empty() && *s != "all") {
+            Some(st) => {
+                sql.push_str(" AND status = ?");
+                args.push(st.to_ascii_lowercase());
+            }
+            None => {}
+        }
+        sql.push_str(" ORDER BY published_at DESC, id ASC LIMIT ?");
+        args.push(limit.to_string());
+
+        let sql = sql.clone();
+        let bind = args.clone();
+        self.with_conn(|conn| Self::query_advisories(conn, &sql, &bind))
+    }
+
+    /// Number of advisories matching the given filters (ignores `limit`).
+    pub fn count_advisories(
+        &self,
+        seed: Option<&str>,
+        severity: Option<&str>,
+        status: Option<&str>,
+    ) -> Result<usize> {
+        let mut sql = String::from("SELECT COUNT(*) FROM security_advisories WHERE 1 = 1");
+        let mut args: Vec<String> = Vec::new();
+        if let Some(s) = seed.map(str::trim).filter(|s| !s.is_empty()) {
+            sql.push_str(" AND seed_name = ?");
+            args.push(s.to_string());
+        }
+        if let Some(sv) = severity.map(str::trim).filter(|s| !s.is_empty()) {
+            sql.push_str(" AND severity = ?");
+            args.push(sv.to_ascii_lowercase());
+        }
+        match status.map(str::trim).filter(|s| !s.is_empty() && *s != "all") {
+            Some(st) => {
+                sql.push_str(" AND status = ?");
+                args.push(st.to_ascii_lowercase());
+            }
+            None => {}
+        }
+        let sql = sql.clone();
+        let bind = args.clone();
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(&sql)?;
+            let n: i64 = if bind.is_empty() {
+                stmt.query_row([], |r| r.get(0))?
+            } else {
+                let refs: Vec<&dyn rusqlite::ToSql> =
+                    bind.iter().map(|b| b as &dyn rusqlite::ToSql).collect();
+                stmt.query_row(rusqlite::params_from_iter(refs), |r| r.get(0))?
+            };
+            Ok(usize::try_from(n).unwrap_or(usize::MAX))
+        })
+    }
+
+    fn query_advisories(
+        conn: &mut Connection,
+        sql: &str,
+        bind: &[String],
+    ) -> Result<Vec<SecurityAdvisory>> {
+        let mut stmt = conn.prepare(sql)?;
+        let rows = if bind.is_empty() {
+            stmt.query_map([], SecurityAdvisory::from_row)?
+        } else {
+            let refs: Vec<&dyn rusqlite::ToSql> =
+                bind.iter().map(|b| b as &dyn rusqlite::ToSql).collect();
+            stmt.query_map(rusqlite::params_from_iter(refs), SecurityAdvisory::from_row)?
+        };
+        rows.collect::<std::result::Result<Vec<_>, _>>()
+            .map_err(Into::into)
+    }
+
+    pub fn get_advisory(&self, id: &str) -> Result<Option<SecurityAdvisory>> {
+        const SQL: &str = "SELECT id, seed_name, affected_versions, patched_versions, severity, summary,
+                    details, cve_id, references_json, status, published_by, published_at, updated_at
+             FROM security_advisories WHERE id = ?1";
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(SQL)?;
+            Ok(stmt
+                .query_row(params![id.trim()], SecurityAdvisory::from_row)
+                .optional()?)
+        })
+    }
+
+    /// Active advisories for one seed (plus withdrawn ones when `include_withdrawn`).
+    pub fn list_seed_advisories(
+        &self,
+        seed_name: &str,
+        include_withdrawn: bool,
+    ) -> Result<Vec<SecurityAdvisory>> {
+        const SELECT_COLS: &str =
+            "SELECT id, seed_name, affected_versions, patched_versions, severity, summary,
+                    details, cve_id, references_json, status, published_by, published_at, updated_at";
+        let sql: String = if include_withdrawn {
+            format!(
+                "{SELECT_COLS}
+                 FROM security_advisories
+                 WHERE seed_name = ?1
+                 ORDER BY published_at DESC, id ASC"
+            )
+        } else {
+            format!(
+                "{SELECT_COLS}
+                 FROM security_advisories
+                 WHERE seed_name = ?1 AND status = 'active'
+                 ORDER BY published_at DESC, id ASC"
+            )
+        };
+        let bind = vec![seed_name.trim().to_string()];
+        self.with_conn(|conn| Self::query_advisories(conn, &sql, &bind))
+    }
+
+    pub fn count_active_advisories(&self) -> Result<usize> {
+        self.with_conn(|conn| {
+            let n: i64 = conn.query_row(
+                "SELECT COUNT(*) FROM security_advisories WHERE status = 'active'",
+                [],
+                |r| r.get(0),
+            )?;
+            Ok(usize::try_from(n).unwrap_or(usize::MAX))
+        })
+    }
+
+    /// Insert a new advisory. `id: None` (or blank) mints `MARACA-{year}-{seq:04}`;
+    /// a supplied id must match `MARACA-YYYY-NNNN` and be unused.
+    pub fn create_advisory(
+        &self,
+        id: Option<&str>,
+        new: &SecurityAdvisory,
+    ) -> Result<SecurityAdvisory> {
+        let supplied: Result<Option<String>> = match id.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(raw) => Self::validate_advisory_id(raw).map(Some),
+            None => Ok(None),
+        };
+        self.with_conn(|conn| {
+            let tx = conn.transaction()?;
+            let resolved: String = match supplied? {
+                Some(given) => {
+                    let exists: i64 = tx.query_row(
+                        "SELECT COUNT(*) FROM security_advisories WHERE id = ?1",
+                        params![given],
+                        |r| r.get(0),
+                    )?;
+                    if exists > 0 {
+                        bail!("advisory `{given}` already exists");
+                    }
+                    given
+                }
+                None => Self::next_advisory_id_tx(
+                    &tx,
+                    chrono::Utc::now().format("%Y").to_string().parse::<i64>().unwrap_or(2026),
+                )?,
+            };
+            let now = now_rfc3339();
+            let published_at = if new.published_at.trim().is_empty() { now.clone() } else { new.published_at.clone() };
+            let references_json = if new.references.is_empty() {
+                "[]".to_string()
+            } else {
+                serde_json::to_string(&new.references)?
+            };
+            tx.execute(
+                "INSERT INTO security_advisories
+                 (id, seed_name, affected_versions, patched_versions, severity, summary, details,
+                  cve_id, references_json, status, published_by, published_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                params![
+                    resolved,
+                    new.seed_name.trim(),
+                    new.affected_versions.trim(),
+                    new.patched_versions.as_deref().map(str::trim).filter(|s| !s.is_empty()),
+                    new.severity,
+                    new.summary,
+                    &new.details,
+                    new.cve_id.as_deref().map(str::trim).filter(|s| !s.is_empty()),
+                    references_json,
+                    new.status,
+                    new.published_by.as_deref().map(str::trim).filter(|s| !s.is_empty()),
+                    published_at,
+                    now,
+                ],
+            )?;
+            tx.commit()?;
+            let mut stmt = conn.prepare(
+                "SELECT id, seed_name, affected_versions, patched_versions, severity, summary,
+                        details, cve_id, references_json, status, published_by, published_at, updated_at
+                 FROM security_advisories WHERE id = ?1",
+            )?;
+            stmt.query_row(params![resolved], SecurityAdvisory::from_row)
+                .optional()?
+                .ok_or_else(|| anyhow!("advisory `{resolved}` vanished after insert"))
+        })
+    }
+
+    /// Partially update an advisory; only `Some(..)` fields are written.
+    pub fn update_advisory(
+        &self,
+        id: &str,
+        status: Option<&str>,
+        patched_versions: Option<Option<&str>>,
+        severity: Option<&str>,
+        summary: Option<&str>,
+        details: Option<&str>,
+        cve_id: Option<Option<&str>>,
+        references: Option<&[String]>,
+    ) -> Result<Option<SecurityAdvisory>> {
+        let advisory_id = id.trim().to_string();
+        self.with_conn(|conn| {
+            let tx = conn.transaction()?;
+            let present: i64 = tx.query_row(
+                "SELECT COUNT(*) FROM security_advisories WHERE id = ?1",
+                params![advisory_id],
+                |r| r.get(0),
+            )?;
+            if present == 0 {
+                tx.commit()?;
+                return Ok(None);
+            }
+            if let Some(st) = status {
+                tx.execute(
+                    "UPDATE security_advisories SET status = ?2 WHERE id = ?1",
+                    params![advisory_id, st.trim().to_ascii_lowercase()],
+                )?;
+            }
+            if let Some(pv) = patched_versions {
+                tx.execute(
+                    "UPDATE security_advisories SET patched_versions = ?2 WHERE id = ?1",
+                    params![
+                        advisory_id,
+                        pv.map(str::trim).filter(|s| !s.is_empty())
+                    ],
+                )?;
+            }
+            if let Some(sv) = severity {
+                tx.execute(
+                    "UPDATE security_advisories SET severity = ?2 WHERE id = ?1",
+                    params![advisory_id, sv.trim().to_ascii_lowercase()],
+                )?;
+            }
+            if let Some(sum) = summary {
+                tx.execute(
+                    "UPDATE security_advisories SET summary = ?2 WHERE id = ?1",
+                    params![advisory_id, sum],
+                )?;
+            }
+            if let Some(det) = details {
+                tx.execute(
+                    "UPDATE security_advisories SET details = ?2 WHERE id = ?1",
+                    params![advisory_id, det],
+                )?;
+            }
+            if let Some(cve) = cve_id {
+                tx.execute(
+                    "UPDATE security_advisories SET cve_id = ?2 WHERE id = ?1",
+                    params![
+                        advisory_id,
+                        cve.map(str::trim).filter(|s| !s.is_empty())
+                    ],
+                )?;
+            }
+            if let Some(refs) = references {
+                let json = if refs.is_empty() {
+                    "[]".to_string()
+                } else {
+                    serde_json::to_string(refs)?
+                };
+                tx.execute(
+                    "UPDATE security_advisories SET references_json = ?2 WHERE id = ?1",
+                    params![advisory_id, json],
+                )?;
+            }
+            tx.execute(
+                "UPDATE security_advisories SET updated_at = ?2 WHERE id = ?1",
+                params![advisory_id, now_rfc3339()],
+            )?;
+            tx.commit()?;
+            let mut stmt = conn.prepare(
+                "SELECT id, seed_name, affected_versions, patched_versions, severity, summary,
+                        details, cve_id, references_json, status, published_by, published_at, updated_at
+                 FROM security_advisories WHERE id = ?1",
+            )?;
+            Ok(stmt
+                .query_row(params![advisory_id], SecurityAdvisory::from_row)
+                .optional()?)
         })
     }
 

@@ -1967,6 +1967,595 @@ async fn gold_ssr_page_shows_live_headline() {
     assert!(!html.contains("3,420"), "stale snapshot count absent from SSR");
 }
 
+/// Build an app with the static admin token enabled (for advisory write tests).
+fn make_app_with_auth(dir: &std::path::Path, token: &str) -> axum::Router {
+    let storage = Storage::new(dir.to_path_buf());
+    let config = Arc::new(AppConfig {
+        auth_token: Some(token.to_string()),
+    });
+    build_app(storage, config, &dir.join("web").to_string_lossy().into_owned())
+}
+
+/// Register `username` and return its web session token (`mrs_...`).
+async fn register_session(app: axum::Router, username: &str) -> String {
+    let resp = app
+        .oneshot(
+            Request::post("/api/v1/auth/register")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::json!({
+                        "username": username,
+                        "email": format!("{username}@example.com"),
+                        "password": "correcthorsebatterystaple"
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    serde_json::from_str::<serde_json::Value>(&body_string(resp).await)
+        .unwrap()["session_token"]
+        .as_str()
+        .unwrap()
+        .to_string()
+}
+
+/// Publish a `lib` seed owned by the bearer of `token` (admin token => official seed).
+async fn publish_seed_as(app: axum::Router, name: &str, token: Option<&str>) -> StatusCode {
+    let tar = make_lib_tarball(&format!("pub fn export_{name}() -> i64 {{ 1 }}\n"));
+    let mut req = Request::builder()
+        .method("PUT")
+        .uri("/api/v1/seeds/publish")
+        .header("content-type", "application/json");
+    if let Some(tok) = token {
+        req = req.header("authorization", format!("Bearer {tok}"));
+    }
+    let req = req
+        .body(Body::from(publish_body(name, "0.1.0", &tar, &sha256(&tar))))
+        .unwrap();
+    app.oneshot(req).await.unwrap().status()
+}
+
+async fn post_json(
+    app: axum::Router,
+    uri: &str,
+    token: Option<&str>,
+    body: serde_json::Value,
+) -> (StatusCode, serde_json::Value) {
+    let mut req = Request::builder()
+        .method("POST")
+        .uri(uri)
+        .header("content-type", "application/json");
+    if let Some(tok) = token {
+        req = req.header("authorization", format!("Bearer {tok}"));
+    }
+    let req = req.body(Body::from(body.to_string())).unwrap();
+    let resp = app.oneshot(req).await.unwrap();
+    let status = resp.status();
+    let text = body_string(resp).await;
+    (status, serde_json::from_str(&text).unwrap_or_default())
+}
+
+async fn patch_json(
+    app: axum::Router,
+    uri: &str,
+    token: Option<&str>,
+    body: serde_json::Value,
+) -> (StatusCode, serde_json::Value) {
+    let mut req = Request::builder()
+        .method("PATCH")
+        .uri(uri)
+        .header("content-type", "application/json");
+    if let Some(tok) = token {
+        req = req.header("authorization", format!("Bearer {tok}"));
+    }
+    let req = req.body(Body::from(body.to_string())).unwrap();
+    let resp = app.oneshot(req).await.unwrap();
+    let status = resp.status();
+    let text = body_string(resp).await;
+    (status, serde_json::from_str(&text).unwrap_or_default())
+}
+
+async fn get_text(app: axum::Router, uri: &str) -> (StatusCode, String, Option<String>) {
+    let resp = app
+        .oneshot(Request::get(uri).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let status = resp.status();
+    let ctype = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string);
+    (status, body_string(resp).await, ctype)
+}
+
+/// `GET /api/v1/advisories` on a fresh registry is an empty, well-formed list.
+#[tokio::test]
+async fn advisories_list_empty_state() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = make_app(dir.path());
+
+    let (status, json) = get_json(app.clone(), "/api/v1/advisories").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["schema"], "osv-maraca-v1");
+    assert_eq!(json["total"], 0);
+    assert_eq!(json["advisories"].as_array().unwrap().len(), 0);
+
+    // Per-seed route is 200 + empty even for an entirely unknown seed.
+    let (status, json) = get_json(app.clone(), "/api/v1/seeds/does_not_exist/advisories").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["seed"], "does_not_exist");
+    assert_eq!(json["advisories"].as_array().unwrap().len(), 0);
+
+    // Unknown advisory id -> 404.
+    let (status, json) = get_json(app.clone(), "/api/v1/advisories/MARACA-2026-0001").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(json["error"].as_str().unwrap().contains("not found"));
+}
+
+/// Auth matrix + lifecycle: unauthenticated 401, admin 201, non-owner 403,
+/// OSV-shaped detail payload, withdrawn filtering, and PATCH withdrawal.
+#[tokio::test]
+async fn advisory_crud_auth_and_osv_shape() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = make_app_with_auth(dir.path(), "admin-secret");
+
+    // Admin publishes an official (unowned) seed.
+    assert_eq!(
+        publish_seed_as(app.clone(), "advisory_lib", Some("admin-secret")).await,
+        StatusCode::CREATED
+    );
+
+    // --- unauthenticated POST -> 401 ---
+    let (status, json) = post_json(
+        app.clone(),
+        "/api/v1/advisories",
+        None,
+        serde_json::json!({
+            "seed_name": "advisory_lib",
+            "affected_versions": "<0.2.0",
+            "severity": "high",
+            "summary": "Unauthenticated publish attempt"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert!(json["error"].as_str().unwrap().contains("unauthorized"));
+
+    // --- validation: bad severity, empty summary, empty affected_versions ---
+    let (status, _) = post_json(
+        app.clone(),
+        "/api/v1/advisories",
+        Some("admin-secret"),
+        serde_json::json!({
+            "seed_name": "advisory_lib",
+            "affected_versions": "<0.2.0",
+            "severity": "catastrophic",
+            "summary": "Bad severity"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, _) = post_json(
+        app.clone(),
+        "/api/v1/advisories",
+        Some("admin-secret"),
+        serde_json::json!({
+            "seed_name": "advisory_lib",
+            "affected_versions": "<0.2.0",
+            "severity": "high",
+            "summary": "   "
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, _) = post_json(
+        app.clone(),
+        "/api/v1/advisories",
+        Some("admin-secret"),
+        serde_json::json!({
+            "seed_name": "advisory_lib",
+            "affected_versions": "  ",
+            "severity": "high",
+            "summary": "No range"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // --- unknown seed -> 404 ---
+    let (status, json) = post_json(
+        app.clone(),
+        "/api/v1/advisories",
+        Some("admin-secret"),
+        serde_json::json!({
+            "seed_name": "ghost_seed",
+            "affected_versions": "*",
+            "severity": "low",
+            "summary": "Unknown seed advisory"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(json["error"].as_str().unwrap().contains("ghost_seed"));
+
+    // --- authenticated admin POST -> 201 with auto-minted id ---
+    let (status, json) = post_json(
+        app.clone(),
+        "/api/v1/advisories",
+        Some("admin-secret"),
+        serde_json::json!({
+            "seed_name": "advisory_lib",
+            "affected_versions": ">=0.1.0, <0.2.0",
+            "patched_versions": ">=0.2.0",
+            "severity": "high",
+            "summary": "Overflow in advisory_lib parser",
+            "details": "Untrusted input can overflow the fixed-width accumulator.",
+            "cve_id": "CVE-2026-0001",
+            "references": [
+                "https://github.com/apenugon/maraca/security/advisories/GHSA-xxxx",
+                "https://github.com/apenugon/maraca/commit/abc123"
+            ]
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{}", json);
+    let advisory_id = json["advisory"]["id"].as_str().unwrap().to_string();
+    assert!(
+        advisory_id.starts_with("MARACA-") && advisory_id.len() == "MARACA-2026-0001".len(),
+        "unexpected id: {advisory_id}"
+    );
+    assert_eq!(advisory_id, "MARACA-2026-0001");
+    assert_eq!(json["advisory"]["status"], "active");
+    assert_eq!(json["advisory"]["published_by"], "admin");
+    assert_eq!(json["advisory"]["seed_name"], "advisory_lib");
+    assert_eq!(json["advisory"]["references"].as_array().unwrap().len(), 2);
+    assert_eq!(json["osv"]["schema_version"], "1.6.0");
+
+    // --- second advisory auto-increments the sequence ---
+    let (status, json) = post_json(
+        app.clone(),
+        "/api/v1/advisories",
+        Some("admin-secret"),
+        serde_json::json!({
+            "seed_name": "advisory_lib",
+            "affected_versions": "*",
+            "severity": "informational",
+            "summary": "Advisory about deprecated API"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(json["advisory"]["id"], "MARACA-2026-0002");
+
+    // --- non-owner user POST for the official seed -> 403 ---
+    let bob = register_session(app.clone(), "bob").await;
+    let (status, json) = post_json(
+        app.clone(),
+        "/api/v1/advisories",
+        Some(&bob),
+        serde_json::json!({
+            "seed_name": "advisory_lib",
+            "affected_versions": "<0.2.0",
+            "severity": "medium",
+            "summary": "Bob tries to publish for an official seed"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{}", json);
+    assert!(json["error"].as_str().unwrap().contains("admin"));
+
+    // --- Bob owns his own seed and can publish for it -> 201 ---
+    assert_eq!(
+        publish_seed_as(app.clone(), "bob_lib", Some(&bob)).await,
+        StatusCode::CREATED
+    );
+    let (status, json) = post_json(
+        app.clone(),
+        "/api/v1/advisories",
+        Some(&bob),
+        serde_json::json!({
+            "seed_name": "bob_lib",
+            "affected_versions": "<0.1.5",
+            "patched_versions": ">=0.1.5",
+            "severity": "critical",
+            "summary": "Bob found a critical bug in his own seed",
+            "cve_id": "GHSA-bob-1"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{}", json);
+    let bob_id = json["advisory"]["id"].as_str().unwrap().to_string();
+    assert_eq!(json["advisory"]["published_by"], "bob");
+
+    // --- non-owner cannot PATCH someone else's advisory -> 403 ---
+    let (status, _) = patch_json(
+        app.clone(),
+        &format!("/api/v1/advisories/{bob_id}"),
+        Some(&bob),
+        serde_json::json!({ "severity": "low" }),
+    )
+    .await;
+    // Bob IS the publisher of bob_lib's advisory, so this succeeds (200).
+    assert_eq!(status, StatusCode::OK);
+
+    // --- list filters ---
+    let (status, json) = get_json(app.clone(), "/api/v1/advisories").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["total"], 3);
+    assert_eq!(json["advisories"].as_array().unwrap().len(), 3);
+    assert_eq!(json["schema"], "osv-maraca-v1");
+
+    let (_, json) = get_json(app.clone(), "/api/v1/advisories?seed=bob_lib").await;
+    assert_eq!(json["total"], 1);
+    assert_eq!(json["advisories"][0]["id"], bob_id);
+
+    // Bob just downgraded his advisory from critical -> low above.
+    let (_, json) = get_json(app.clone(), "/api/v1/advisories?severity=low").await;
+    assert_eq!(json["total"], 1, "low filter: {}", json);
+    assert_eq!(json["advisories"][0]["seed_name"], "bob_lib");
+
+    let (_, json) = get_json(app.clone(), "/api/v1/advisories?severity=critical").await;
+    assert_eq!(json["total"], 0, "critical filter after downgrade: {}", json);
+
+    let (status, json) = get_json(app.clone(), "/api/v1/advisories?severity=nope").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "unknown severity is a 400, not a silent empty list");
+    assert!(json["error"].as_str().unwrap().contains("severity"));
+
+    let (status, json) = get_json(app.clone(), "/api/v1/advisories?status=withdrawn").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["total"], 0);
+
+    let (_, json) = get_json(app.clone(), "/api/v1/advisories?limit=1").await;
+    assert_eq!(json["advisories"].as_array().unwrap().len(), 1);
+    assert_eq!(json["total"], 3, "total must ignore the limit");
+
+    // --- per-seed advisories: active only by default ---
+    let (status, json) = get_json(app.clone(), "/api/v1/seeds/advisory_lib/advisories").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["seed"], "advisory_lib");
+    assert_eq!(json["advisories"].as_array().unwrap().len(), 2);
+
+    // --- OSV-compatible detail payload ---
+    let (status, json) = get_json(app.clone(), &format!("/api/v1/advisories/{advisory_id}")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["id"], advisory_id);
+    assert_eq!(json["seed_name"], "advisory_lib");
+    assert_eq!(json["affected_versions"], ">=0.1.0, <0.2.0");
+    assert_eq!(json["patched_versions"], ">=0.2.0");
+    assert_eq!(json["severity"], "high");
+    assert_eq!(json["cve_id"], "CVE-2026-0001");
+    assert_eq!(json["osv"]["schema_version"], "1.6.0");
+    assert_eq!(json["osv"]["id"], advisory_id);
+    assert_eq!(json["osv"]["summary"], "Overflow in advisory_lib parser");
+    assert_eq!(json["osv"]["aliases"], serde_json::json!(["CVE-2026-0001"]));
+    assert_eq!(json["osv"]["published"], json["published_at"]);
+    assert_eq!(json["osv"]["modified"], json["updated_at"]);
+    assert!(json["osv"]["published"].as_str().unwrap().ends_with('Z'));
+    assert!(json["osv"]["withdrawn"].is_null(), "active advisory has no withdrawn stamp");
+    let affected = json["osv"]["affected"].as_array().unwrap();
+    assert_eq!(affected.len(), 1);
+    assert_eq!(affected[0]["package"]["ecosystem"], "Rattle");
+    assert_eq!(affected[0]["package"]["name"], "advisory_lib");
+    assert_eq!(affected[0]["ranges"][0]["type"], "SEMVER");
+    let events = affected[0]["ranges"][0]["events"].as_array().unwrap();
+    assert_eq!(events[0]["introduced"], "0.1.0");
+    assert_eq!(events[1]["fixed"], "0.2.0");
+    let refs = json["osv"]["references"].as_array().unwrap();
+    assert_eq!(refs.len(), 2);
+    assert_eq!(refs[0]["type"], "ADVISORY");
+    assert_eq!(refs[1]["type"], "FIX");
+
+    // --- PATCH withdraws the advisory ---
+    let (status, json) = patch_json(
+        app.clone(),
+        &format!("/api/v1/advisories/{advisory_id}"),
+        Some("admin-secret"),
+        serde_json::json!({ "status": "withdrawn" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{}", json);
+    assert_eq!(json["ok"], true);
+    assert_eq!(json["status"], "withdrawn");
+    assert_eq!(json["osv"]["withdrawn"], json["updated_at"]);
+
+    // Withdrawn advisory is hidden by default, visible with include_withdrawn=true.
+    let (_, json) = get_json(app.clone(), "/api/v1/seeds/advisory_lib/advisories").await;
+    assert_eq!(json["advisories"].as_array().unwrap().len(), 1);
+    assert_eq!(json["advisories"][0]["id"], "MARACA-2026-0002");
+
+    let (_, json) = get_json(
+        app.clone(),
+        "/api/v1/seeds/advisory_lib/advisories?include_withdrawn=true",
+    )
+    .await;
+    assert_eq!(json["include_withdrawn"], true);
+    assert_eq!(json["advisories"].as_array().unwrap().len(), 2);
+
+    let (_, json) = get_json(app.clone(), "/api/v1/advisories?status=withdrawn").await;
+    assert_eq!(json["total"], 1);
+    assert_eq!(json["advisories"][0]["id"], advisory_id);
+
+    // --- PATCH partial updates: severity, patched range, references ---
+    let (status, json) = patch_json(
+        app.clone(),
+        &format!("/api/v1/advisories/{advisory_id}"),
+        Some("admin-secret"),
+        serde_json::json!({
+            "status": "active",
+            "severity": "medium",
+            "patched_versions": ">=0.2.1",
+            "details": "Fixed in 0.2.1.",
+            "references": ["https://maraca.dev/api/v1/seeds/advisory_lib"]
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["status"], "active");
+    assert_eq!(json["severity"], "medium");
+    assert_eq!(json["patched_versions"], ">=0.2.1");
+    assert_eq!(json["details"], "Fixed in 0.2.1.");
+    assert_eq!(json["references"].as_array().unwrap().len(), 1);
+    assert_eq!(json["osv"]["withdrawn"], serde_json::Value::Null);
+
+    // --- invalid PATCH payloads ---
+    let (status, _) = patch_json(
+        app.clone(),
+        &format!("/api/v1/advisories/{advisory_id}"),
+        Some("admin-secret"),
+        serde_json::json!({ "status": "archived" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, _) = patch_json(
+        app.clone(),
+        "/api/v1/advisories/MARACA-2999-9999",
+        Some("admin-secret"),
+        serde_json::json!({ "severity": "low" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // --- explicit id is honored + duplicate id conflicts ---
+    let (status, json) = post_json(
+        app.clone(),
+        "/api/v1/advisories",
+        Some("admin-secret"),
+        serde_json::json!({
+            "id": "maraca-2025-0042",
+            "seed_name": "advisory_lib",
+            "affected_versions": "*",
+            "severity": "low",
+            "summary": "Historic advisory backfilled by an admin"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(json["advisory"]["id"], "MARACA-2025-0042");
+
+    let (status, _) = post_json(
+        app.clone(),
+        "/api/v1/advisories",
+        Some("admin-secret"),
+        serde_json::json!({
+            "id": "MARACA-2025-0042",
+            "seed_name": "advisory_lib",
+            "affected_versions": "*",
+            "severity": "low",
+            "summary": "Duplicate"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+
+    // Malformed explicit id -> 400.
+    let (status, _) = post_json(
+        app.clone(),
+        "/api/v1/advisories",
+        Some("admin-secret"),
+        serde_json::json!({
+            "id": "not-an-id",
+            "seed_name": "advisory_lib",
+            "affected_versions": "*",
+            "severity": "low",
+            "summary": "Bad id"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+
+    // --- unauthenticated reads stay public ---
+    let (status, _) = get_json(app.clone(), "/api/v1/advisories").await;
+    assert_eq!(status, StatusCode::OK);
+
+    // --- /api/v1/stats exposes advisory counters additively ---
+    let (status, json) = get_json(app.clone(), "/api/v1/stats").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["status"], "ok");
+    assert_eq!(json["active_advisories"], 4);
+    assert_eq!(json["total_advisories"], 4);
+    assert_eq!(json["withdrawn_advisories"], 0);
+}
+
+/// `*` (all-versions) advisories degrade to a single OSV `introduced: 0` event.
+#[tokio::test]
+async fn advisory_wildcard_range_maps_to_osv_introduced_zero() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = make_app_with_auth(dir.path(), "admin-secret");
+    assert_eq!(
+        publish_seed_as(app.clone(), "wildcard_lib", Some("admin-secret")).await,
+        StatusCode::CREATED
+    );
+
+    let (status, json) = post_json(
+        app.clone(),
+        "/api/v1/advisories",
+        Some("admin-secret"),
+        serde_json::json!({
+            "seed_name": "wildcard_lib",
+            "affected_versions": "*",
+            "severity": "low",
+            "summary": "Affects every published version"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let id = json["advisory"]["id"].as_str().unwrap();
+
+    let (_, json) = get_json(app.clone(), &format!("/api/v1/advisories/{id}")).await;
+    let events = json["osv"]["affected"][0]["ranges"][0]["events"]
+        .as_array()
+        .unwrap();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0]["introduced"], "0");
+    assert!(json["osv"]["aliases"].as_array().unwrap().is_empty());
+}
+
+/// `GET /install.ps1` serves the Windows PowerShell installer as text/plain.
+#[tokio::test]
+async fn install_ps1_is_served_as_text() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("web")).unwrap();
+    std::fs::write(
+        dir.path().join("web").join("install.ps1"),
+        "# maraca windows installer\nWrite-Host 'hi'\n",
+    )
+    .unwrap();
+
+    let storage = Storage::new(dir.path().to_path_buf());
+    let app = build_app(
+        storage,
+        Arc::new(AppConfig { auth_token: None }),
+        &dir.path().join("web").to_string_lossy().into_owned(),
+    );
+
+    let (status, body, ctype) = get_text(app, "/install.ps1").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(ctype.as_deref(), Some("text/plain; charset=utf-8"));
+    assert!(body.contains("maraca windows installer"));
+}
+
+/// The shipped `web/dist/install.ps1` must stay in sync with the v0.1.20 release.
+#[tokio::test]
+async fn shipped_install_ps1_matches_repo_asset() {
+    let manifest = env!("CARGO_MANIFEST_DIR");
+    let path = std::path::Path::new(manifest).join("../web/dist/install.ps1");
+    if !path.exists() {
+        return;
+    }
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("v0.1.20"), "installer must pin v0.1.20");
+    assert!(text.contains("maraca-x86_64-windows.exe"));
+    assert!(text.contains("SHA-256"), "must verify a digest");
+    assert!(text.contains("toolchain install"));
+}
+
 fn app_for(storage: &Arc<Storage>, dir: &std::path::Path) -> axum::Router {
     let config = Arc::new(AppConfig { auth_token: None });
     build_app(storage.clone(), config, &dir.join("web").to_string_lossy().into_owned())

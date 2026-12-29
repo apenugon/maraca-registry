@@ -1839,10 +1839,16 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("> Health & stats JSON:          https://maraca.dev/api/v1/health\n");
     out.push_str("> Search API JSON:              https://maraca.dev/api/v1/seeds?q=<query>&verified=true&sort=score\n");
     out.push_str("> Quality Score & Rankings:     https://maraca.dev/api/v1/seeds/<name>/score · https://maraca.dev/api/v1/rankings?sort=score\n");
-    out.push_str("> Public API + contracts JSON:  https://maraca.dev/api/v1/seeds/<name>/interface\n\n");
+    out.push_str("> Public API + contracts JSON:  https://maraca.dev/api/v1/seeds/<name>/interface\n");
+    out.push_str(&format!(
+        "> Security Advisories (OSV 1.6.0):  https://maraca.dev/api/v1/advisories ({} active, {} total; filters `?seed=&severity=&status=active|withdrawn|all&limit=`; per-seed: /api/v1/seeds/<name>/advisories; single record: /api/v1/advisories/<id> with an embedded `osv` object)\n\n",
+        format_thousands(state.storage.count_active_advisories().unwrap_or(0) as u64),
+        format_thousands(state.storage.count_advisories(None, None, None).unwrap_or(0) as u64)
+    ));
 
-    out.push_str("## Install (Linux x86_64 & macOS Apple Silicon arm64)\n\n");
+    out.push_str("## Install (Linux x86_64, macOS Apple Silicon arm64 & Windows x86_64)\n\n");
     out.push_str("```sh\ncurl -fsSL https://maraca.dev/install.sh | sh\n```\n\n");
+    out.push_str("```powershell\n# Windows x86-64 (PowerShell 5.1+ / 7+)\nirm https://maraca.dev/install.ps1 | iex\n```\n\n");
     out.push_str("On Linux x86_64: installs static `maraca` CLI + prebuilt Stage-5 Rattle 0.1.0 compiler + pre-checked AnTT proofs (~14s cold build).\n");
     out.push_str("On macOS Apple Silicon (arm64): installs `maraca` + `jiayaoqijia/rattle-arm` (independent macOS port; MIR proved via AnTT, arm64 lowering tested not proved).\n\n");
 
@@ -2014,6 +2020,8 @@ description: Search, inspect, compose, formally verify, and publish Rattle + AnT
 brew install apenugon/tap/maraca
 # or direct installer:
 curl -fsSL https://maraca.dev/install.sh | sh
+# Windows x86-64 (PowerShell 5.1+ / 7+):
+irm https://maraca.dev/install.ps1 | iex
 
 # Install the latest Rattle + AnTT toolchain (0.1.0-preview.4, Linux/Windows/macOS arm64, or Wasm)
 maraca toolchain install latest
@@ -2038,6 +2046,24 @@ cargo rattle audit --index maraca  # checks locked versions against yanks + SHA-
 # Install a published binary seed directly to ~/.local/bin
 maraca install <bin_seed>
 ```
+
+## Security Advisories (OSV 1.6.0-compatible)
+
+Query known vulnerabilities for any verified seed before adopting or upgrading it:
+
+```sh
+# All active advisories (filter: ?seed=<name>&severity=critical|high|medium|low|informational&status=active|withdrawn|all&limit=200)
+curl -fsSL "https://maraca.dev/api/v1/advisories?seed=<seed>&severity=high"
+# Per-seed advisories (200 OK + empty array for unknown/unaffected seeds; ?include_withdrawn=true)
+curl -fsSL "https://maraca.dev/api/v1/seeds/<seed>/advisories"
+# Single advisory: maraca fields + an embedded OSV 1.6.0 `osv` record
+curl -fsSL "https://maraca.dev/api/v1/advisories/MARACA-2026-0001"
+```
+
+Every response is `{"schema": "osv-maraca-v1", ...}`; the detail route additionally
+returns an `osv` object (`schema_version: "1.6.0"`, `id`, `summary`, `details`,
+`aliases`, `affected`, `references`, `published`, `modified`) so OSV-aware scanners
+consume maraca advisories without a custom adapter.
 
 ## Live Verified Ecosystem Metrics
 
@@ -4547,6 +4573,537 @@ pub async fn catalog_json(State(state): State<S>) -> Response {
         serde_json::to_string(&body).unwrap_or_else(|_| "{}".to_string()),
     )
         .into_response()
+}
+
+// ---------- Security Advisories (OSV-compatible) ----------
+
+/// `GET /api/v1/advisories` query filters.
+#[derive(Debug, Deserialize)]
+pub struct AdvisoriesQuery {
+    #[serde(default)]
+    pub seed: Option<String>,
+    #[serde(default)]
+    pub severity: Option<String>,
+    /// `active` (default), `withdrawn`, or `all`.
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default)]
+    pub limit: Option<usize>,
+}
+
+/// `GET /api/v1/seeds/:name/advisories` query filters.
+#[derive(Debug, Deserialize)]
+pub struct SeedAdvisoriesQuery {
+    /// `true`/`1`/`yes` also returns withdrawn advisories.
+    #[serde(default)]
+    pub include_withdrawn: Option<String>,
+}
+
+/// `POST /api/v1/advisories` request body.
+#[derive(Debug, Deserialize)]
+pub struct CreateAdvisoryRequest {
+    /// Optional; minted as `MARACA-{year}-{seq:04}` when omitted.
+    #[serde(default)]
+    pub id: Option<String>,
+    pub seed_name: String,
+    /// Semver range, e.g. `<0.2.0`, `>=0.1.0, <0.1.5`, or `*`.
+    pub affected_versions: String,
+    #[serde(default)]
+    pub patched_versions: Option<String>,
+    pub severity: String,
+    pub summary: String,
+    #[serde(default)]
+    pub details: Option<String>,
+    #[serde(default)]
+    pub cve_id: Option<String>,
+    #[serde(default)]
+    pub references: Option<Vec<String>>,
+    #[serde(default)]
+    pub status: Option<String>,
+}
+
+/// `PATCH /api/v1/advisories/:id` request body (only present fields are written).
+#[derive(Debug, Deserialize)]
+pub struct UpdateAdvisoryRequest {
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default)]
+    pub patched_versions: Option<Option<String>>,
+    #[serde(default)]
+    pub severity: Option<String>,
+    #[serde(default)]
+    pub summary: Option<String>,
+    #[serde(default)]
+    pub details: Option<String>,
+    #[serde(default)]
+    pub cve_id: Option<Option<String>>,
+    #[serde(default)]
+    pub references: Option<Vec<String>>,
+}
+
+/// Normalize a severity string; `None` when it is not one of the canonical values.
+fn normalize_severity(raw: &str) -> Option<String> {
+    let s = raw.trim().to_ascii_lowercase();
+    ADVISORY_SEVERITIES
+        .iter()
+        .find(|known| **known == s)
+        .map(|known| known.to_string())
+}
+
+/// Normalize an advisory status string; `None` when not `active`/`withdrawn`.
+fn normalize_advisory_status(raw: &str) -> Option<String> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "active" => Some("active".to_string()),
+        "withdrawn" => Some("withdrawn".to_string()),
+        _ => None,
+    }
+}
+
+/// Parse the `include_withdrawn` query flag (`true`, `1`, `yes`, `on`).
+fn parse_bool_flag(raw: Option<&str>) -> bool {
+    matches!(
+        raw.unwrap_or("").trim().to_ascii_lowercase().as_str(),
+        "true" | "1" | "yes" | "on"
+    )
+}
+
+/// Advisory list: `{ "advisories": [...], "total": N, "schema": "osv-maraca-v1" }`.
+pub async fn list_advisories(
+    State(state): State<S>,
+    Query(query): Query<AdvisoriesQuery>,
+) -> Response {
+    let seed = query.seed.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let severity = query.severity.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let status = query.status.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    if let Some(sv) = severity {
+        if normalize_severity(sv).is_none() {
+            return err_json(
+                StatusCode::BAD_REQUEST,
+                format!(
+                    "unknown severity `{sv}`; expected one of: {}",
+                    ADVISORY_SEVERITIES.join(", ")
+                ),
+            );
+        }
+    }
+    if let Some(st) = status {
+        if st.to_ascii_lowercase() != "all" && normalize_advisory_status(st).is_none() {
+            return err_json(
+                StatusCode::BAD_REQUEST,
+                "unknown status; expected `active`, `withdrawn`, or `all`",
+            );
+        }
+    }
+    let limit = query.limit.unwrap_or(200).clamp(1, 1000);
+
+    let items = match state
+        .storage
+        .list_advisories(seed, severity, status, limit)
+    {
+        Ok(v) => v,
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
+    };
+    let total = state
+        .storage
+        .count_advisories(seed, severity, status)
+        .unwrap_or(items.len());
+
+    (
+        StatusCode::OK,
+        [(header::CACHE_CONTROL, "public, max-age=60".to_string())],
+        Json(serde_json::json!({
+            "advisories": items,
+            "total": total,
+            "limit": limit,
+            "schema": "osv-maraca-v1",
+        })),
+    )
+        .into_response()
+}
+
+/// Single advisory: maraca fields plus an OSV 1.6.0 `osv` summary object.
+pub async fn advisory_detail(State(state): State<S>, Path(id): Path<String>) -> Response {
+    let advisory = match state.storage.get_advisory(id.trim()) {
+        Ok(Some(a)) => a,
+        Ok(None) => {
+            return err_json(
+                StatusCode::NOT_FOUND,
+                format!("advisory `{}` not found", id.trim()),
+            )
+        }
+        Err(e) => {
+            return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}"))
+        }
+    };
+    let mut body = serde_json::to_value(&advisory).unwrap_or_else(|_| serde_json::json!({}));
+    if let Some(obj) = body.as_object_mut() {
+        obj.insert("osv".to_string(), advisory.osv_summary());
+        obj.insert(
+            "url".to_string(),
+            serde_json::json!(format!(
+                "https://maraca.dev/api/v1/advisories/{}",
+                advisory.id
+            )),
+        );
+    }
+    (
+        StatusCode::OK,
+        [(header::CACHE_CONTROL, "public, max-age=60".to_string())],
+        Json(body),
+    )
+    .into_response()
+}
+
+/// Active advisories for one seed. Unknown seeds and zero-hit seeds both return
+/// `200 OK` with an empty array so CI agents never branch on 404.
+pub async fn seed_advisories(
+    State(state): State<S>,
+    Path(name): Path<String>,
+    Query(query): Query<SeedAdvisoriesQuery>,
+) -> Response {
+    let include_withdrawn = parse_bool_flag(query.include_withdrawn.as_deref());
+    let items = match state.storage.list_seed_advisories(name.trim(), include_withdrawn) {
+        Ok(v) => v,
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
+    };
+    (
+        StatusCode::OK,
+        [(header::CACHE_CONTROL, "public, max-age=60".to_string())],
+        Json(serde_json::json!({
+            "seed": name.trim(),
+            "include_withdrawn": include_withdrawn,
+            "total": items.len(),
+            "advisories": items,
+        })),
+    )
+    .into_response()
+}
+
+/// Map a [`PublishOwnerError`] onto the advisory-write HTTP status.
+fn advisory_owner_error(err: PublishOwnerError, seed_name: &str) -> Response {
+    match err {
+        PublishOwnerError::OwnedByOther(owner) => err_json(
+            StatusCode::FORBIDDEN,
+            format!("seed `{seed_name}` is owned by @{owner}; only the owner or a registry admin can publish advisories for it"),
+        ),
+        PublishOwnerError::AdminOnlySeed => err_json(
+            StatusCode::FORBIDDEN,
+            format!("seed `{seed_name}` is an official registry seed; only a registry admin can publish advisories for it"),
+        ),
+    }
+}
+
+/// Publish an advisory (admin or the seed's owner). Returns `201 Created`.
+pub async fn create_advisory(
+    State(state): State<S>,
+    headers: HeaderMap,
+    Json(req): Json<CreateAdvisoryRequest>,
+) -> Response {
+    let auth = match state.authenticate(&headers) {
+        Ok(Some(a)) => a,
+        Ok(None) => {
+            return err_json(
+                StatusCode::UNAUTHORIZED,
+                "unauthorized: pass `Authorization: Bearer <token>` from https://maraca.dev/#/tokens",
+            )
+        }
+        Err(resp) => return resp,
+    };
+
+    let seed_name = req.seed_name.trim().to_string();
+    if !valid_name(&seed_name) {
+        return err_json(
+            StatusCode::BAD_REQUEST,
+            "invalid seed_name: must match [a-z0-9_-]+ (1..64 chars), no leading/trailing _/- or consecutive underscores",
+        );
+    }
+    let Some(severity) = normalize_severity(&req.severity) else {
+        return err_json(
+            StatusCode::BAD_REQUEST,
+            format!(
+                "invalid severity `{}`; expected one of: {}",
+                req.severity,
+                ADVISORY_SEVERITIES.join(", ")
+            ),
+        );
+    };
+    if req.summary.trim().is_empty() {
+        return err_json(StatusCode::BAD_REQUEST, "`summary` must not be empty");
+    }
+    if req.summary.trim().len() > 500 {
+        return err_json(StatusCode::BAD_REQUEST, "`summary` must be <= 500 characters");
+    }
+    if req.affected_versions.trim().is_empty() {
+        return err_json(
+            StatusCode::BAD_REQUEST,
+            "`affected_versions` must not be empty (semver range such as `<0.2.0` or `*`)",
+        );
+    }
+    let status = match req.status.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(raw) => match normalize_advisory_status(raw) {
+            Some(s) => s,
+            None => {
+                return err_json(
+                    StatusCode::BAD_REQUEST,
+                    "invalid `status`; expected `active` or `withdrawn`",
+                )
+            }
+        },
+        None => "active".to_string(),
+    };
+    let references: Vec<String> = req
+        .references
+        .unwrap_or_default()
+        .into_iter()
+        .map(|u| u.trim().to_string())
+        .filter(|u| !u.is_empty() && u.starts_with("http"))
+        .collect();
+
+    // The referenced seed must exist before we accept an advisory about it.
+    let seed_exists = match state.storage.list_all_seeds() {
+        Ok(seeds) => seeds.iter().any(|s| s.name == seed_name),
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
+    };
+    if !seed_exists {
+        return err_json(
+            StatusCode::NOT_FOUND,
+            format!("seed `{seed_name}` not found in the registry"),
+        );
+    }
+
+    match state.storage.check_advisory_write(&auth, &seed_name) {
+        Ok(Ok(())) => {}
+        Ok(Err(owner_err)) => return advisory_owner_error(owner_err, &seed_name),
+        Err(e) => {
+            return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}"))
+        }
+    }
+
+    let draft = SecurityAdvisory {
+        id: String::new(),
+        seed_name: seed_name.clone(),
+        affected_versions: req.affected_versions.trim().to_string(),
+        patched_versions: req
+            .patched_versions
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string),
+        severity,
+        summary: req.summary.trim().to_string(),
+        details: req.details.unwrap_or_default(),
+        cve_id: req
+            .cve_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string),
+        references,
+        status,
+        published_by: Some(auth.username().to_string()),
+        published_at: String::new(),
+        updated_at: String::new(),
+    };
+
+    match state.storage.create_advisory(req.id.as_deref(), &draft) {
+        Ok(created) => (
+            StatusCode::CREATED,
+            Json(serde_json::json!({
+                "ok": true,
+                "advisory": created,
+                "osv": created.osv_summary(),
+            })),
+        )
+            .into_response(),
+        Err(e) => {
+            let msg = e.to_string();
+            if msg.contains("already exists") || msg.contains("invalid advisory id") {
+                err_json(StatusCode::CONFLICT, msg)
+            } else {
+                err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {msg}"))
+            }
+        }
+    }
+}
+
+/// Patch an advisory (admin, original publisher, or current seed owner).
+pub async fn update_advisory(
+    State(state): State<S>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Json(req): Json<UpdateAdvisoryRequest>,
+) -> Response {
+    let auth = match state.authenticate(&headers) {
+        Ok(Some(a)) => a,
+        Ok(None) => {
+            return err_json(
+                StatusCode::UNAUTHORIZED,
+                "unauthorized: pass `Authorization: Bearer <token>` from https://maraca.dev/#/tokens",
+            )
+        }
+        Err(resp) => return resp,
+    };
+
+    let existing = match state.storage.get_advisory(id.trim()) {
+        Ok(Some(a)) => a,
+        Ok(None) => {
+            return err_json(
+                StatusCode::NOT_FOUND,
+                format!("advisory `{}` not found", id.trim()),
+            )
+        }
+        Err(e) => {
+            return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}"))
+        }
+    };
+
+    let is_publisher = existing
+        .published_by
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s == auth.username())
+        .unwrap_or(false);
+    if !auth.is_admin() && !is_publisher {
+        match state.storage.check_advisory_write(&auth, &existing.seed_name) {
+            Ok(Ok(())) => {}
+            Ok(Err(owner_err)) => return advisory_owner_error(owner_err, &existing.seed_name),
+            Err(e) => {
+                return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}"))
+            }
+        }
+    }
+
+    if let Some(raw) = req.status.as_deref() {
+        if normalize_advisory_status(raw).is_none() {
+            return err_json(
+                StatusCode::BAD_REQUEST,
+                "invalid `status`; expected `active` or `withdrawn`",
+            );
+        }
+    }
+    if let Some(raw) = req.severity.as_deref() {
+        if normalize_severity(raw).is_none() {
+            return err_json(
+                StatusCode::BAD_REQUEST,
+                format!(
+                    "invalid severity `{raw}`; expected one of: {}",
+                    ADVISORY_SEVERITIES.join(", ")
+                ),
+            );
+        }
+    }
+    if let Some(sum) = req.summary.as_deref() {
+        if sum.trim().is_empty() {
+            return err_json(StatusCode::BAD_REQUEST, "`summary` must not be empty");
+        }
+    }
+    let references: Option<Vec<String>> = req.references.as_ref().map(|refs| {
+        refs.iter()
+            .map(|u| u.trim().to_string())
+            .filter(|u| !u.is_empty() && u.starts_with("http"))
+            .collect()
+    });
+
+    match state.storage.update_advisory(
+        existing.id.as_str(),
+        req.status.as_deref(),
+        req.patched_versions.as_ref().map(|v| v.as_deref()),
+        req.severity.as_deref(),
+        req.summary.as_deref(),
+        req.details.as_deref(),
+        req.cve_id.as_ref().map(|v| v.as_deref()),
+        references.as_deref(),
+    ) {
+        Ok(Some(updated)) => {
+            let mut body =
+                serde_json::to_value(&updated).unwrap_or_else(|_| serde_json::json!({}));
+            if let Some(obj) = body.as_object_mut() {
+                obj.insert("ok".to_string(), serde_json::json!(true));
+                obj.insert("osv".to_string(), updated.osv_summary());
+            }
+            (StatusCode::OK, Json(body)).into_response()
+        }
+        Ok(None) => err_json(
+            StatusCode::NOT_FOUND,
+            format!("advisory `{}` not found", existing.id),
+        ),
+        Err(e) => err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
+    }
+}
+
+/// Aggregate ecosystem + advisory counters (`GET /api/v1/stats`).
+///
+/// Additive-only surface: every key here is also reachable from `/api/v1/health`
+/// or the seed APIs, so consumers never lose a field.
+pub async fn stats(State(state): State<S>) -> Response {
+    let health = health(State(state.clone())).await;
+    let health_json: serde_json::Value = axum::body::to_bytes(health.into_body(), 4 * 1024 * 1024)
+        .await
+        .ok()
+        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+        .unwrap_or_else(|| serde_json::json!({ "status": "ok" }));
+
+    let active_advisories = state.storage.count_active_advisories().unwrap_or(0);
+    let total_advisories = state.storage.count_advisories(None, None, None).unwrap_or(0);
+    let withdrawn_advisories = total_advisories.saturating_sub(active_advisories);
+
+    // Additive merge: keep every `/api/v1/health` key and append the advisory counters.
+    let mut body = match health_json {
+        serde_json::Value::Object(mut obj) => {
+            obj.insert(
+                "active_advisories".to_string(),
+                serde_json::json!(active_advisories),
+            );
+            obj.insert(
+                "total_advisories".to_string(),
+                serde_json::json!(total_advisories),
+            );
+            obj.insert(
+                "withdrawn_advisories".to_string(),
+                serde_json::json!(withdrawn_advisories),
+            );
+            obj.insert(
+                "advisories_api".to_string(),
+                serde_json::json!("https://maraca.dev/api/v1/advisories"),
+            );
+            serde_json::Value::Object(obj)
+        }
+        other => serde_json::json!({
+            "health": other,
+            "status": "ok",
+            "active_advisories": active_advisories,
+            "total_advisories": total_advisories,
+            "withdrawn_advisories": withdrawn_advisories,
+            "advisories_api": "https://maraca.dev/api/v1/advisories",
+        }),
+    };
+    body.as_object_mut().expect("object body").insert(
+        "generated_at".to_string(),
+        serde_json::json!(now_rfc3339()),
+    );
+    (StatusCode::OK, Json(body)).into_response()
+}
+
+/// Serve the Windows PowerShell installer (`GET /install.ps1`) from the static
+/// web directory, mirroring how `/install.sh` is shipped in `web/dist/`.
+pub async fn install_ps1(State(state): State<S>) -> Response {
+    let path = std::path::Path::new(&state.web_dir).join("install.ps1");
+    match tokio::fs::read_to_string(&path).await {
+        Ok(body) => (
+            StatusCode::OK,
+            [
+                (header::CONTENT_TYPE, "text/plain; charset=utf-8".to_string()),
+                (header::CACHE_CONTROL, "public, max-age=300".to_string()),
+            ],
+            body,
+        )
+            .into_response(),
+        Err(_) => err_json(
+            StatusCode::NOT_FOUND,
+            "install.ps1 is not deployed in this web directory",
+        ),
+    }
 }
 
 /// Redirect `/discord` -> community Discord invite.

@@ -203,6 +203,22 @@ pub fn build_app_with_verifier(
         .route("/compare", get(seo::maraca_why_page))
         .route("/mcp", get(mcp::mcp_info).post(mcp::mcp_rpc))
         .route("/api/v1/health", get(handlers::health))
+        .route("/api/v1/stats", get(handlers::stats))
+        // Security advisories (OSV 1.6.0-compatible)
+        .route(
+            "/api/v1/advisories",
+            get(handlers::list_advisories).post(handlers::create_advisory),
+        )
+        .route(
+            "/api/v1/advisories/:id",
+            get(handlers::advisory_detail).patch(handlers::update_advisory),
+        )
+        .route(
+            "/api/v1/seeds/:name/advisories",
+            get(handlers::seed_advisories),
+        )
+        // Windows PowerShell installer served from the static web directory
+        .route("/install.ps1", get(handlers::install_ps1))
         .route("/api/v1/catalog.json", get(handlers::catalog_json))
         .route("/api/v1/cli/latest", get(handlers::cli_latest))
         .route("/api/v1/crater", get(handlers::crater_report))

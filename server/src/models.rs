@@ -566,6 +566,196 @@ fn default_submitted_by() -> String {
     "official".to_string()
 }
 
+/// ---------- Security Advisories (OSV-compatible) ----------
+
+/// Canonical advisory severities, ordered most-to-least severe.
+pub const ADVISORY_SEVERITIES: [&str; 5] = [
+    "critical",
+    "high",
+    "medium",
+    "low",
+    "informational",
+];
+
+/// A maraca security advisory for one seed, serializable in maraca shape and
+/// convertible to an OSV 1.6.0 record (see [`SecurityAdvisory::osv_summary`]).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SecurityAdvisory {
+    /// Canonical id, e.g. `MARACA-2026-0001`.
+    pub id: String,
+    pub seed_name: String,
+    /// Semver range string, e.g. `<0.2.0`, `>=0.1.0, <0.1.5`, or `*`.
+    pub affected_versions: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub patched_versions: Option<String>,
+    /// One of `critical`, `high`, `medium`, `low`, `informational`.
+    pub severity: String,
+    pub summary: String,
+    #[serde(default)]
+    pub details: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cve_id: Option<String>,
+    #[serde(default)]
+    pub references: Vec<String>,
+    /// `active` or `withdrawn`.
+    pub status: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub published_by: Option<String>,
+    pub published_at: String,
+    pub updated_at: String,
+}
+
+impl SecurityAdvisory {
+    /// Read one row of the `security_advisories` table (13 positional columns).
+    pub fn from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
+        let refs_json: String = row.get(8)?;
+        Ok(Self {
+            id: row.get(0)?,
+            seed_name: row.get(1)?,
+            affected_versions: row.get(2)?,
+            patched_versions: row.get(3)?,
+            severity: row.get(4)?,
+            summary: row.get(5)?,
+            details: row.get(6)?,
+            cve_id: row.get(7)?,
+            references: serde_json::from_str(&refs_json).unwrap_or_default(),
+            status: row.get(9)?,
+            published_by: row.get(10)?,
+            published_at: row.get(11)?,
+            updated_at: row.get(12)?,
+        })
+    }
+
+    /// Aliases surfaced to OSV consumers: the CVE (or GHSA) identifier when known.
+    pub fn aliases(&self) -> Vec<String> {
+        self.cve_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| vec![s.to_string()])
+            .unwrap_or_default()
+    }
+
+    /// Split a comma-separated semver range string (`">=0.1.0, <0.1.5"`) into terms.
+    fn version_terms(range: &str) -> Vec<String> {
+        range
+            .split(',')
+            .map(|t| t.trim())
+            .filter(|t| !t.is_empty() && *t != "*")
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// Render an OSV 1.6.0-compatible summary of this advisory.
+    ///
+    /// `affected[].package.ecosystem` is `"Rattle"` (maraca's registry namespace) and
+    /// `affected[].ranges[].events` carries the semver range terms as `introduced` /
+    /// `fixed` events so OSV tooling can consume them without a custom parser.
+    pub fn osv_summary(&self) -> serde_json::Value {
+        let affected_terms = Self::version_terms(&self.affected_versions);
+        let patched_terms = self
+            .patched_versions
+            .as_deref()
+            .map(Self::version_terms)
+            .unwrap_or_default();
+
+        let bare_ver = |term: &str| -> String {
+            term.trim()
+                .trim_start_matches(">=")
+                .trim_start_matches("<=")
+                .trim_start_matches('>')
+                .trim_start_matches('<')
+                .trim_start_matches('=')
+                .trim()
+                .to_string()
+        };
+
+        let events: Vec<serde_json::Value> = if affected_terms.is_empty() {
+            // `*` (or an empty range) means "every published version is affected".
+            vec![serde_json::json!({ "introduced": "0" })]
+        } else if patched_terms.len() == 1 {
+            let introduced = affected_terms
+                .iter()
+                .find(|t| t.starts_with(">="))
+                .map(|t| bare_ver(t))
+                .filter(|v| !v.is_empty())
+                .unwrap_or_else(|| "0".to_string());
+            vec![
+                serde_json::json!({ "introduced": introduced }),
+                serde_json::json!({ "fixed": bare_ver(&patched_terms[0]) }),
+            ]
+        } else {
+            affected_terms
+                .iter()
+                .map(|t| serde_json::json!({ "introduced": bare_ver(t) }))
+                .collect()
+        };
+
+        let references: Vec<serde_json::Value> = self
+            .references
+            .iter()
+            .map(|url| {
+                serde_json::json!({ "type": reference_type_for(url), "url": url })
+            })
+            .collect();
+
+        serde_json::json!({
+            "schema_version": "1.6.0",
+            "id": self.id,
+            "summary": self.summary,
+            "details": self.details,
+            "aliases": self.aliases(),
+            "modified": self.updated_at,
+            "published": self.published_at,
+            "withdrawn": if self.status == "withdrawn" {
+                serde_json::json!(self.updated_at)
+            } else {
+                serde_json::Value::Null
+            },
+            "affected": [{
+                "package": {
+                    "ecosystem": "Rattle",
+                    "name": self.seed_name,
+                    "purl": format!("pkg:rattle/{}", self.seed_name),
+                },
+                "ranges": [{ "type": "SEMVER", "events": events }],
+                "database_specific": {
+                    "severity": self.severity,
+                    "status": self.status,
+                    "affected_versions": self.affected_versions,
+                    "patched_versions": self.patched_versions,
+                },
+            }],
+            "references": references,
+            "database_specific": {
+                "severity": self.severity,
+                "maraca_seed": self.seed_name,
+                "published_by": self.published_by,
+            },
+        })
+    }
+}
+
+/// Best-effort OSV reference type derived from URL shape (ADVISORY / PACKAGE / FIX / REPORT / WEB).
+fn reference_type_for(url: &str) -> &'static str {
+    let u = url.to_ascii_lowercase();
+    if u.contains("commit/") || u.contains("/pull/") || u.contains("/pulls/") {
+        "FIX"
+    } else if u.contains("cve.gov")
+        || u.contains("cve.org")
+        || u.contains("advisory")
+        || u.contains("ghsa")
+    {
+        "ADVISORY"
+    } else if u.contains("crates.io") || u.contains("rattle-index") || u.contains("/api/v1/seeds/") {
+        "PACKAGE"
+    } else if u.contains("report") || u.contains("issue") {
+        "REPORT"
+    } else {
+        "WEB"
+    }
+}
+
 /// Active or historical agent desk lease on a Rewrite-Everything target.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorldLeaseRecord {
