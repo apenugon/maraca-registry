@@ -1624,7 +1624,7 @@ async fn hosted_remote_mcp_streamable_http_endpoint() {
         .unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
     let tools_json: serde_json::Value = serde_json::from_str(&body_string(resp).await).unwrap();
-    assert_eq!(tools_json["result"]["tools"].as_array().unwrap().len(), 11);
+    assert_eq!(tools_json["result"]["tools"].as_array().unwrap().len(), 12);
 
     // 3b. REST /api/v1/seeds/:name/score and /api/v1/rankings
     let (st, score_json) = get_json(app.clone(), "/api/v1/seeds/mcp_demo/score").await;
@@ -2594,7 +2594,7 @@ async fn mcp_check_advisories_and_compare_page() {
     .await;
     assert_eq!(status, StatusCode::OK);
     let tools = list["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 11);
+    assert_eq!(tools.len(), 12);
     assert!(tools.iter().any(|t| t["name"] == "check_advisories"));
 
     // 2. tools/call check_advisories per-seed returns the active advisory
@@ -2844,7 +2844,7 @@ async fn mcp_get_contracts_tool() {
     .await;
     assert_eq!(status, StatusCode::OK);
     let tools = list["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 11);
+    assert_eq!(tools.len(), 12);
     assert!(tools.iter().any(|t| t["name"] == "get_contracts"));
 
     // Call get_contracts without version -> latest.
@@ -2971,4 +2971,155 @@ async fn badge_svg_score_returns_valid_tenths_precision() {
     assert!(has_grade, "badge missing grade letter, got: {}", &svg[..svg.len().min(200)]);
     assert!(svg.contains("/100") && svg.contains(" · "),
         "badge missing score format, got: {}", &svg[..svg.len().min(200)]);
+}
+#[tokio::test]
+async fn capabilities_pure_confined_seed() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = make_app(dir.path());
+    
+    // Create a pure confined seed (no unconfined, unsafe, extern, or foreign files)
+    let lib_rt = "#![total]\npub fn compute(x: u64) -> u64\nensures { result > 0 }\n{ x }\n";
+    let tarball = make_lib_tarball(lib_rt);
+    
+    let (status, _) = put_text(
+        app.clone(),
+        "/api/v1/seeds/publish",
+        &publish_body("pure_lib", "0.1.0", &tarball, &sha256(&tarball)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    
+    // Test per-version capabilities route
+    let (status, json) = get_json(app.clone(), "/api/v1/seeds/pure_lib/versions/0.1.0/capabilities").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["schema"], "maraca-capabilities-v1");
+    assert_eq!(json["seed"], "pure_lib");
+    assert_eq!(json["version"], "0.1.0");
+    assert_eq!(json["status"], "clean");
+    assert_eq!(json["is_pure_confined"], true);
+    assert_eq!(json["capabilities"]["unconfined_fns"], 0);
+    assert_eq!(json["capabilities"]["unsafe_blocks"], 0);
+    assert_eq!(json["capabilities"]["extern_fns"], 0);
+    assert!(json["capabilities"]["foreign_files"].as_array().unwrap().is_empty());
+    assert!(json["capabilities"]["unconfined_fn_names"].as_array().unwrap().is_empty());
+    // transitive_pure_confined is false because publish_body includes fin_money dep (external)
+    // but status and is_pure_confined reflect the seed itself
+    
+    // Test latest-version alias
+    let (status, json) = get_json(app, "/api/v1/seeds/pure_lib/capabilities").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["version"], "0.1.0");
+    assert_eq!(json["is_pure_confined"], true);
+}
+
+#[tokio::test]
+async fn capabilities_unconfined_seed() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = make_app(dir.path());
+    
+    // Create a seed with an #[unconfined] function
+    let lib_rt = "// Pure helper\npub fn pure_helper(x: u64) -> u64 { x }\n\n// IO function\n#[unconfined]\npub fn read_file(path: str) -> str { \"\" }\n";
+    let tarball = make_lib_tarball(lib_rt);
+    
+    let (status, _) = put_text(
+        app.clone(),
+        "/api/v1/seeds/publish",
+        &publish_body("io_lib", "0.1.0", &tarball, &sha256(&tarball)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    
+    // Test per-version capabilities route
+    let (status, json) = get_json(app.clone(), "/api/v1/seeds/io_lib/versions/0.1.0/capabilities").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["schema"], "maraca-capabilities-v1");
+    assert_eq!(json["seed"], "io_lib");
+    assert_eq!(json["version"], "0.1.0");
+    assert_eq!(json["status"], "has_capabilities");
+    assert_eq!(json["is_pure_confined"], false);
+    assert_eq!(json["capabilities"]["unconfined_fns"], 1);
+    assert!(json["capabilities"]["unconfined_fn_names"].as_array().unwrap().contains(&serde_json::json!("read_file")));
+    
+    // Test latest-version alias
+    let (status, json) = get_json(app, "/api/v1/seeds/io_lib/capabilities").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["is_pure_confined"], false);
+}
+
+#[tokio::test]
+async fn capabilities_unknown_seed_version() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = make_app(dir.path());
+    
+    // Unknown seed
+    let (status, json) = get_json(app.clone(), "/api/v1/seeds/nonexistent/versions/0.1.0/capabilities").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(json["error"].as_str().unwrap().contains("not found"));
+    
+    // Unknown version
+    let lib_rt = "pub fn test() -> i64 { 1 }\n";
+    let tarball = make_lib_tarball(lib_rt);
+    let (status, _) = put_text(
+        app.clone(),
+        "/api/v1/seeds/publish",
+        &publish_body("caps_test", "0.1.0", &tarball, &sha256(&tarball)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    
+    let (status, json) = get_json(app, "/api/v1/seeds/caps_test/versions/9.9.9/capabilities").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(json["error"].as_str().unwrap().contains("no version"));
+}
+
+#[tokio::test]
+async fn mcp_get_capabilities_tool() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = make_app(dir.path());
+    
+    // Publish a seed with an unconfined fn
+    let lib_rt = "// Helper\npub fn helper(x: u64) -> u64 { x }\n\n// IO\n#[unconfined]\npub fn log_message(msg: str) -> i64 { 0 }\n";
+    let tarball = make_lib_tarball(lib_rt);
+    let (status, _) = put_text(
+        app.clone(),
+        "/api/v1/seeds/publish",
+        &publish_body("mcp_caps_test", "0.1.0", &tarball, &sha256(&tarball)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    
+    // Test tools/list returns 12 tools
+    let (status, list) = post_json(
+        app.clone(),
+        "/mcp",
+        None,
+        serde_json::json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {} }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let tools = list["result"]["tools"].as_array().unwrap();
+    assert_eq!(tools.len(), 12);
+    assert!(tools.iter().any(|t| t["name"] == "get_capabilities"));
+    
+    // Test tools/call get_capabilities
+    let (status, call) = post_json(
+        app,
+        "/mcp",
+        None,
+        serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": { "name": "get_capabilities", "arguments": { "seed": "mcp_caps_test" } }
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(call["result"]["isError"], false);
+    
+    let payload_text = call["result"]["content"][0]["text"].as_str().unwrap();
+    let payload: serde_json::Value = serde_json::from_str(payload_text).unwrap();
+    assert_eq!(payload["capabilities"]["seed"], "mcp_caps_test");
+    assert_eq!(payload["capabilities"]["is_pure_confined"], false);
+    assert_eq!(payload["capabilities"]["capabilities"]["unconfined_fns"], 1);
 }

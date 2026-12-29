@@ -1823,7 +1823,7 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("> Research preview (not security audited; do not use in production).\n");
     out.push_str("> Machine-readable agent skill: https://maraca.dev/skill.md\n");
     out.push_str("> Complete single-file guide:   https://maraca.dev/llms-full.txt\n");
-    out.push_str("> Remote MCP server (HTTP):     https://maraca.dev/mcp (no auth, 11 read-only tools incl. check_advisories, maraca_get_score & maraca_rankings, get_contracts)\n");
+    out.push_str("> Remote MCP server (HTTP):     https://maraca.dev/mcp (no auth, 12 read-only tools incl. check_advisories, maraca_get_score & maraca_rankings, get_contracts, get_capabilities)\n");
     out.push_str("> Live Bazel Central Registry:  https://maraca.dev/bcr (`common --registry=https://maraca.dev/bcr` for `bazel_dep()`)\n");
     out.push_str(&format!(
         "\n> Live cargo-rattle Index:      https://maraca.dev/rattle-index/ (RFC 0000 upstream interop on `rattle-foundation/rattle` main; {}+ verified Rattle packages, {}+ zero-sorry proved, {}+ Couplet-audited)\n",
@@ -1849,6 +1849,7 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("> Stack Builder:                https://maraca.dev/#/builder (interactive seed composition with deep-link `?pkgs=a,b,c`; supports maraca CLI, maraca.toml, cargo-rattle, and Bazel bzlmod snippets)\n");
     out.push_str("> Public API + contracts JSON:  https://maraca.dev/api/v1/seeds/<name>/interface\n");
     out.push_str("> Contracts Document (maraca-contracts-v1):  https://maraca.dev/api/v1/seeds/<name>/versions/<version>/contracts (per `pub fn` `requires`/`ensures`, spec-strength grade, IO/FFI capability counts; latest-version alias: /api/v1/seeds/<name>/contracts; MCP tool: `get_contracts`)\n");
+    out.push_str("> Capabilities Document (maraca-capabilities-v1): https://maraca.dev/api/v1/seeds/<name>/versions/<version>/capabilities (#[unconfined] fn names, unsafe blocks, extern/FFI counts, foreign files, transitive dependency rollup; latest-version alias: /api/v1/seeds/<name>/capabilities; MCP tool: `get_capabilities`)\n");
     out.push_str("> Capability audit CLI:        maraca capabilities [path] [--json] (#[unconfined] IO, unsafe, extern/FFI, and non-Rattle foreign files across crate + deps, no build required)\n");
     out.push_str("> License policy (v0.1.26):    [policy].allowed_licenses SPDX allowlist in maraca.toml, enforced by `maraca audit` / `add` / `update`\n");
     out.push_str(&format!(
@@ -2112,12 +2113,23 @@ curl -fsSL "https://maraca.dev/api/v1/seeds/<seed>/versions/<version>/contracts"
 curl -fsSL "https://maraca.dev/api/v1/seeds/<seed>/contracts"
 # Hosted MCP tool (same document, no auth)
 #   get_contracts {"seed": "<seed>", "version": "<optional version>"}
+```
+
+Every published version also serves a machine-readable Capabilities Document — `#[unconfined]` fn names, unsafe blocks, extern/FFI counts, foreign source files, and a transitive dependency capability rollup:
+
+```sh
+# Pinned-version Capabilities Document (schema: maraca-capabilities-v1)
+curl -fsSL "https://maraca.dev/api/v1/seeds/<seed>/versions/<version>/capabilities"
+# Latest published version (convenience alias)
+curl -fsSL "https://maraca.dev/api/v1/seeds/<seed>/capabilities"
+# Hosted MCP tool (same document, no auth)
+#   get_capabilities {"seed": "<seed>", "version": "<optional version>"}
 # Local capability surface (root + deps), no build required:
 maraca capabilities                 # or: maraca capabilities <path>
 maraca capabilities --json          # maraca-capabilities-v1 JSON report
 ```
 
-Use `maraca capabilities` as a pre-publish gate (`#[unconfined]` IO, `unsafe`, `extern`/FFI, foreign files; `add`/`update` warn on capability gains) and the REST/MCP Contracts Document for reproducible cross-version contract diffs in CI.
+Use `maraca capabilities` as a pre-publish gate (`#[unconfined]` IO, `unsafe`, `extern`/FFI, foreign files; `add`/`update` warn on capability gains) and the REST/MCP Contracts & Capabilities Documents for reproducible cross-version contract diffs and capability rollup in CI.
 
 ## Live Verified Ecosystem Metrics
 
@@ -2162,7 +2174,7 @@ maraca init --from Rattle.json      # convert Rattle.json / rattlebell.json / rt
 maraca capabilities                 # audit local #[unconfined]/unsafe/extern + contract strength (no build)
 ```
 
-Or connect any MCP-compatible agent directly with zero local install via streamable HTTP (11 read-only tools including `maraca_search_seeds`, `maraca_get_seed`, `maraca_get_score`, `maraca_rankings`, `maraca_get_interface`, `maraca_list_toolchains`, `maraca_verify_log`, `check_advisories`, `get_contracts`):
+Or connect any MCP-compatible agent directly with zero local install via streamable HTTP (12 read-only tools including `maraca_search_seeds`, `maraca_get_seed`, `maraca_get_score`, `maraca_rankings`, `maraca_get_interface`, `maraca_list_toolchains`, `maraca_verify_log`, `check_advisories`, `get_contracts`, `get_capabilities`):
 
 ```sh
 claude mcp add --transport http maraca https://maraca.dev/mcp
@@ -2987,6 +2999,99 @@ pub async fn seed_latest_contracts(
     };
     let inspection = crate::contracts::inspect_tarball(&seed.kind, &tarball);
     let doc = crate::contracts::build_contracts_document(seed, ver, &inspection);
+    (
+        StatusCode::OK,
+        [(header::CACHE_CONTROL, "public, max-age=60")],
+        Json(doc),
+    )
+        .into_response()
+}
+
+/// `GET /api/v1/seeds/:name/versions/:version/capabilities`
+///
+/// Fetch the machine-readable `maraca-capabilities-v1` JSON document for one
+/// published version: IO capability counts, foreign source files, and a
+/// transitive dependency capability rollup.
+pub async fn seed_version_capabilities(
+    State(state): State<S>,
+    Path((name, version)): Path<(String, String)>,
+) -> Response {
+    let all_seeds = match state.storage.list_all_seeds() {
+        Ok(s) => s,
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
+    };
+    let Some(seed) = all_seeds.iter().find(|s| s.name == name) else {
+        return err_json(StatusCode::NOT_FOUND, format!("seed `{name}` not found"));
+    };
+    let Some(ver) = seed.versions.iter().find(|v| v.version == version) else {
+        return err_json(
+            StatusCode::NOT_FOUND,
+            format!("seed `{name}` has no version `{version}`"),
+        );
+    };
+    let blob_path = state.storage.seed_blob_path(&seed.name, &ver.version);
+    let tarball = match state.storage.read_blob(&blob_path).await {
+        Ok(b) => b,
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("reading blob: {e}")),
+    };
+    let inspection = crate::contracts::inspect_tarball(&seed.kind, &tarball);
+    let doc = match crate::contracts::build_capabilities_document(
+        &state.storage,
+        seed,
+        ver,
+        &inspection,
+    )
+    .await
+    {
+        Ok(d) => d,
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("capabilities build failed: {e}")),
+    };
+    (
+        StatusCode::OK,
+        [(header::CACHE_CONTROL, "public, max-age=60")],
+        Json(doc),
+    )
+        .into_response()
+}
+
+/// `GET /api/v1/seeds/:name/capabilities`
+///
+/// Convenience alias for `versions/latest`: resolves the latest published
+/// version of the seed and delegates to the same capabilities-document builder.
+pub async fn seed_latest_capabilities(
+    State(state): State<S>,
+    Path(name): Path<String>,
+) -> Response {
+    let all_seeds = match state.storage.list_all_seeds() {
+        Ok(s) => s,
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")),
+    };
+    let Some(seed) = all_seeds.iter().find(|s| s.name == name) else {
+        return err_json(StatusCode::NOT_FOUND, format!("seed `{name}` not found"));
+    };
+    let Some(ver) = seed.versions.last() else {
+        return err_json(
+            StatusCode::NOT_FOUND,
+            format!("seed `{name}` has no published versions"),
+        );
+    };
+    let blob_path = state.storage.seed_blob_path(&seed.name, &ver.version);
+    let tarball = match state.storage.read_blob(&blob_path).await {
+        Ok(b) => b,
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("reading blob: {e}")),
+    };
+    let inspection = crate::contracts::inspect_tarball(&seed.kind, &tarball);
+    let doc = match crate::contracts::build_capabilities_document(
+        &state.storage,
+        seed,
+        ver,
+        &inspection,
+    )
+    .await
+    {
+        Ok(d) => d,
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, format!("capabilities build failed: {e}")),
+    };
     (
         StatusCode::OK,
         [(header::CACHE_CONTROL, "public, max-age=60")],

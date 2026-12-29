@@ -278,6 +278,14 @@ pub fn build_app_with_verifier(
             get(handlers::seed_version_contracts),
         )
         .route(
+            "/api/v1/seeds/:name/capabilities",
+            get(handlers::seed_latest_capabilities),
+        )
+        .route(
+            "/api/v1/seeds/:name/versions/:version/capabilities",
+            get(handlers::seed_version_capabilities),
+        )
+        .route(
             "/api/v1/seeds/:name/badge.svg",
             get(handlers::seed_badge_svg),
         )

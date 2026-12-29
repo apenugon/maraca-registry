@@ -16,6 +16,7 @@ use std::sync::Arc;
 
 use crate::models::{Seed, SeedVersion};
 use crate::spec_strength;
+use serde::{Deserialize, Serialize};
 
 /// Extensions considered "foreign" (non-Rattle) source files that indicate
 /// native / assembly components living alongside `.rt` sources.
@@ -361,6 +362,251 @@ pub async fn build_contracts_for_seed(
         .map_err(|e| format!("reading tarball: {e}"))?;
     let inspection = inspect_tarball(&seed.kind, &tarball);
     Ok(build_contracts_document(seed, ver, &inspection))
+}
+
+/// Per-version machine-readable Capabilities Document.
+///
+/// Captures the IO/capability surface of one seed version: unconfined functions,
+/// unsafe blocks, extern/FFI functions, and foreign source files, plus a
+/// transitive dependency capability rollup.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CapabilitiesDocument {
+    pub schema: String,
+    pub seed: String,
+    pub version: String,
+    /// "clean" (zero capabilities), "has_capabilities" (at least one present),
+    /// or "unavailable" (tarball missing).
+    pub status: String,
+    pub is_pure_confined: bool,
+    pub unconfined_fns: usize,
+    pub unsafe_blocks: usize,
+    pub extern_fns: usize,
+    pub foreign_files: Vec<String>,
+    pub unconfined_fn_names: Vec<String>,
+    pub transitive_dependencies: Vec<TransitiveDependency>,
+    pub transitive_pure_confined: bool,
+}
+
+/// One transitive dependency entry in the capabilities document.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TransitiveDependency {
+    pub seed: String,
+    pub version: String,
+    pub is_pure_confined: bool,
+    pub unconfined_fns: usize,
+    pub unsafe_blocks: usize,
+    pub extern_fns: usize,
+    pub foreign_file_count: usize,
+    /// Present if the dependency was found in the registry; absent if external.
+    pub status: Option<String>,
+}
+
+/// Extract `#[unconfined]` function names from a source file (excluding comments).
+fn extract_unconfined_fn_names(source: &str) -> Vec<String> {
+    let mut names = Vec::new();
+    let lines: Vec<&str> = source.lines().collect();
+    let mut i = 0;
+    while i < lines.len() {
+        let line = lines[i].trim();
+        // Skip comment-only lines
+        if line.starts_with("//") || line.is_empty() {
+            i += 1;
+            continue;
+        }
+        // Look for #[unconfined] attribute (not in a comment)
+        if line.contains("#[unconfined]") {
+            // The function should be on the next non-comment line
+            let mut j = i + 1;
+            while j < lines.len() {
+                let next = lines[j].trim();
+                if next.starts_with("//") || next.is_empty() {
+                    j += 1;
+                    continue;
+                }
+                // Look for pub fn or fn declaration
+                if next.contains("pub fn ") || next.contains("fn ") {
+                    // Extract function name
+                    if let Some(idx) = next.find("fn ") {
+                        let rest = &next[idx + 3..];
+                        let name_end = rest
+                            .find('(')
+                            .unwrap_or_else(|| rest.find('<').unwrap_or(rest.len()));
+                        let fn_name = rest[..name_end].trim().to_string();
+                        if !fn_name.is_empty() {
+                            names.push(fn_name);
+                        }
+                    }
+                    break;
+                }
+                j += 1;
+            }
+        }
+        i += 1;
+    }
+    names
+}
+
+/// Build the `"maraca-capabilities-v1"` JSON document for one seed version.
+pub async fn build_capabilities_document(
+    storage: &Arc<crate::storage::Storage>,
+    seed: &crate::models::Seed,
+    ver: &crate::models::SeedVersion,
+    inspection: &TarballInspection,
+) -> Result<serde_json::Value, String> {
+    // Extract unconfined function names from all Rattle sources
+    let mut all_unconfined_names = Vec::new();
+    for src in &inspection.rattle_sources {
+        let names = extract_unconfined_fn_names(&src.source);
+        all_unconfined_names.extend(names);
+    }
+
+    let unconfined_count = inspection.unconfined_fn_count;
+    let unsafe_count = inspection.unsafe_fn_count;
+    let extern_count = inspection.extern_fn_count;
+    let foreign_files = inspection.foreign_files.clone();
+
+    let is_pure_confined = unconfined_count == 0
+        && unsafe_count == 0
+        && extern_count == 0
+        && foreign_files.is_empty();
+
+    let status = if is_pure_confined {
+        "clean"
+    } else if unconfined_count > 0 || unsafe_count > 0 || extern_count > 0 || !foreign_files.is_empty() {
+        "has_capabilities"
+    } else {
+        "unavailable"
+    };
+
+    // Resolve full transitive dependency closure via BFS (cycle-safe).
+    let all_seeds = storage
+        .list_all_seeds()
+        .map_err(|e| format!("db error: {e}"))?;
+
+    let mut transitive_deps: Vec<TransitiveDependency> = Vec::new();
+    let mut transitive_pure = is_pure_confined;
+    let mut visited: std::collections::HashSet<String> = std::collections::HashSet::new();
+    visited.insert(seed.name.clone());
+    let mut queue: std::collections::VecDeque<(String, String)> = ver
+        .dependencies
+        .iter()
+        .map(|d| (d.name.clone(), d.version_req.clone()))
+        .collect();
+
+    while let Some((dep_name, dep_req)) = queue.pop_front() {
+        if !visited.insert(dep_name.clone()) {
+            continue;
+        }
+        if let Some(dep_seed) = all_seeds.iter().find(|s| s.name == dep_name) {
+            if let Some(dep_ver) = dep_seed.versions.last() {
+                for next in &dep_ver.dependencies {
+                    if !visited.contains(&next.name) {
+                        queue.push_back((next.name.clone(), next.version_req.clone()));
+                    }
+                }
+                let dep_blob_path = storage.seed_blob_path(&dep_seed.name, &dep_ver.version);
+                match storage.read_blob(&dep_blob_path).await {
+                    Ok(dep_tarball) => {
+                        let dep_inspection = inspect_tarball(&dep_seed.kind, &dep_tarball);
+                        let dep_pure = dep_inspection.unconfined_fn_count == 0
+                            && dep_inspection.unsafe_fn_count == 0
+                            && dep_inspection.extern_fn_count == 0
+                            && dep_inspection.foreign_files.is_empty();
+                        if !dep_pure {
+                            transitive_pure = false;
+                        }
+                        transitive_deps.push(TransitiveDependency {
+                            seed: dep_seed.name.clone(),
+                            version: dep_ver.version.clone(),
+                            is_pure_confined: dep_pure,
+                            unconfined_fns: dep_inspection.unconfined_fn_count,
+                            unsafe_blocks: dep_inspection.unsafe_fn_count,
+                            extern_fns: dep_inspection.extern_fn_count,
+                            foreign_file_count: dep_inspection.foreign_files.len(),
+                            status: Some(if dep_pure { "clean" } else { "has_capabilities" }.to_string()),
+                        });
+                    }
+                    Err(_) => {
+                        transitive_pure = false;
+                        transitive_deps.push(TransitiveDependency {
+                            seed: dep_seed.name.clone(),
+                            version: dep_ver.version.clone(),
+                            is_pure_confined: false,
+                            unconfined_fns: 0,
+                            unsafe_blocks: 0,
+                            extern_fns: 0,
+                            foreign_file_count: 0,
+                            status: Some("unavailable".to_string()),
+                        });
+                    }
+                }
+            }
+        } else {
+            // External dependency (not in registry)
+            transitive_deps.push(TransitiveDependency {
+                seed: dep_name,
+                version: dep_req,
+                is_pure_confined: false,
+                unconfined_fns: 0,
+                unsafe_blocks: 0,
+                extern_fns: 0,
+                foreign_file_count: 0,
+                status: Some("external".to_string()),
+            });
+            transitive_pure = false;
+        }
+    }
+
+    Ok(serde_json::json!({
+        "schema": "maraca-capabilities-v1",
+        "seed": seed.name,
+        "version": ver.version,
+        "status": status,
+        "is_pure_confined": is_pure_confined,
+        "capabilities": {
+            "unconfined_fns": unconfined_count,
+            "unsafe_blocks": unsafe_count,
+            "extern_fns": extern_count,
+            "foreign_files": foreign_files,
+            "unconfined_fn_names": all_unconfined_names,
+        },
+        "transitive_dependencies": transitive_deps,
+        "transitive_pure_confined": transitive_pure,
+    }))
+}
+
+/// Convenience for MCP: build the capabilities document for a seed by name,
+/// optionally pinning to a specific version. Returns the JSON `Value`.
+pub async fn build_capabilities_for_seed(
+    storage: &Arc<crate::storage::Storage>,
+    seed_name: &str,
+    version: Option<&str>,
+) -> Result<serde_json::Value, String> {
+    let all_seeds = storage
+        .list_all_seeds()
+        .map_err(|e| format!("db error: {e}"))?;
+    let seed = all_seeds
+        .iter()
+        .find(|s| s.name == seed_name)
+        .ok_or_else(|| format!("seed `{seed_name}` not found"))?;
+    let ver = match version {
+        Some(wanted) => seed
+            .versions
+            .iter()
+            .find(|v| v.version == wanted)
+            .ok_or_else(|| format!("seed `{seed_name}` has no version `{}`", version.unwrap()))?,
+        None => seed
+            .versions
+            .last()
+            .ok_or_else(|| format!("seed `{seed_name}` has no published versions"))?,
+    };
+    let blob_path = storage.seed_blob_path(&seed.name, &ver.version);
+    let tarball = storage
+        .read_blob(&blob_path)
+        .await
+        .map_err(|e| format!("reading tarball: {e}"))?;
+    let inspection = inspect_tarball(&seed.kind, &tarball);
+    build_capabilities_document(storage, seed, ver, &inspection).await
 }
 
 /// Resolve the latest published version for a seed. Returns `None` when the
