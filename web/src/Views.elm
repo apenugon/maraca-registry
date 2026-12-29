@@ -1,4 +1,4 @@
-module Views exposing (routeToHash, view)
+module Views exposing (builderShareHash, routeToHash, view)
 
 import Dict
 import Html exposing (..)
@@ -121,6 +121,31 @@ routeToHash r =
 
         AdvisoriesPage ->
             "/advisories"
+
+        BuilderRoute pkgs ->
+            builderShareHash pkgs
+
+
+builderShareHash : List String -> String
+builderShareHash pkgs =
+    let
+        joined =
+            String.join "," pkgs
+    in
+    if String.isEmpty joined then
+        "/builder"
+
+    else
+        "/builder?pkgs=" ++ Url.percentEncode joined
+
+
+stackPresets : List ( String, List String )
+stackPresets =
+    [ ( "TLS & Crypto", [ "sha256", "rattle_tls_crypto", "rattle_tls_aes" ] )
+    , ( "Async & Postgres", [ "rattle_async", "rattle_pg_core", "rattle_migrate" ] )
+    , ( "JSON & Formats", [ "rattlery_json", "ini", "url_parts" ] )
+    , ( "Verified CLI Tools", [ "merm", "markitdown_rattle", "vhs_rattle" ] )
+    ]
 
 
 installCmdFor : String -> String -> String
@@ -708,6 +733,9 @@ pageView model =
         AdvisoriesPage ->
             advisoriesView model
 
+        BuilderRoute _ ->
+            builderView model
+
 
 
 -- HOME (crates.io + PyPI inspired overview)
@@ -785,6 +813,8 @@ homeView model =
                             [ text "Toolchain Tarball" ]
                         , a [ class "btn-outline-light", href "https://github.com/apenugon/maraca", target "_blank" ]
                             [ text "maraca CLI ↗" ]
+                        , a [ class "btn-outline-light", href "/#/builder", onClick (NavigateTo (BuilderRoute [])), title "Pick verified packages and copy ready-to-paste install snippets" ]
+                            [ text "Stack Builder" ]
                         , a [ class "btn-outline-light", href "https://github.com/apenugon/maraca-registry", target "_blank" ]
                             [ text "maraca.dev Source ↗" ]
                         , a [ class "btn-outline-light", href "https://github.com/anthropics/rattle", target "_blank" ]
@@ -2154,7 +2184,16 @@ detailView model d =
                             , p [ class "side-note" ] [ text "Or via Bazel Bzlmod (live BCR — add common --registry=https://maraca.dev/bcr to .bazelrc):" ]
                             , copySnippet model.copiedCmd
                                 ("bazel_dep(name = \"" ++ d.name ++ "\", version = \"" ++ d.latest_version ++ "\")")
+                            , p [ class "side-note", style "margin-top" "0.6rem" ]
+                                [ a
+                                    [ class "side-builder-link"
+                                    , href (builderShareHash [ d.name ])
+                                    , onClick (NavigateTo (BuilderRoute [ d.name ]))
+                                    ]
+                                    [ text "+ Open in Stack Builder ↗" ]
+                                ]
                             ]
+
                     ]
                 , case d.score of
                     Just sc ->
@@ -4716,6 +4755,7 @@ footerView model =
                 , a [ href "/programs", onClick (NavigateTo Programs) ] [ text "Programs" ]
                 , a [ href "/roots", onClick (NavigateTo Roots) ] [ text "AnTT Roots" ]
                 , a [ href "/toolchains", onClick (NavigateTo Toolchains) ] [ text "Toolchains" ]
+                , a [ href "/#/builder", onClick (NavigateTo (BuilderRoute [])) ] [ text "Stack Builder" ]
                 , a [ href "/tokens", onClick (NavigateTo Account) ] [ text "API Tokens" ]
                 , a [ href "https://discord.gg/ZqFTvpWVJ", target "_blank" ] [ text "Discord ↗" ]
                 , a [ href "https://github.com/apenugon/maraca", target "_blank" ] [ text "maraca CLI ↗" ]
@@ -4732,6 +4772,350 @@ footerView model =
                 ]
             ]
         ]
+
+
+
+-- STACK BUILDER
+
+
+builderView : Data -> Html Msg
+builderView model =
+    let
+        qLower =
+            String.toLower (String.trim model.builderQuery)
+
+        matches s =
+            String.isEmpty qLower
+                || String.contains qLower (String.toLower s.name)
+                || String.contains qLower (String.toLower s.description)
+                || List.any (\k -> String.contains qLower (String.toLower k)) s.keywords
+
+        pool =
+            if String.isEmpty qLower then
+                model.allPackages
+
+            else
+                model.allPackages ++ model.builderResults
+
+        results =
+            pool
+                |> List.filter matches
+                |> List.sortBy (\s -> negate s.scoreTenths)
+
+        selectedSeeds =
+            List.filterMap (\name -> List.head (List.filter (\s -> s.name == name) pool)) model.builderSelected
+
+        missingNames =
+            List.filter (\n -> not (List.member n (List.map .name pool))) model.builderSelected
+
+        snippet =
+            builderSnippetFor model.builderTab model.builderSelected selectedSeeds
+
+        totalCount =
+            List.length model.builderSelected
+
+        provedCount =
+            List.length (List.filter .proved selectedSeeds)
+
+        licenseCount =
+            List.length
+                (uniqueKeepOrderLocal
+                    (List.map (\s -> String.trim s.license)
+                        (List.filter (\s -> not (String.isEmpty (String.trim s.license))) selectedSeeds)
+                    )
+                )
+
+        lowestScoreLabel =
+            case List.filter (\s -> s.scoreTenths > 0) selectedSeeds of
+                [] ->
+                    "n/a"
+
+                seeds ->
+                    formatScoreTenths (List.minimum (List.map .scoreTenths seeds) |> Maybe.withDefault 0)
+
+        emptyState =
+            List.isEmpty pool && String.isEmpty qLower
+
+        anyFetching =
+            emptyState || not model.builderResultsLoaded
+    in
+    div [ class "container builder-page" ]
+        [ div [ class "builder-header" ]
+            [ h1 [ class "builder-title" ] [ text "Stack Builder" ]
+            , p [ class "builder-sub" ]
+                [ text "Pick verified packages, inspect their combined proof tiers, licenses, and scores, then copy ready-to-paste snippets for maraca CLI, maraca.toml, cargo-rattle, or Bazel bzlmod. Share your stack with a deep link." ]
+            ]
+        , div [ class "builder-layout" ]
+            [ div [ class "builder-col-left" ]
+                [ div [ class "builder-panel" ]
+                    [ input
+                        [ class "builder-search-input"
+                        , type_ "search"
+                        , placeholder "Search verified seeds (e.g. tls, json, async)…"
+                        , value model.builderQuery
+                        , onInput BuilderQueryChanged
+                        ]
+                        []
+                    ]
+                , div [ class "builder-presets" ]
+                    [ span [ class "builder-presets-label" ] [ text "Starter stacks:" ]
+                    , div [ class "builder-presets-row" ]
+                        (List.map
+                            (\( label, pkgs ) ->
+                                button
+                                    [ class "builder-preset-btn"
+                                    , type_ "button"
+                                    , onClick (BuilderApplyPreset pkgs)
+                                    , title ("Add " ++ String.join ", " pkgs ++ " to your stack")
+                                    ]
+                                    [ text label ]
+                            )
+                            stackPresets
+                        )
+                    ]
+                , div [ class "builder-panel" ]
+                    [ div [ class "builder-panel-head" ]
+                        [ h2 [ class "builder-panel-title" ] [ text "Verified packages" ]
+                        , span [ class "builder-panel-count" ]
+                            [ text
+                                (if String.isEmpty qLower then
+                                    String.fromInt (List.length results) ++ " packages"
+
+                                 else
+                                    String.fromInt (List.length results) ++ " matches"
+                                )
+                            ]
+                        ]
+                    , if List.isEmpty results then
+                        div [ class "state-box" ]
+                            [ text
+                                (if anyFetching then
+                                    "Loading verified seeds…"
+
+                                 else
+                                    "No verified seeds match “" ++ String.trim model.builderQuery ++ "”."
+                                )
+                            ]
+
+                      else
+                        div [ class "builder-pkg-list" ]
+                            (List.map (builderPickRow model.builderSelected) (List.take 200 results))
+                    ]
+                ]
+            , div [ class "builder-col-right" ]
+                [ div [ class "builder-panel" ]
+                    [ div [ class "builder-panel-head" ]
+                        [ h2 [ class "builder-panel-title" ] [ text ("Selected stack (" ++ String.fromInt totalCount ++ ")") ]
+                        , if totalCount > 0 then
+                            button
+                                [ class "builder-clear-btn"
+                                , type_ "button"
+                                , onClick BuilderClearSelection
+                                ]
+                                [ text "Clear" ]
+
+                          else
+                            text ""
+                        ]
+                    , if List.isEmpty model.builderSelected then
+                        p [ class "builder-empty-note" ]
+                            [ text "Nothing selected yet — search on the left, or start from a one-click starter stack above." ]
+
+                      else
+                        div [ class "builder-pills" ]
+                            (List.map
+                                (\name ->
+                                    span [ class "builder-sel-pill" ]
+                                        [ a
+                                            [ class "builder-sel-pill-name"
+                                            , href ("/#/seeds/" ++ name)
+                                            , onClick (NavigateTo (SeedDetail name))
+                                            ]
+                                            [ text name ]
+                                        , button
+                                            [ class "builder-sel-pill-x"
+                                            , type_ "button"
+                                            , onClick (BuilderTogglePkg name)
+                                            , title ("Remove " ++ name ++ " from stack")
+                                            ]
+                                            [ text "×" ]
+                                        ]
+                                )
+                                model.builderSelected
+                            )
+                    , if not (List.isEmpty missingNames) then
+                        p [ class "builder-missing-note" ]
+                            [ text ("Loading metadata for: " ++ String.join ", " missingNames) ]
+
+                      else
+                        text ""
+                    , div [ class "builder-share-row" ]
+                        [ button
+                            [ class "builder-share-btn"
+                            , type_ "button"
+                            , onClick BuilderCopyShareUrl
+                            ]
+                            [ text
+                                (if model.builderCopiedShare then
+                                    "Share URL copied ✓"
+
+                                 else
+                                    "Copy Share URL"
+                                )
+                            ]
+                        , span [ class "builder-share-url" ]
+                            [ text ("https://maraca.dev/#" ++ builderShareHash model.builderSelected) ]
+                        ]
+                    ]
+                , div [ class "builder-panel" ]
+                    [ h2 [ class "builder-panel-title" ] [ text "Stack summary" ]
+                    , if totalCount == 0 then
+                        p [ class "builder-empty-note" ] [ text "Select packages to see combined proof tiers, licenses, and scores." ]
+
+                      else
+                        div [ class "builder-summary-grid" ]
+                            [ div [ class "builder-summary-item" ]
+                                [ strong [] [ text (String.fromInt totalCount) ]
+                                , span [] [ text (if totalCount == 1 then " package in stack" else " packages in stack") ]
+                                ]
+                            , div [ class "builder-summary-item" ]
+                                [ strong [] [ text (String.fromInt provedCount ++ "/" ++ String.fromInt totalCount) ]
+                                , span [] [ text "proved (machine-checked)" ]
+                                ]
+                            , div [ class "builder-summary-item" ]
+                                [ strong [] [ text (String.fromInt licenseCount) ]
+                                , span [] [ text (if licenseCount == 1 then " distinct license" else " distinct licenses") ]
+                                ]
+                            , div [ class "builder-summary-item" ]
+                                [ strong [] [ text lowestScoreLabel ]
+                                , span [] [ text "lowest score in stack (/100)" ]
+                                ]
+                            ]
+                    ]
+                , div [ class "builder-panel" ]
+                    [ h2 [ class "builder-panel-title" ] [ text "Install snippets" ]
+                    , div [ class "builder-tabs" ]
+                        [ builderTabBtn model.builderTab "maraca" "maraca CLI"
+                        , builderTabBtn model.builderTab "toml" "maraca.toml"
+                        , builderTabBtn model.builderTab "cargo" "cargo-rattle"
+                        , builderTabBtn model.builderTab "bazel" "Bazel bzlmod"
+                        ]
+                    , if List.isEmpty model.builderSelected then
+                        p [ class "builder-empty-note" ]
+                            [ text "Pick packages on the left and a ready-to-paste install snippet appears here." ]
+
+                      else
+                        div []
+                            [ pre [ class "builder-output" ] [ text snippet ]
+                            , button
+                                [ class "builder-copy-btn"
+                                , type_ "button"
+                                , onClick (CopyInstall snippet)
+                                ]
+                                [ text (if model.copiedCmd == Just snippet then "Copied ✓" else "Copy to clipboard") ]
+                            ]
+                    ]
+                ]
+            ]
+        ]
+
+
+builderPickRow : List String -> SeedSummary -> Html Msg
+builderPickRow selected s =
+    let
+        isSelected =
+            List.member s.name selected
+    in
+    div [ class ("builder-pkg-row" ++ (if isSelected then " builder-pkg-row-selected" else "")) ]
+        [ div [ class "builder-pkg-main" ]
+            [ a [ class "pkg-name-lg", href ("/#/seeds/" ++ s.name), onClick (NavigateTo (SeedDetail s.name)) ]
+                [ text s.name ]
+            , span [ class "pkg-ver" ] [ text ("v" ++ s.latest_version) ]
+            , proofInlineSummary s
+            , scorePillSummary s.score s.scoreTenths s.grade
+            , span [ class "meta-item", style "margin-left" "0.5rem" ] [ text s.license ]
+            ]
+        , p [ class "builder-pkg-desc" ] [ text s.description ]
+        , button
+            [ class ("builder-add-btn" ++ (if isSelected then " builder-add-btn-on" else ""))
+            , type_ "button"
+            , onClick (BuilderTogglePkg s.name)
+            , title (if isSelected then "Remove from stack" else "Add to stack")
+            ]
+            [ text (if isSelected then "✓ Added" else "+ Add") ]
+        ]
+
+
+builderTabBtn : String -> String -> String -> Html Msg
+builderTabBtn activeTab id label =
+    button
+        [ class ("tab-btn" ++ (if activeTab == id then " tab-btn-active" else ""))
+        , type_ "button"
+        , onClick (BuilderSelectTab id)
+        ]
+        [ text label ]
+
+
+uniqueKeepOrderLocal : List String -> List String
+uniqueKeepOrderLocal xs =
+    let
+        step : String -> ( List String, List String ) -> ( List String, List String )
+        step x ( seen, acc ) =
+            if List.member x seen then
+                ( seen, acc )
+
+            else
+                ( x :: seen, x :: acc )
+    in
+    xs
+        |> List.foldl step ( [], [] )
+        |> Tuple.second
+        |> List.reverse
+
+
+builderSnippetFor : String -> List String -> List SeedSummary -> String
+builderSnippetFor tab selected selectedSeeds =
+    let
+        verOf name =
+            List.head (List.filter (\s -> s.name == name) selectedSeeds)
+                |> Maybe.map (\s -> s.latest_version)
+                |> Maybe.withDefault "0.1.0"
+
+        licenses =
+            uniqueKeepOrderLocal
+                (List.map (\s -> String.trim s.license)
+                    (List.filter (\s -> not (String.isEmpty (String.trim s.license))) selectedSeeds)
+                )
+
+        licenseLine =
+            if List.isEmpty licenses then
+                ""
+
+            else
+                "\nallowed_licenses = [" ++ String.join ", " (List.map (\l -> "\"" ++ l ++ "\"") licenses) ++ "]"
+    in
+    case tab of
+        "toml" ->
+            "[dependencies]\n"
+                ++ String.join "\n" (List.map (\name -> name ++ " = \"^" ++ verOf name ++ "\"") selected)
+                ++ "\n\n[policy]\nlevel = \"used_functional\""
+                ++ licenseLine
+                ++ "\n"
+
+        "cargo" ->
+            String.join "\n" (List.map (\name -> "cargo-rattle add " ++ name ++ " --index maraca") selected)
+                ++ "\n"
+
+        "bazel" ->
+            "# .bazelrc: common --registry=https://maraca.dev/bcr\n"
+                ++ String.join "\n" (List.map (\name -> "bazel_dep(name = \"" ++ name ++ "\", version = \"" ++ verOf name ++ "\")") selected)
+                ++ "\n"
+
+        _ ->
+            "maraca new my_app && cd my_app\n"
+                ++ "maraca add "
+                ++ String.join " " selected
+                ++ "\nmaraca shake\n"
 
 
 

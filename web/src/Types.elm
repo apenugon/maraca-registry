@@ -23,6 +23,7 @@ type Route
     | Crater
     | Gold
     | AdvisoriesPage
+    | BuilderRoute (List String)
 
 
 type AdvisoryStatus
@@ -102,6 +103,13 @@ type alias Data =
     , craterFilter : String
     , craterSearch : String
     , goldDomainFilter : String
+    , builderQuery : String
+    , builderSelected : List String
+    , builderResults : List SeedSummary
+    , builderResultsLoaded : Bool
+    , builderMissing : List String
+    , builderTab : String
+    , builderCopiedShare : Bool
     , copiedCmd : Maybe String
     , seedRequest : Int
     , sessionToken : Maybe String
@@ -669,6 +677,12 @@ type Msg
     | GoldDomainFilterChanged String
     | GotAdvisories (Result Http.Error (List SecurityAdvisory))
     | GotSeedAdvisories (Result Http.Error (List SecurityAdvisory))
+    | BuilderQueryChanged String
+    | BuilderTogglePkg String
+    | BuilderApplyPreset (List String)
+    | BuilderSelectTab String
+    | BuilderClearSelection
+    | BuilderCopyShareUrl
 
 
 

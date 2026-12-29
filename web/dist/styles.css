@@ -4036,3 +4036,347 @@ a:hover {
   font-size: 12.5px;
   color: #5C3A2A;
 }
+
+/* ---------- Stack Builder (#/builder) ---------- */
+.builder-page {
+  padding: 28px 0 56px;
+}
+
+.builder-header {
+  margin-bottom: 20px;
+}
+
+.builder-title {
+  margin: 0 0 6px;
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--ink);
+  letter-spacing: -0.02em;
+}
+
+.builder-sub {
+  margin: 0;
+  font-size: 15px;
+  color: var(--muted);
+  max-width: 780px;
+  line-height: 1.5;
+}
+
+.builder-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.95fr);
+  gap: 20px;
+  align-items: start;
+}
+
+@media (max-width: 960px) {
+  .builder-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.builder-col-left,
+.builder-col-right {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.builder-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px;
+}
+
+.builder-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.builder-panel-title {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+
+.builder-panel-head .builder-panel-title {
+  margin-bottom: 0;
+}
+
+.builder-panel-count {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.builder-search-input {
+  width: 100%;
+  padding: 10px 12px;
+  font-size: 14.5px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  outline: none;
+}
+
+.builder-search-input:focus {
+  border-color: var(--forest);
+  box-shadow: 0 0 0 2px rgba(45, 90, 61, 0.14);
+}
+
+.builder-presets {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.builder-presets-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.builder-presets-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.builder-preset-btn {
+  padding: 5px 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  border: 1px solid #C8D8CE;
+  border-radius: 999px;
+  background: #F4F8F5;
+  color: var(--forest);
+  cursor: pointer;
+}
+
+.builder-preset-btn:hover {
+  background: var(--forest);
+  color: #fff;
+  border-color: var(--forest);
+}
+
+.builder-pkg-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 600px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.builder-pkg-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "main btn" "desc btn";
+  gap: 4px 12px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.builder-pkg-row-selected {
+  border-color: var(--forest);
+  background: #F5FAF6;
+}
+
+.builder-pkg-main {
+  grid-area: main;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.builder-pkg-desc {
+  grid-area: desc;
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.builder-add-btn {
+  grid-area: btn;
+  padding: 6px 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+  border: 1px solid var(--forest);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--forest);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.builder-add-btn:hover,
+.builder-add-btn-on {
+  background: var(--forest);
+  color: #fff;
+}
+
+.builder-clear-btn {
+  padding: 3px 9px;
+  font-size: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.builder-clear-btn:hover {
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+.builder-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.builder-sel-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px 4px 10px;
+  border-radius: 999px;
+  background: #EDF5F0;
+  border: 1px solid #C2DACB;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.builder-sel-pill-name {
+  color: var(--forest);
+  text-decoration: none;
+}
+
+.builder-sel-pill-x {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.builder-sel-pill-x:hover {
+  color: #9A2E2E;
+}
+
+.builder-share-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.builder-share-btn,
+.builder-copy-btn {
+  padding: 7px 13px;
+  font-size: 13px;
+  font-weight: 700;
+  border: none;
+  border-radius: 7px;
+  background: var(--forest);
+  color: #fff;
+  cursor: pointer;
+}
+
+.builder-share-btn:hover,
+.builder-copy-btn:hover {
+  opacity: 0.92;
+}
+
+.builder-share-url {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+  word-break: break-all;
+}
+
+.builder-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.builder-summary-item {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #FAF8F4;
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.builder-summary-item strong {
+  font-size: 18px;
+  color: var(--forest);
+}
+
+.builder-summary-item span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.builder-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.builder-output {
+  margin: 0 0 10px;
+  padding: 12px 14px;
+  background: #181816;
+  color: #FAF8F4;
+  border-radius: 8px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-x: auto;
+}
+
+.builder-empty-note,
+.builder-missing-note {
+  margin: 0 0 8px;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+.side-builder-link {
+  display: inline-block;
+  font-weight: 600;
+  color: var(--forest);
+  text-decoration: none;
+}
+
+.side-builder-link:hover {
+  text-decoration: underline;
+}

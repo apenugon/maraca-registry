@@ -87,6 +87,9 @@ viewDocument model =
 
                     Account ->
                         "Account & API Tokens — maraca.dev"
+
+                    BuilderRoute _ ->
+                        "Stack Builder — maraca.dev"
             , body = [ view data ]
             }
 
@@ -171,21 +174,27 @@ fetchForRoute route q verifiedOnly keyword sort =
 parseRoute : Url.Url -> Route
 parseRoute url =
     let
+        pathWithQuery =
+            url.path ++ Maybe.withDefault "" (Maybe.map (\q -> "?" ++ q) url.query)
+
         raw =
             case url.fragment of
                 Just frag ->
                     if String.isEmpty frag then
-                        url.path
+                        pathWithQuery
 
                     else
                         frag
 
                 Nothing ->
-                    url.path
+                    pathWithQuery
 
         cleaned =
             raw
                 |> String.trim
+                |> String.split "?"
+                |> List.head
+                |> Maybe.withDefault ""
                 |> String.split "/"
                 |> List.filter (\s -> not (String.isEmpty s))
     in
@@ -216,6 +225,9 @@ parseRoute url =
 
         [ "advisories" ] ->
             AdvisoriesPage
+
+        [ "builder" ] ->
+            BuilderRoute (parseBuilderPkgs raw)
 
         [ "advisories", _ ] ->
             AdvisoriesPage
@@ -254,6 +266,54 @@ parseRoute url =
             Home
 
 
+parseBuilderPkgs : String -> List String
+parseBuilderPkgs raw =
+    case String.split "?" raw of
+        _ :: rest ->
+            rest
+                |> String.join "?"
+                |> String.split "&"
+                |> List.filterMap (\part ->
+                        case String.split "=" part of
+                            k :: v :: _ ->
+                                if String.startsWith "pkgs" k then
+                                    Just v
+
+                                else
+                                    Nothing
+
+                            _ ->
+                                Nothing
+                   )
+                |> String.concat
+                |> Url.percentDecode
+                |> Maybe.withDefault ""
+                |> String.split ","
+                |> List.map String.trim
+                |> List.filter (\n -> not (String.isEmpty n))
+                |> uniqueKeepOrder
+
+        _ ->
+            []
+
+
+uniqueKeepOrder : List String -> List String
+uniqueKeepOrder xs =
+    let
+        step : String -> ( List String, List String ) -> ( List String, List String )
+        step x ( seen, acc ) =
+            if List.member x seen then
+                ( seen, acc )
+
+            else
+                ( x :: seen, x :: acc )
+    in
+    xs
+        |> List.foldl step ( [], [] )
+        |> Tuple.second
+        |> List.reverse
+
+
 loadDetail : Route -> Cmd Msg
 loadDetail route =
     case route of
@@ -277,6 +337,9 @@ loadDetail route =
 
         Gold ->
             Api.fetchGold GotGold
+
+        BuilderRoute _ ->
+            Api.fetchSeeds "" False Nothing Nothing ByDownloads GotAllPackages
 
         Toolchains ->
             Api.fetchRebuilds GotRebuilds
@@ -336,6 +399,13 @@ emptyData route =
     , craterFilter = "All"
     , craterSearch = ""
     , goldDomainFilter = "All"
+    , builderQuery = ""
+    , builderSelected = builderSelectedFor route
+    , builderResults = []
+    , builderResultsLoaded = False
+    , builderMissing = []
+    , builderTab = "maraca"
+    , builderCopiedShare = False
     , copiedCmd = Nothing
     , seedRequest = 0
     , sessionToken = Nothing
@@ -369,6 +439,34 @@ detailFor route =
             NotRequested
 
 
+builderSelectedFor : Route -> List String
+builderSelectedFor route =
+    case route of
+        BuilderRoute pkgs ->
+            uniqueKeepOrder pkgs
+
+        _ ->
+            []
+
+
+fetchBuilderFor : Route -> String -> Cmd Msg
+fetchBuilderFor route q =
+    case route of
+        BuilderRoute _ ->
+            let
+                qLower =
+                    String.toLower (String.trim q)
+            in
+            if String.isEmpty qLower then
+                Api.fetchSeeds "" False Nothing Nothing ByDownloads GotAllPackages
+
+            else
+                Api.fetchSeeds qLower True Nothing Nothing ByDownloads GotAllPackages
+
+        _ ->
+            Cmd.none
+
+
 readyUpdate : Nav.Key -> Msg -> Data -> ( Model, Cmd Msg )
 readyUpdate key msg data =
     case msg of
@@ -387,7 +485,16 @@ readyUpdate key msg data =
                     else
                         data.sort
             in
-            ( Ready key { data | route = route, sort = nextSort, detailTab = TabReadme, seedDetail = detailFor route, seedInterface = Nothing, seedBenchmarks = [], seedScore = Nothing, seedAdvisories = [] }
+            let
+                keepBuilderQuery =
+                    case ( data.route, route ) of
+                        ( BuilderRoute _, BuilderRoute _ ) ->
+                            data.builderQuery
+
+                        _ ->
+                            ""
+            in
+            ( Ready key { data | route = route, sort = nextSort, detailTab = TabReadme, seedDetail = detailFor route, seedInterface = Nothing, seedBenchmarks = [], seedScore = Nothing, seedAdvisories = [], builderSelected = builderSelectedFor route, builderQuery = keepBuilderQuery, builderResultsLoaded = not (List.isEmpty data.allPackages), builderCopiedShare = False }
             , Cmd.batch
                 [ loadDetail route
                 , case route of
@@ -470,6 +577,10 @@ readyUpdate key msg data =
                     , seedBenchmarks = []
                     , seedScore = Nothing
                     , seedAdvisories = []
+                    , builderSelected = builderSelectedFor route
+                    , builderQuery = ""
+                    , builderResultsLoaded = not (List.isEmpty data.allPackages)
+                    , builderCopiedShare = False
                 }
             , Cmd.batch
                 [ loadDetail route
@@ -512,7 +623,7 @@ readyUpdate key msg data =
             ( Ready key data, Cmd.none )
 
         GotAllPackages (Ok resp) ->
-            ( Ready key { data | allPackages = resp.seeds }, Cmd.none )
+            ( Ready key { data | allPackages = resp.seeds, builderResultsLoaded = True }, Cmd.none )
 
         GotAllPackages (Err _) ->
             ( Ready key data, Cmd.none )
@@ -609,6 +720,58 @@ readyUpdate key msg data =
 
         GoldDomainFilterChanged domain ->
             ( Ready key { data | goldDomainFilter = domain }, Cmd.none )
+
+        BuilderQueryChanged q ->
+            ( Ready key { data | builderQuery = q }, Cmd.none )
+
+        BuilderTogglePkg name ->
+            let
+                nextSelected =
+                    if List.member name data.builderSelected then
+                        List.filter (\n -> n /= name) data.builderSelected
+
+                    else
+                        data.builderSelected ++ [ name ]
+            in
+            ( Ready key
+                { data
+                    | builderSelected = nextSelected
+                    , builderCopiedShare = False
+                }
+            , Nav.replaceUrl key (Views.builderShareHash nextSelected)
+            )
+
+        BuilderApplyPreset pkgs ->
+            let
+                merged =
+                    uniqueKeepOrder (data.builderSelected ++ pkgs)
+            in
+            ( Ready key
+                { data
+                    | builderSelected = merged
+                    , builderCopiedShare = False
+                }
+            , Nav.replaceUrl key (Views.builderShareHash merged)
+            )
+
+        BuilderSelectTab tab ->
+            ( Ready key { data | builderTab = tab }, Cmd.none )
+
+        BuilderClearSelection ->
+            ( Ready key
+                { data
+                    | builderSelected = []
+                    , builderCopiedShare = False
+                }
+            , Nav.replaceUrl key (Views.builderShareHash [])
+            )
+
+        BuilderCopyShareUrl ->
+            let
+                shareUrl =
+                    "https://maraca.dev/#" ++ Views.builderShareHash data.builderSelected
+            in
+            ( Ready key { data | builderCopiedShare = True }, copyToClipboard shareUrl )
 
         QueryChanged q ->
             let
