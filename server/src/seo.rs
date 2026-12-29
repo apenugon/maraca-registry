@@ -1535,11 +1535,10 @@ pub async fn maraca_why_page(State(state): State<S>) -> Response {
                &nbsp;·&nbsp;<a href=\"/docs\" style=\"color:#374151;text-decoration:none\">Docs</a>\n\
                &nbsp;·&nbsp;<a href=\"/compare\" style=\"color:#374151;text-decoration:none\">Compare</a>\n\
                &nbsp;·&nbsp;<a href=\"/mcp\" style=\"color:#374151;text-decoration:none\">Remote MCP</a>\n\
-               &nbsp;·&nbsp;<a href=\"/api/v1/advisories\" style=\"color:#374151;text-decoration:none\">Advisories ({active_advisories} active)</a>\n\
+               &nbsp;·&nbsp;<a href=\"/#/advisories\" style=\"color:#374151;text-decoration:none\">Advisories ({active_advisories} active)</a>\n\
              </nav>\n\
              <article style=\"background:#fff;border:1px solid #e5e2dc;border-radius:14px;padding:2rem\">\n\
                <h1 style=\"margin-top:0;font-size:2rem\">Why Maraca for Rattle + AnTT?</h1>\n\
-               <p style=\"font-size:1.05rem;color:#3f3f3c\">{desc_esc}</p>\n\
                <p style=\"font-size:1.05rem;color:#3f3f3c\">{desc_esc}</p>\n\
                <p style=\"margin-top:1rem\">Shopping for a Rattle build or package workflow? This same page, with these same live numbers, also serves as <a href=\"/compare\"><code>/compare</code></a>.</p>\n\
                <h2 style=\"margin-top:2rem\">Native CLI on Linux, macOS, and Windows x86-64</h2>\n\
