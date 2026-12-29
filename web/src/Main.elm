@@ -4,6 +4,7 @@ import Api
 import Browser
 import Browser.Navigation as Nav
 import Html
+import Http
 import Types exposing (..)
 import Url
 import Views exposing (view)
@@ -421,12 +422,34 @@ emptyData route =
     , createdToken = Nothing
     , tokenError = Nothing
     , tokenBusy = False
+    , diffFrom = ""
+    , diffTo = ""
+    , versionDiff = DiffIdle
     }
 
 
 placeholderHealth : Health
 placeholderHealth =
     Health "ok" 0 0 0 0 0 0 0 0
+
+
+httpErrorToString : Http.Error -> String
+httpErrorToString err =
+    case err of
+        Http.BadUrl url ->
+            "Bad URL: " ++ url
+
+        Http.Timeout ->
+            "Request timed out."
+
+        Http.NetworkError ->
+            "Network error. Please try again."
+
+        Http.BadStatus status ->
+            "Request failed (HTTP " ++ String.fromInt status ++ ")."
+
+        Http.BadBody body ->
+            "Invalid response: " ++ body
 
 
 detailFor : Route -> SeedStatus
@@ -635,7 +658,47 @@ readyUpdate key msg data =
             ( Ready key data, Cmd.none )
 
         GotSeedDetail (Ok detail) ->
-            ( Ready key { data | seedDetail = Loaded detail, showClaimPanel = False }, Cmd.none )
+            let
+                versions =
+                    List.reverse detail.versions
+
+                ( defaultFrom, defaultTo ) =
+                    case versions of
+                        latest :: prev :: _ ->
+                            ( prev.version, latest.version )
+
+                        _ ->
+                            ( "", "" )
+            in
+            ( Ready key
+                { data
+                    | seedDetail = Loaded detail
+                    , showClaimPanel = False
+                    , diffFrom = defaultFrom
+                    , diffTo = defaultTo
+                    , versionDiff =
+                        case data.detailTab of
+                            TabVersions ->
+                                if defaultFrom /= "" then
+                                    DiffLoading defaultFrom defaultTo
+
+                                else
+                                    DiffIdle
+
+                            _ ->
+                                DiffIdle
+                }
+            , case data.detailTab of
+                TabVersions ->
+                    if defaultFrom /= "" then
+                        Api.fetchVersionDiff detail.name defaultFrom defaultTo GotVersionDiff
+
+                    else
+                        Cmd.none
+
+                _ ->
+                    Cmd.none
+            )
 
         GotSeedDetail (Err err) ->
             ( Ready key { data | seedDetail = DetailFailed err }, Cmd.none )
@@ -852,10 +915,54 @@ readyUpdate key msg data =
             )
 
         SelectDetailTab tab ->
-            ( Ready key { data | detailTab = tab }, Cmd.none )
+            let
+                shouldAutoFetch =
+                    case ( tab, data.seedDetail ) of
+                        ( TabVersions, Loaded detail ) ->
+                            List.length detail.versions >= 2
+                                && data.versionDiff == DiffIdle
+                                && data.diffFrom /= ""
+                                && data.diffTo /= ""
+
+                        _ ->
+                            False
+
+                ( nextDiffState, autoDiffCmd ) =
+                    case ( shouldAutoFetch, data.seedDetail ) of
+                        ( True, Loaded detail ) ->
+                            ( DiffLoading data.diffFrom data.diffTo
+                            , Api.fetchVersionDiff detail.name data.diffFrom data.diffTo GotVersionDiff
+                            )
+
+                        _ ->
+                            ( data.versionDiff, Cmd.none )
+            in
+            ( Ready key { data | detailTab = tab, versionDiff = nextDiffState }, autoDiffCmd )
 
         ToggleClaimPanel ->
             ( Ready key { data | showClaimPanel = not data.showClaimPanel }, Cmd.none )
+
+        DiffFromChanged v ->
+            ( Ready key { data | diffFrom = v }, Cmd.none )
+
+        DiffToChanged v ->
+            ( Ready key { data | diffTo = v }, Cmd.none )
+
+        RunVersionDiff seedName fromV toV ->
+            ( Ready key
+                { data
+                    | diffFrom = fromV
+                    , diffTo = toV
+                    , versionDiff = DiffLoading fromV toV
+                }
+            , Api.fetchVersionDiff seedName fromV toV GotVersionDiff
+            )
+
+        GotVersionDiff (Ok diffDoc) ->
+            ( Ready key { data | versionDiff = DiffLoaded diffDoc }, Cmd.none )
+
+        GotVersionDiff (Err err) ->
+            ( Ready key { data | versionDiff = DiffFailed (httpErrorToString err) }, Cmd.none )
 
         CopyInstall cmd ->
             ( Ready key { data | copiedCmd = Just cmd }, copyToClipboard cmd )

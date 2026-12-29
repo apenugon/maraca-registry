@@ -125,6 +125,9 @@ type alias Data =
     , createdToken : Maybe CreatedApiToken
     , tokenError : Maybe String
     , tokenBusy : Bool
+    , diffFrom : String
+    , diffTo : String
+    , versionDiff : VersionDiffState
     }
 
 
@@ -683,6 +686,102 @@ type Msg
     | BuilderSelectTab String
     | BuilderClearSelection
     | BuilderCopyShareUrl
+    | DiffFromChanged String
+    | DiffToChanged String
+    | RunVersionDiff String String String
+    | GotVersionDiff (Result Http.Error VersionDiffDoc)
+
+
+
+-- VERSION DIFF (maraca-version-diff-v1)
+
+
+type VersionDiffState
+    = DiffIdle
+    | DiffLoading String String
+    | DiffLoaded VersionDiffDoc
+    | DiffFailed String
+
+
+type alias FnContractChange =
+    { name : String
+    , reasons : List String
+    }
+
+
+type alias CapabilityDiff =
+    { capability_escalated : Bool
+    , transitive_capability_escalated : Bool
+    , from_pure_confined : Bool
+    , to_pure_confined : Bool
+    , from_transitive_pure_confined : Bool
+    , to_transitive_pure_confined : Bool
+    , added_unconfined_fns : List String
+    , removed_unconfined_fns : List String
+    , unconfined_delta : Int
+    , unsafe_delta : Int
+    , extern_delta : Int
+    , foreign_files_delta : Int
+    }
+
+
+type alias ContractDiff =
+    { contracts_weakened : Bool
+    , added_functions : List String
+    , removed_functions : List String
+    , weakened_functions : List FnContractChange
+    , strengthened_functions : List FnContractChange
+    , unchanged_functions : Int
+    }
+
+
+type alias DepEntry =
+    { name : String
+    , version_req : String
+    }
+
+
+type alias DepChange =
+    { name : String
+    , from_req : String
+    , to_req : String
+    }
+
+
+type alias DepDiff =
+    { added : List DepEntry
+    , removed : List DepEntry
+    , changed : List DepChange
+    }
+
+
+type alias MetadataDiff =
+    { from_verification_status : String
+    , to_verification_status : String
+    , verification_regressed : Bool
+    , from_couplet_status : String
+    , to_couplet_status : String
+    , from_rattle_guard_status : String
+    , to_rattle_guard_status : String
+    , from_license : String
+    , to_license : String
+    , license_changed : Bool
+    , size_bytes_delta : Int
+    }
+
+
+type alias VersionDiffDoc =
+    { schema : String
+    , seed : String
+    , from_version : String
+    , to_version : String
+    , upgrade_safe : Bool
+    , risk_reasons : List String
+    , capability_diff : CapabilityDiff
+    , contract_diff : ContractDiff
+    , dependency_diff : DepDiff
+    , metadata_diff : MetadataDiff
+    }
 
 
 
@@ -838,6 +937,107 @@ seedDetailDecoder =
         |> andMap (Json.field "closure" closureDecoder)
         |> andMap (Json.oneOf [ Json.field "owner" Json.string, Json.succeed "maraca-official" ])
         |> andMap (Json.oneOf [ Json.field "score" (Json.nullable seedScoreDecoder), Json.succeed Nothing ])
+
+
+
+diffFnContractChangeDecoder : Json.Decoder FnContractChange
+diffFnContractChangeDecoder =
+    Json.succeed FnContractChange
+        |> andMap (Json.field "name" Json.string)
+        |> andMap (Json.field "reasons" (Json.list Json.string))
+
+
+diffFnNameListDecoder : Json.Decoder (List String)
+diffFnNameListDecoder =
+    Json.list
+        (Json.oneOf
+            [ Json.field "name" Json.string
+            , Json.string
+            ]
+        )
+
+
+capabilityDiffDecoder : Json.Decoder CapabilityDiff
+capabilityDiffDecoder =
+    Json.succeed CapabilityDiff
+        |> andMap (Json.field "capability_escalated" Json.bool)
+        |> andMap (Json.field "transitive_capability_escalated" Json.bool)
+        |> andMap (Json.field "from_pure_confined" Json.bool)
+        |> andMap (Json.field "to_pure_confined" Json.bool)
+        |> andMap (Json.field "from_transitive_pure_confined" Json.bool)
+        |> andMap (Json.field "to_transitive_pure_confined" Json.bool)
+        |> andMap (Json.field "added_unconfined_fns" diffFnNameListDecoder)
+        |> andMap (Json.field "removed_unconfined_fns" diffFnNameListDecoder)
+        |> andMap (Json.field "unconfined_delta" Json.int)
+        |> andMap (Json.field "unsafe_delta" Json.int)
+        |> andMap (Json.field "extern_delta" Json.int)
+        |> andMap (Json.field "foreign_files_delta" Json.int)
+
+
+contractDiffDecoder : Json.Decoder ContractDiff
+contractDiffDecoder =
+    Json.succeed ContractDiff
+        |> andMap (Json.field "contracts_weakened" Json.bool)
+        |> andMap (Json.field "added_functions" diffFnNameListDecoder)
+        |> andMap (Json.field "removed_functions" diffFnNameListDecoder)
+        |> andMap (Json.field "weakened_functions" (Json.list diffFnContractChangeDecoder))
+        |> andMap (Json.field "strengthened_functions" (Json.list diffFnContractChangeDecoder))
+        |> andMap (Json.field "unchanged_functions" Json.int)
+
+
+diffDepEntryDecoder : Json.Decoder DepEntry
+diffDepEntryDecoder =
+    Json.succeed DepEntry
+        |> andMap (Json.field "name" Json.string)
+        |> andMap (Json.field "version_req" Json.string)
+
+
+diffDepChangeDecoder : Json.Decoder DepChange
+diffDepChangeDecoder =
+    Json.succeed DepChange
+        |> andMap (Json.field "name" Json.string)
+        |> andMap (Json.field "from_req" Json.string)
+        |> andMap (Json.field "to_req" Json.string)
+
+
+depDiffDecoder : Json.Decoder DepDiff
+depDiffDecoder =
+    Json.succeed DepDiff
+        |> andMap (Json.field "added" (Json.list diffDepEntryDecoder))
+        |> andMap (Json.field "removed" (Json.list diffDepEntryDecoder))
+        |> andMap (Json.field "changed" (Json.list diffDepChangeDecoder))
+
+
+metadataDiffDecoder : Json.Decoder MetadataDiff
+metadataDiffDecoder =
+    Json.succeed MetadataDiff
+        |> andMap (Json.field "from_verification_status" Json.string)
+        |> andMap (Json.field "to_verification_status" Json.string)
+        |> andMap (Json.field "verification_regressed" Json.bool)
+        |> andMap (Json.field "from_couplet_status" Json.string)
+        |> andMap (Json.field "to_couplet_status" Json.string)
+        |> andMap (Json.field "from_rattle_guard_status" Json.string)
+        |> andMap (Json.field "to_rattle_guard_status" Json.string)
+        |> andMap (Json.field "from_license" Json.string)
+        |> andMap (Json.field "to_license" Json.string)
+        |> andMap (Json.field "license_changed" Json.bool)
+        |> andMap (Json.field "size_bytes_delta" Json.int)
+
+
+versionDiffDocDecoder : Json.Decoder VersionDiffDoc
+versionDiffDocDecoder =
+    Json.succeed VersionDiffDoc
+        |> andMap (Json.field "schema" Json.string)
+        |> andMap (Json.field "seed" Json.string)
+        |> andMap (Json.field "from_version" Json.string)
+        |> andMap (Json.field "to_version" Json.string)
+        |> andMap (Json.field "upgrade_safe" Json.bool)
+        |> andMap (Json.field "risk_reasons" (Json.list Json.string))
+        |> andMap (Json.field "capability_diff" capabilityDiffDecoder)
+        |> andMap (Json.field "contract_diff" contractDiffDecoder)
+        |> andMap (Json.field "dependency_diff" depDiffDecoder)
+        |> andMap (Json.field "metadata_diff" metadataDiffDecoder)
+
 
 
 toolchainDecoder : Json.Decoder Toolchain

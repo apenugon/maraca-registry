@@ -17,6 +17,7 @@ module Api exposing
     , fetchTokens
     , fetchToolchains
     , fetchTransparencyLog
+    , fetchVersionDiff
     , loginUser
     , logoutUser
     , registerUser
@@ -144,7 +145,20 @@ fetchSeedDetail : String -> (Result Http.Error SeedDetailData -> msg) -> Cmd msg
 fetchSeedDetail name toMsg =
     Http.get
         { url = apiUrl [ "seeds", name ] []
-        , expect = Http.expectJson toMsg seedDetailDecoder
+        , expect = Http.expectJson toMsg (seedDetailDecoder)
+        }
+
+
+fetchVersionDiff : String -> String -> String -> (Result Http.Error VersionDiffDoc -> msg) -> Cmd msg
+fetchVersionDiff name fromVersion toVersion toMsg =
+    Http.get
+        { url =
+            apiUrl
+                [ "seeds", name, "diff" ]
+                [ UB.string "from" fromVersion
+                , UB.string "to" toVersion
+                ]
+        , expect = Http.expectJson toMsg versionDiffDocDecoder
         }
 
 

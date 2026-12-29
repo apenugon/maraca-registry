@@ -2160,7 +2160,7 @@ detailView model d =
                         dependenciesPanel d latest
 
                     TabVersions ->
-                        versionsPanel d
+                        versionsPanel model d
                 ]
             , aside [ class "detail-sidebar" ]
                 [ div [ class "side-card" ]
@@ -3134,13 +3134,35 @@ format2 x =
     String.fromInt whole ++ "." ++ fracStr
 
 
-versionsPanel : SeedDetailData -> Html msg
-versionsPanel d =
+diffJsonHref : String -> String -> String -> String
+diffJsonHref seed fromV toV =
+    "/api/v1/seeds/" ++ seed ++ "/diff?from=" ++ fromV ++ "&to=" ++ toV
+
+
+diffCliCommand : String -> String -> String -> String
+diffCliCommand seed fromV toV =
+    "maraca diff --remote " ++ seed ++ " " ++ fromV ++ " " ++ toV
+
+
+versionsPanel : Data -> SeedDetailData -> Html Msg
+versionsPanel model d =
     let
-        versionsList = List.reverse d.versions
+        versionsList =
+            List.reverse d.versions
+
+        canDiff =
+            List.length versionsList >= 2
+
+        diffCard =
+            if canDiff then
+                diffPanel model.copiedCmd model.diffFrom model.diffTo model.versionDiff d versionsList
+
+            else
+                text ""
     in
     div [ class "panel" ]
         [ h2 [ class "panel-h2" ] [ text "Published Versions" ]
+        , diffCard
         , div [ class "table-wrap" ]
             [ table [ class "data-table" ]
                 [ thead []
@@ -3166,11 +3188,11 @@ versionsPanel d =
                                         Just prev ->
                                             span [ class "version-diff-link" ]
                                                 [ text " "
-                                                , a
-                                                    [ href ("/api/v1/seeds/" ++ d.name ++ "/diff?from=" ++ prev.version ++ "&to=" ++ v.version)
-                                                    , target "_blank"
-                                                    , rel "noopener"
+                                                , button
+                                                    [ class "vd-row-diff-btn"
+                                                    , type_ "button"
                                                     , title ("Compare " ++ prev.version ++ " → " ++ v.version)
+                                                    , onClick (RunVersionDiff d.name prev.version v.version)
                                                     ]
                                                     [ text "diff" ]
                                                 ]
@@ -3188,6 +3210,336 @@ versionsPanel d =
                     )
                 ]
             ]
+        ]
+
+
+diffPanel : Maybe String -> String -> String -> VersionDiffState -> SeedDetailData -> List SeedVersion -> Html Msg
+diffPanel copiedCmd fromSel toSel state d versionsList =
+    let
+        versionOptions selectedVal =
+            List.map
+                (\v ->
+                    option [ value v.version, selected (v.version == selectedVal) ] [ text v.version ]
+                )
+                versionsList
+
+        diffCmd =
+            diffCliCommand d.name fromSel toSel
+
+        jsonHref =
+            diffJsonHref d.name fromSel toSel
+
+        controls =
+            div [ class "vd-controls" ]
+                [ label [ class "vd-field" ]
+                    [ span [ class "vd-field-label" ] [ text "From" ]
+                    , select
+                        [ class "vd-select"
+                        , onInput DiffFromChanged
+                        ]
+                        (versionOptions fromSel)
+                    ]
+                , span [ class "vd-arrow" ] [ text "→" ]
+                , label [ class "vd-field" ]
+                    [ span [ class "vd-field-label" ] [ text "To" ]
+                    , select
+                        [ class "vd-select"
+                        , onInput DiffToChanged
+                        ]
+                        (versionOptions toSel)
+                    ]
+                , button
+                    [ class "vd-compare-btn"
+                    , type_ "button"
+                    , onClick (RunVersionDiff d.name fromSel toSel)
+                    ]
+                    [ text "Compare" ]
+                , a
+                    [ href jsonHref
+                    , target "_blank"
+                    , rel "noopener"
+                    , class "vd-json-link"
+                    , title "Open raw JSON response"
+                    ]
+                    [ text "JSON ↗" ]
+                ]
+    in
+    div [ class "vd-card" ]
+        [ div [ class "vd-card-header" ]
+            [ h3 [ class "vd-card-title" ] [ text "Compare Versions (Contract & Capability Diff)" ]
+            , controls
+            ]
+        , diffResultBody copiedCmd state diffCmd
+        ]
+
+
+diffResultBody : Maybe String -> VersionDiffState -> String -> Html Msg
+diffResultBody copiedCmd state diffCmd =
+    case state of
+        DiffIdle ->
+            div [ class "vd-hint" ]
+                [ text "Pick two versions and hit Compare — or click a row's diff link — to see capability, contract, dependency and metadata changes." ]
+
+        DiffLoading fromV toV ->
+            div [ class "vd-hint vd-hint-loading" ]
+                [ text ("Comparing " ++ fromV ++ " → " ++ toV ++ "…") ]
+
+        DiffFailed err ->
+            div [ class "vd-error" ] [ text err ]
+
+        DiffLoaded doc ->
+            diffDocView copiedCmd doc diffCmd
+
+
+diffDocView : Maybe String -> VersionDiffDoc -> String -> Html Msg
+diffDocView copiedCmd doc diffCmd =
+    let
+        verdict =
+            if doc.upgrade_safe then
+                span [ class "vd-verdict vd-verdict-safe" ] [ text "✓ Upgrade Safe" ]
+
+            else
+                span [ class "vd-verdict vd-verdict-risk" ]
+                    [ text
+                        ("⚠ Upgrade Has Risks"
+                            ++ (if List.isEmpty doc.risk_reasons then
+                                    ""
+
+                                else
+                                    ": " ++ String.join " · " doc.risk_reasons)
+                        )
+                    ]
+    in
+    div [ class "vd-body" ]
+        [ div [ class "vd-verdict-row" ]
+            [ verdict
+            , copySnippet copiedCmd diffCmd
+            ]
+        , div [ class "vd-grid" ]
+            [ diffCapabilitiesColumn doc.capability_diff
+            , diffContractsColumn doc.contract_diff
+            , diffMetaDepsColumn doc.dependency_diff doc.metadata_diff
+            ]
+        ]
+
+
+diffDeltaChip : String -> Int -> Html msg
+diffDeltaChip label delta =
+    span
+        [ class
+            ("vd-delta "
+                ++ (if delta > 0 then
+                        "vd-delta-up"
+
+                    else if delta < 0 then
+                        "vd-delta-down"
+
+                    else
+                        "vd-delta-zero"
+                   )
+            )
+        ]
+        [ text
+            (label
+                ++ " "
+                ++ (if delta > 0 then
+                        "+" ++ String.fromInt delta
+
+                    else
+                        String.fromInt delta)
+            )
+        ]
+
+
+diffFnList : List String -> String -> Html msg
+diffFnList fns emptyLabel =
+    if List.isEmpty fns then
+        span [ class "vd-none" ] [ text emptyLabel ]
+
+    else
+        ul [ class "vd-fn-list" ]
+            (List.map (\f -> li [ class "mono" ] [ text f ]) fns)
+
+
+diffFnChangeList : List FnContractChange -> String -> Html msg
+diffFnChangeList changes emptyLabel =
+    if List.isEmpty changes then
+        span [ class "vd-none" ] [ text emptyLabel ]
+
+    else
+        ul [ class "vd-fn-list" ]
+            (List.map
+                (\c ->
+                    li []
+                        [ span [ class "mono vd-fn-name" ] [ text c.name ]
+                        , text
+                            (if List.isEmpty c.reasons then
+                                ""
+
+                             else
+                                " — " ++ String.join "; " c.reasons)
+                        ]
+                )
+                changes
+            )
+
+
+diffSubhead : String -> Html msg
+diffSubhead label =
+    div [ class "vd-subhead" ] [ text label ]
+
+
+diffDlRow : String -> String -> Bool -> Html msg
+diffDlRow label value changed =
+    if String.isEmpty value then
+        text ""
+
+    else
+        div [ class "vd-dl-row" ]
+            [ span [ class "vd-dl-label" ] [ text label ]
+            , span
+                [ class
+                    (if changed then
+                        "vd-dl-value vd-dl-changed"
+
+                     else
+                        "vd-dl-value"
+                    )
+                ]
+                [ text value ]
+            ]
+
+
+diffCapabilitiesColumn : CapabilityDiff -> Html msg
+diffCapabilitiesColumn cap =
+    let
+        escalation =
+            if cap.capability_escalated || cap.transitive_capability_escalated then
+                span [ class "vd-flag vd-flag-risk" ] [ text "escalated" ]
+
+            else
+                span [ class "vd-flag vd-flag-ok" ] [ text "stable" ]
+    in
+    div [ class "vd-column" ]
+        [ div [ class "vd-column-head" ]
+            [ text "Capabilities"
+            , escalation
+            ]
+        , div [ class "vd-dl" ]
+            [ diffDlRow "Pure / confined"
+                ((if cap.from_pure_confined then "confined" else "not confined")
+                    ++ " → "
+                    ++ (if cap.to_pure_confined then "confined" else "not confined")
+                )
+                (cap.from_pure_confined && not cap.to_pure_confined)
+            , diffDlRow "Transitive pure / confined"
+                ((if cap.from_transitive_pure_confined then "confined" else "not confined")
+                    ++ " → "
+                    ++ (if cap.to_transitive_pure_confined then "confined" else "not confined")
+                )
+                (cap.from_transitive_pure_confined && not cap.to_transitive_pure_confined)
+            ]
+        , diffSubhead "Added #[unconfined]"
+        , diffFnList cap.added_unconfined_fns "none added"
+        , diffSubhead "Removed #[unconfined]"
+        , diffFnList cap.removed_unconfined_fns "none removed"
+        , div [ class "vd-deltas" ]
+            [ diffDeltaChip "unconfined" cap.unconfined_delta
+            , diffDeltaChip "unsafe" cap.unsafe_delta
+            , diffDeltaChip "extern" cap.extern_delta
+            , diffDeltaChip "foreign files" cap.foreign_files_delta
+            ]
+        ]
+
+
+diffContractsColumn : ContractDiff -> Html msg
+diffContractsColumn con =
+    div [ class "vd-column" ]
+        [ div [ class "vd-column-head" ]
+            [ text "Contracts"
+            , if con.contracts_weakened then
+                span [ class "vd-flag vd-flag-risk" ] [ text "weakened" ]
+
+              else
+                span [ class "vd-flag vd-flag-ok" ] [ text "holding" ]
+            ]
+        , div [ class "vd-stat-row" ]
+            [ diffStat "Unchanged" con.unchanged_functions "vd-stat-ok"
+            , diffStat "Added" (List.length con.added_functions) "vd-stat-ok"
+            , diffStat "Removed" (List.length con.removed_functions)
+                (if List.isEmpty con.removed_functions then "vd-stat-ok" else "vd-stat-risk")
+            ]
+        , diffSubhead "Weakened"
+        , diffFnChangeList con.weakened_functions "none"
+        , diffSubhead "Strengthened"
+        , diffFnChangeList con.strengthened_functions "none"
+        ]
+
+
+diffStat : String -> Int -> String -> Html msg
+diffStat label count cls =
+    div [ class "vd-stat" ]
+        [ span [ class ("vd-stat-num " ++ cls) ] [ text (String.fromInt count) ]
+        , span [ class "vd-stat-label" ] [ text label ]
+        ]
+
+
+diffMetaDepsColumn : DepDiff -> MetadataDiff -> Html msg
+diffMetaDepsColumn deps meta =
+    let
+        depChanges =
+            List.length deps.added + List.length deps.removed + List.length deps.changed
+
+        sizeArrow =
+            if meta.size_bytes_delta > 0 then
+                "+" ++ formatBytes meta.size_bytes_delta
+
+            else if meta.size_bytes_delta < 0 then
+                "-" ++ formatBytes (abs meta.size_bytes_delta)
+
+            else
+                "±0 B"
+    in
+    div [ class "vd-column" ]
+        [ div [ class "vd-column-head" ]
+            [ text "Metadata & Dependencies"
+            , if depChanges == 0 && not meta.verification_regressed && not meta.license_changed then
+                span [ class "vd-flag vd-flag-ok" ] [ text "stable" ]
+
+              else
+                span [ class "vd-flag vd-flag-warn" ] [ text "changed" ]
+            ]
+        , div [ class "vd-dl" ]
+            [ diffDlRow "Verification"
+                (meta.from_verification_status
+                    ++ " → "
+                    ++ meta.to_verification_status
+                    ++ (if meta.verification_regressed then " (regressed)" else "")
+                )
+                (meta.from_verification_status /= meta.to_verification_status)
+            , diffDlRow "Couplet"
+                (meta.from_couplet_status ++ " → " ++ meta.to_couplet_status)
+                (meta.from_couplet_status /= meta.to_couplet_status)
+            , diffDlRow "Rattle-guard"
+                (meta.from_rattle_guard_status ++ " → " ++ meta.to_rattle_guard_status)
+                (meta.from_rattle_guard_status /= meta.to_rattle_guard_status)
+            , diffDlRow "License"
+                (meta.from_license ++ " → " ++ meta.to_license)
+                meta.license_changed
+            , diffDlRow "Size delta"
+                sizeArrow
+                (meta.size_bytes_delta /= 0)
+            ]
+        , diffSubhead "Dependencies"
+        , if depChanges == 0 then
+            span [ class "vd-none" ] [ text "no dependency changes" ]
+
+          else
+            ul [ class "vd-fn-list" ]
+                (List.map (\dep -> li [ class "mono" ] [ text ("+ " ++ dep.name ++ " " ++ dep.version_req) ]) deps.added
+                    ++ List.map (\dep -> li [ class "mono" ] [ text ("- " ++ dep.name) ]) deps.removed
+                    ++ List.map (\c -> li [ class "mono" ] [ text ("~ " ++ c.name ++ ": " ++ c.from_req ++ " → " ++ c.to_req) ]) deps.changed
+                )
         ]
 
 
