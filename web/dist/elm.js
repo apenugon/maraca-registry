@@ -9432,8 +9432,11 @@ var $author$project$Types$Success = function (a) {
 	return {$: 3, a: a};
 };
 var $author$project$Views$builderShareHash = function (pkgs) {
-	var joined = A2($elm$core$String$join, ',', pkgs);
-	return $elm$core$String$isEmpty(joined) ? '/builder' : ('/builder?pkgs=' + $elm$url$Url$percentEncode(joined));
+	var joined = A2(
+		$elm$core$String$join,
+		',',
+		A2($elm$core$List$map, $elm$url$Url$percentEncode, pkgs));
+	return $elm$core$String$isEmpty(joined) ? '/builder' : ('/builder?pkgs=' + joined);
 };
 var $elm$json$Json$Encode$string = _Json_wrap;
 var $author$project$Main$copyToClipboard = _Platform_outgoingPort('copyToClipboard', $elm$json$Json$Encode$string);

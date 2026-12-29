@@ -4346,9 +4346,16 @@ a:hover {
 
 .builder-tabs {
   display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
+  gap: 4px;
+  flex-wrap: nowrap;
   margin-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.builder-tabs .tab-btn {
+  padding: 7px 10px;
+  font-size: 13px;
+  white-space: nowrap;
 }
 
 .builder-output {

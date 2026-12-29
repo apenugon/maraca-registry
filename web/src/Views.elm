@@ -130,13 +130,13 @@ builderShareHash : List String -> String
 builderShareHash pkgs =
     let
         joined =
-            String.join "," pkgs
+            String.join "," (List.map Url.percentEncode pkgs)
     in
     if String.isEmpty joined then
         "/builder"
 
     else
-        "/builder?pkgs=" ++ Url.percentEncode joined
+        "/builder?pkgs=" ++ joined
 
 
 stackPresets : List ( String, List String )
