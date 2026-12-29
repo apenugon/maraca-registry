@@ -2201,7 +2201,7 @@ For multi-crate `[workspace]` swarms, run `maraca plan --json` to get determinis
 Every published seed is independently verified in a clean sandbox through 5 layers:
 1. **AnTT kernel verification** (0 axioms, 0 proof holes, optional `antt-core` second kernel)
 2. **Couplet** (`notrabbits/rattle-couplet`) SMT contract-uniqueness verification
-3. **`rattle-guard` v0.15.0** (`Krshs90/rattle-guard`) 45-rule static threat-model, contract-coverage & anti-gaming audit (`RG001`–`RG045`, blocking Trojan Source, OOM `#[total]` bypasses, `.new` preconditions, unchecked FFI, `NOT_PARSED` fail-closed files, `Allows.antt` `main` traps, `RG040` unsatisfiable postconditions, `RG041` unapproved contract changes, `RG043` CI weakening, `RG044` unconstrained struct fields, and `RG045` compiler provenance) + **Couplet v0.8.0** (`notrabbits/rattle-couplet`) formal contract-uniqueness verification
+3. **`rattle-guard` v0.15.1** (`Krshs90/rattle-guard`) 45-rule static threat-model, contract-coverage & anti-gaming audit (`RG001`–`RG045`, blocking Trojan Source, OOM `#[total]` bypasses, `.new` preconditions, unchecked FFI, `NOT_PARSED` fail-closed files, `Allows.antt` `main` traps, `RG040` unsatisfiable postconditions, `RG041` unapproved contract changes, `RG043` CI weakening, `RG044` unconstrained struct fields, and `RG045` compiler provenance) + **Couplet v0.8.0** (`notrabbits/rattle-couplet`) formal contract-uniqueness verification
 4. **Mutation testing** (`maraca audit --mutate`, 100% mutant kill rate for `full_spec`)
 5. **Ed25519 transparency log** (`https://maraca.dev/api/v1/log`)
 
