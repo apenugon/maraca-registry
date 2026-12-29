@@ -1852,7 +1852,7 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("> Capabilities Document (maraca-capabilities-v1): https://maraca.dev/api/v1/seeds/<name>/versions/<version>/capabilities (#[unconfined] fn names, unsafe blocks, extern/FFI counts, foreign files, transitive dependency rollup; latest-version alias: /api/v1/seeds/<name>/capabilities; MCP tool: `get_capabilities`)\n");
     out.push_str("> Version Diff (maraca-version-diff-v1): https://maraca.dev/api/v1/seeds/<name>/diff?from=<v1>&to=<v2> (capability escalation, contract weakening/strengthening, dependency changes, verification status; defaults to second-to-last and latest; MCP tool: `diff_versions`)\n");
     out.push_str("> Capability audit CLI:        maraca capabilities [path] [--json] (#[unconfined] IO, unsafe, extern/FFI, and non-Rattle foreign files across crate + deps, no build required)\n");
-    out.push_str("> License policy (v0.1.26):    [policy].allowed_licenses SPDX allowlist in maraca.toml, enforced by `maraca audit` / `add` / `update`\n");
+    out.push_str("> License policy (v0.1.28):    [policy].allowed_licenses SPDX allowlist in maraca.toml, enforced by `maraca audit` / `add` / `update`\n");
     out.push_str(&format!(
         "> Security Advisories (OSV 1.6.0):  https://maraca.dev/api/v1/advisories ({} active, {} total; filters `?seed=&severity=&status=active|withdrawn|all&limit=`; per-seed: /api/v1/seeds/<name>/advisories; single record: /api/v1/advisories/<id> with an embedded `osv` object)\n\n",
         format_thousands(state.storage.count_active_advisories().unwrap_or(0) as u64),
@@ -1881,9 +1881,10 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("- `maraca init [--from <Rattle.json|rattlebell.json|rtly.toml|Seed.toml>] [--agents] [--ci]` — initialize or migrate an existing Rattle manifest into `maraca.toml` without touching source files\n");
     out.push_str("- `maraca add <seed> [--git <url> --rev <sha>] [--json]` — download/SHA-256 verify registry or SHA-pinned Git deps\n");
     out.push_str("- `maraca advisories [seed] [--severity <LVL>] [--json]` — query public OSV 1.6.0 Security Advisories from `maraca.dev` (also checked automatically in `maraca audit --online`)\n");
-    out.push_str("- `maraca audit [--online] [--severity <informational|low|medium|high|critical>] [--fix] [--dry-run] [--workspace] [--level <LVL>] [--json]` — zero-trust `[policy]` dependency audit (default: `used_functional`; levels: `strict`, `full_functional`, `used_functional`, `proved`, `permissive`); maraca v0.1.26: `--online` severity filter + safe lowest-patched semver auto-upgrades with `--fix` (`--dry-run` previews) and held-range reporting, plus post-`add`/`update` stderr security advisory warnings\n");
+    out.push_str("- `maraca audit [--online] [--severity <informational|low|medium|high|critical>] [--fix] [--dry-run] [--workspace] [--level <LVL>] [--json]` — zero-trust `[policy]` dependency audit (default: `used_functional`; levels: `strict`, `full_functional`, `used_functional`, `proved`, `permissive`); maraca v0.1.28: `--online` severity filter + safe lowest-patched semver auto-upgrades with `--fix` (`--dry-run` previews) and held-range reporting, plus post-`add`/`update` stderr security advisory warnings\n");
     out.push_str("- `maraca diff <pkg> <v1> <v2> [--prove] [--fail-on-weakening] [--json]` — contract-aware SemVer diff + live AnTT kernel refinement proofs (`--prove`, credit: `Zdgsd/rattle-pm`, `dhruvildarji/rattle-audit`)\n");
-    out.push_str("- `maraca update [--dry-run] [--json]`    — proof-checked SemVer upgrade (blocks weakened contracts); v0.1.26 prints OSV security advisory warnings on stderr after `add`/`update`\n");
+    out.push_str("- `maraca diff --remote <seed> [<from>] [<to>] [--fail-on-weakening] [--fail-on-escalation] [--json]` — pull a Version Diff Document (`maraca-version-diff-v1`) for any published seed from maraca.dev, defaults to second-to-last vs latest, gating both contract weakening and capability escalation in CI\n");
+    out.push_str("- `maraca update [--dry-run] [--json]`    — proof-checked SemVer upgrade (blocks weakened contracts); v0.1.28 prints OSV security advisory warnings on stderr after `add`/`update`\n");
     out.push_str("- `maraca plan [--json]`                  — deterministic topological parallel execution waves for `[workspace]` agent swarms\n");
     out.push_str("- `maraca install <program>`              — build & install a verified Rattle program (e.g. `maraca install vhs_rattle`, `maraca install pbr_rattle`, `maraca install merm`, `maraca install maraca_planner`) into `~/.local/bin`\n");
     out.push_str("- `maraca bench --publish`                — measure & publish hardware-tagged function latency/throughput to maraca.dev\n");
@@ -2065,7 +2066,7 @@ cargo rattle audit --index maraca  # checks locked versions against yanks + SHA-
 maraca install <bin_seed>
 ```
 
-## Security Advisories (OSV 1.6.0-compatible), Auto-Fix & License Policy (maraca v0.1.26)
+## Security Advisories (OSV 1.6.0-compatible), Auto-Fix & License Policy (maraca v0.1.28)
 
 Query known vulnerabilities for any verified seed before adopting or upgrading it:
 
@@ -2074,7 +2075,7 @@ Query known vulnerabilities for any verified seed before adopting or upgrading i
 maraca advisories
 maraca advisories <seed> --severity high --json
 
-# maraca v0.1.26 audit + safe auto-upgrades:
+# maraca v0.1.28 audit + safe auto-upgrades:
 #   --online           check live OSV advisories during the audit
 #   --severity <informational|low|medium|high|critical>   filter findings by severity
 #   --fix              auto-upgrade to the safe lowest-patched semver release
@@ -2095,11 +2096,11 @@ returns an `osv` object (`schema_version: "1.6.0"`, `id`, `summary`, `details`,
 `aliases`, `affected`, `references`, `published`, `modified`) so OSV-aware scanners
 consume maraca advisories without a custom adapter.
 
-In maraca v0.1.26, `maraca add` and `maraca update` also print security advisory
+In maraca v0.1.28, `maraca add` and `maraca update` also print security advisory
 warnings for the resolved versions on stderr after a successful write, so CI logs
 and agent transcripts surface advisories without a separate audit pass.
 
-`maraca v0.1.26` additionally enforces `[policy].allowed_licenses` — an SPDX
+`maraca v0.1.28` additionally enforces `[policy].allowed_licenses` — an SPDX
 license allowlist in `maraca.toml` (e.g. `allowed_licenses = ["MIT", "Apache-2.0"]`)
 — during `maraca audit`, `maraca add`, and `maraca update`: a dependency whose
 SPDX identifier is not on the allowlist fails the policy check with a clear
@@ -2130,9 +2131,12 @@ curl -fsSL "https://maraca.dev/api/v1/seeds/<seed>/capabilities"
 # Local capability surface (root + deps), no build required:
 maraca capabilities                 # or: maraca capabilities <path>
 maraca capabilities --json          # maraca-capabilities-v1 JSON report
+# Remote capability surface for any published seed (no local clone needed):
+maraca capabilities --remote <seed>[@version]
+maraca inspect <seed>[@version] --contracts   # fetch pinned-version Contracts Document
 ```
 
-Use `maraca capabilities` as a pre-publish gate (`#[unconfined]` IO, `unsafe`, `extern`/FFI, foreign files; `add`/`update` warn on capability gains) and the REST/MCP Contracts & Capabilities Documents for reproducible cross-version contract diffs and capability rollup in CI.
+Use `maraca capabilities [--remote <seed>[@ver]]` as a pre-publish gate (`#[unconfined]` IO, `unsafe`, `extern`/FFI, foreign files; `add`/`update` warn on capability gains) and the REST/MCP Contracts & Capabilities Documents for reproducible cross-version contract diffs and capability rollup in CI. `maraca inspect <seed>[@ver] --contracts` fetches the same Contracts Document for any published seed without unpacking a tarball.
 
 Every pair of published versions serves a machine-readable Version Diff Document — capability escalation, contract weakening/strengthening, dependency changes, and verification status:
 
@@ -2141,8 +2145,12 @@ Every pair of published versions serves a machine-readable Version Diff Document
 curl -fsSL "https://maraca.dev/api/v1/seeds/<seed>/diff?from=<v1>&to=<v2>"
 # Defaults to second-to-last and latest if from/to are omitted
 curl -fsSL "https://maraca.dev/api/v1/seeds/<seed>/diff"
+# CLI: contract-aware remote diff, gating both weakening and capability escalation:
+maraca diff --remote <seed> [<from>] [<to>] --fail-on-weakening --fail-on-escalation
 # Hosted MCP tool (same document, no auth)
 #   diff_versions {"seed": "<seed>", "from": "<optional v1>", "to": "<optional v2>"}
+# Visual Version Diff UI (shareable, with Copy Link):
+#   https://maraca.dev/#/seeds/<name>?tab=versions&from=<v1>&to=<v2>
 ```
 
 ## Live Verified Ecosystem Metrics
@@ -2152,6 +2160,7 @@ curl -fsSL "https://maraca.dev/api/v1/seeds/<seed>/diff"
 - **3,090+** Couplet-audited contracts
 - **18** verified MIT `rattle_framework_*` crates (api, web, http, postgres, websocket, passkey, etc.)
 - **Live Crater (552/600, 92.0% proved)** across Anthropic Rattle 0.1.0 & Rattle Foundation v0.1.0-preview.4 (5,050 AnTT steps, 0 compile errors)
+- **32 merged upstream PRs** into `rattle-foundation/rattle` (including #1080 closing #1078 unproved-module CI lockfile gate)
 
 ## Golden Rule: Search & Inspect Before Reimplementing
 
@@ -2189,7 +2198,6 @@ maraca capabilities                 # audit local #[unconfined]/unsafe/extern + 
 ```
 
 Or connect any MCP-compatible agent directly with zero local install via streamable HTTP (13 read-only tools including `maraca_search_seeds`, `maraca_get_seed`, `maraca_get_score`, `maraca_rankings`, `maraca_get_interface`, `maraca_list_toolchains`, `maraca_verify_log`, `check_advisories`, `get_contracts`, `get_capabilities`, `diff_versions`):
-
 ```sh
 claude mcp add --transport http maraca https://maraca.dev/mcp
 ```
@@ -2204,7 +2212,7 @@ Or run the full local stdio MCP server (`maraca mcp`) for local verification, di
 }
 ```
 
-Tools exposed (14): `maraca_search`, `maraca_inspect`, `maraca_shake`, `maraca_audit`, `maraca_diff`, `maraca_plan`, `maraca_impact`, `maraca_tree`, `maraca_lemmas`, `maraca_doc`, `maraca_doctor`, `maraca_lock`, `maraca_check_advisories`, `maraca_verify_log`.
+Tools exposed (15): `maraca_search`, `maraca_inspect`, `maraca_shake`, `maraca_audit`, `maraca_diff`, `maraca_plan`, `maraca_impact`, `maraca_tree`, `maraca_lemmas`, `maraca_doc`, `maraca_doctor`, `maraca_lock`, `maraca_check_advisories`, `maraca_verify_log`, `maraca_capabilities`.
 
 For multi-crate `[workspace]` swarms, run `maraca plan --json` to get deterministic parallel execution waves (computed by the formally proved `maraca_planner` ELF when installed via `maraca install maraca_planner`) and verify each wave concurrently.
 
@@ -2213,7 +2221,7 @@ For multi-crate `[workspace]` swarms, run `maraca plan --json` to get determinis
 Every published seed is independently verified in a clean sandbox through 5 layers:
 1. **AnTT kernel verification** (0 axioms, 0 proof holes, optional `antt-core` second kernel)
 2. **Couplet** (`notrabbits/rattle-couplet`) SMT contract-uniqueness verification
-3. **`rattle-guard` v0.15.1** (`Krshs90/rattle-guard`) 45-rule static threat-model, contract-coverage & anti-gaming audit (`RG001`–`RG045`, blocking Trojan Source, OOM `#[total]` bypasses, `.new` preconditions, unchecked FFI, `NOT_PARSED` fail-closed files, `Allows.antt` `main` traps, `RG040` unsatisfiable postconditions, `RG041` unapproved contract changes, `RG043` CI weakening, `RG044` unconstrained struct fields, and `RG045` compiler provenance) + **Couplet v0.8.0** (`notrabbits/rattle-couplet`) formal contract-uniqueness verification
+3. **`rattle-guard` v0.15.1** (`Krshs90/rattle-guard`) 45-rule static threat-model, contract-coverage & anti-gaming audit (`RG001`–`RG045`, blocking Trojan Source, OOM `#[total]` bypasses, `.new` preconditions, unchecked FFI, `NOT_PARSED` fail-closed files, `Allows.antt` `main` traps, `RG040` unsatisfiable postconditions, `RG041` unapproved contract changes, `RG043` CI weakening, `RG044` unconstrained struct fields, and `RG045` compiler provenance; 0.15.1 adds BOM/bidi hardening for Trojan-Source detection) + **Couplet v0.8.0** (`notrabbits/rattle-couplet`) formal contract-uniqueness verification
 4. **Mutation testing** (`maraca audit --mutate`, 100% mutant kill rate for `full_spec`)
 5. **Ed25519 transparency log** (`https://maraca.dev/api/v1/log`)
 
@@ -2254,6 +2262,8 @@ GitHub Actions CI: `uses: apenugon/setup-maraca@v1`
 Live catalog + cheat sheet: `https://maraca.dev/llms.txt`
 Complete single-file guide: `https://maraca.dev/llms-full.txt`
 Stack Builder: `https://maraca.dev/#/builder` (deep-link `?pkgs=a,b,c`; outputs maraca CLI, maraca.toml, cargo-rattle, Bazel bzlmod snippets)
+Visual Version Diff UI: `https://maraca.dev/#/seeds/<name>?tab=versions&from=<v1>&to=<v2>` (with Copy Link, consuming `GET /api/v1/seeds/:name/diff`, `maraca-version-diff-v1`)
+Live SVG Badges: `https://maraca.dev/badge/<name>.svg?metric=proof|score|downloads|version|couplet|capabilities` (`score` uses `score_tenths` 0–1000 tenths precision)
 "#;
 
 /// Ready-to-install `SKILL.md` for AI coding agents (Claude Code, Antigravity, Codex, etc.).
