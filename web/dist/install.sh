@@ -5,12 +5,12 @@
 set -eu
 
 REGISTRY="https://maraca.dev"
-MARACA_LINUX_URL="https://github.com/apenugon/maraca/releases/download/v0.1.26/maraca-x86_64-linux"
+MARACA_LINUX_URL="https://github.com/apenugon/maraca/releases/download/v0.1.27/maraca-x86_64-linux"
 MARACA_LINUX_FALLBACK="${REGISTRY}/downloads/maraca-x86_64-linux"
-MARACA_LINUX_SHA256="d248cee568496e0556e9eccf714fb2c107519f6b11ae2d0fe43d0c67814d7b22"
+MARACA_LINUX_SHA256="44203fcf19d10cd11c2967c81a52c5641f89a8911db8b9d9a5566cdfdbff796f"
 
-MARACA_MACOS_URL="https://github.com/apenugon/maraca/releases/download/v0.1.26/maraca-aarch64-darwin"
-MARACA_MACOS_SHA256="09d414d86bd9a2c219b73d76b4557704d6f3e301ae8710bd578b3f92d916bf43"
+MARACA_MACOS_URL="https://github.com/apenugon/maraca/releases/download/v0.1.27/maraca-aarch64-darwin"
+MARACA_MACOS_SHA256="d61fe73cccee039f81fb33c146030e42d8e9b1a15df35cd0ed647b3d18019aab"
 
 INSTALL_DIR="${MARACA_INSTALL_DIR:-$HOME/.local/bin}"
 TOOLCHAIN_VERSION="${RATTLE_VERSION:-0.1.0}"
