@@ -1631,7 +1631,10 @@ async fn hosted_remote_mcp_streamable_http_endpoint() {
     assert_eq!(st, StatusCode::OK);
     assert_eq!(score_json["seed"], "mcp_demo");
     assert_eq!(score_json["max_score"], 100);
-    assert!(score_json["score"].as_u64().is_some());
+    let score_val = score_json["score"].as_u64().expect("integer score");
+    let score_tenths = score_json["score_tenths"].as_u64().expect("score_tenths");
+    assert!(score_tenths <= 1000);
+    assert_eq!(score_tenths / 10, score_val);
     assert!(score_json["dimensions"]["verification"]["max"] == 45);
 
     let (st, rank_json) = get_json(app.clone(), "/api/v1/rankings?sort=score&limit=10").await;
@@ -1639,6 +1642,7 @@ async fn hosted_remote_mcp_streamable_http_endpoint() {
     assert_eq!(rank_json["total"], 1);
     assert_eq!(rank_json["rankings"][0]["name"], "mcp_demo");
     assert_eq!(rank_json["rankings"][0]["rank"], 1);
+    assert_eq!(rank_json["rankings"][0]["score_tenths"].as_u64(), Some(score_tenths));
 
     // 3c. POST /mcp tools/call maraca_get_score & maraca_rankings
     let resp = app

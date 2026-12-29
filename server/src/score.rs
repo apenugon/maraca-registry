@@ -1,8 +1,12 @@
-//! Deterministic Verification-First Quality Score (0-100) for Rattle Seeds.
+//! Deterministic Verification-First Quality Score (0-100, plus 0-1000 tenths)
+//! for Rattle Seeds.
 //!
 //! Every score is computed purely from machine-checked verification metadata,
 //! independent static/contract audits (Couplet, rattle-guard), testing/mutation/
 //! benchmark rigor, and ecosystem metadata — with full transparent breakdowns.
+//! `score_tenths` refines the 0-100 `score` with deterministic sub-point
+//! tie-breaking tenths so ranking order stays stable and total across seeds
+//! whose integer scores collide.
 
 use serde::{Deserialize, Serialize};
 
@@ -29,6 +33,10 @@ pub struct SeedScore {
     pub seed: String,
     pub version: String,
     pub score: u8,
+    /// Tenths-precision variant of `score` in 0..=1000 (e.g. 924 = 92.4/100).
+    /// Strict invariant: `score_tenths / 10 == u16::from(score)` and
+    /// `score_tenths % 10` acts as a deterministic tie-breaker sub-point.
+    pub score_tenths: u16,
     pub max_score: u8,
     pub grade: String,
     pub proof_tier: String,
@@ -57,6 +65,99 @@ fn level_for(score: u8, max: u8) -> &'static str {
         1..=44 => "basic",
         _ => "none",
     }
+}
+
+/// Deterministic sub-point tie-breaker tenths (0..=9) derived purely from the
+/// verification/ecosystem facts already used by the 0-100 score, so two seeds
+/// with identical integer scores can still be ranked precisely.
+///
+/// Invariant: `total * 10 + tenths` never crosses a 10 boundary, hence
+/// `(total * 10 + tenths) / 10 == total` holds for every input, and the
+/// perfect seed (total == 100) maps to exactly 1000.
+///
+/// * +0..=4  spec rigor: proof-file ratio, spec density, test count, and
+///   zero-holes/axioms/unsafe soundness surface
+/// * +0..=3  test suite depth: log2-scaled `tests_passed` (capped at 3)
+/// * +0..=2  adoption depth: download count then reverse-dependency count
+///   (capped at 2)
+fn sub_point_tenths(
+    total: u8,
+    proof_files: u64,
+    spec_files: u64,
+    tests_passed: u64,
+    axioms: u64,
+    proof_holes: u64,
+    unsafe_blocks: u64,
+    downloads: u64,
+    rev_dep_count: usize,
+) -> u16 {
+    if total >= 100 {
+        // Perfect seed: 100 maps to exactly 1000 (no tenths headroom).
+        return 0;
+    }
+    let mut tenths: u16 = 0;
+
+    // +0..=4 spec-rigor facts (each fact contributes at most 1 tenth).
+    if proof_files > 0 && spec_files > 0 && proof_files * 2 >= spec_files {
+        tenths += 1;
+    }
+    if spec_files >= 1 {
+        tenths += 1;
+    }
+    if tests_passed >= 8 {
+        tenths += 1;
+    }
+    if axioms == 0 && proof_holes == 0 && unsafe_blocks == 0 {
+        tenths += 1;
+    }
+
+    // +0..=3 test-suite depth (log2 of tests_passed, capped at 3 tenths).
+    let mut log2_tests: u16 = 0;
+    let mut remaining: u64 = tests_passed;
+    while remaining >= 2 && log2_tests < 3 {
+        remaining /= 2;
+        log2_tests += 1;
+    }
+    tenths += log2_tests;
+
+    // +0..=2 adoption depth (downloads >= 1 and reverse dependencies >= 1,
+    // each contributing 1 tenth; total < 100 already guarded above so a
+    // perfect 100-point seed always maps to exactly 1000).
+    if downloads >= 1 {
+        tenths += 1;
+    }
+    if rev_dep_count >= 1 {
+        tenths += 1;
+    }
+
+    tenths.min(9)
+}
+
+/// Convert an integer 0-100 score into 0-1000 tenths plus deterministic
+/// sub-point tie-breaking tenths, preserving `tenths / 10 == score`.
+pub fn tenths_for(
+    total: u8,
+    proof_files: u64,
+    spec_files: u64,
+    tests_passed: u64,
+    axioms: u64,
+    proof_holes: u64,
+    unsafe_blocks: u64,
+    downloads: u64,
+    rev_dep_count: usize,
+) -> u16 {
+    let tenths = sub_point_tenths(
+        total,
+        proof_files,
+        spec_files,
+        tests_passed,
+        axioms,
+        proof_holes,
+        unsafe_blocks,
+        downloads,
+        rev_dep_count,
+    );
+    (u16::from(total) * 10).saturating_add(tenths).min(1000)
 }
 
 /// Compute the deterministic 0-100 Verification-First Quality Score for `seed`.
@@ -220,10 +321,38 @@ pub fn compute_seed_score(
         .saturating_add(eco_score)
         .min(100);
 
+    // Tenths-precision score: same integer score, deterministic sub-point tenths.
+    let (proof_files, spec_files, tests_passed, axioms, proof_holes, unsafe_blocks) =
+        v.map(
+            |v| {
+                (
+                    v.proof_files,
+                    v.spec_files,
+                    v.tests_passed,
+                    v.axioms,
+                    v.proof_holes,
+                    v.unsafe_blocks,
+                )
+            },
+        )
+        .unwrap_or((0, 0, 0, 0, 0, 0));
+    let score_tenths = tenths_for(
+        total,
+        proof_files,
+        spec_files,
+        tests_passed,
+        axioms,
+        proof_holes,
+        unsafe_blocks,
+        seed.downloads,
+        rev_dep_count,
+    );
+
     SeedScore {
         seed: seed.name.clone(),
         version,
         score: total,
+        score_tenths,
         max_score: 100,
         grade: grade_for(total).to_string(),
         proof_tier: proof_tier.to_string(),
@@ -326,5 +455,115 @@ mod tests {
         let sc = compute_seed_score(&s, &closure, 0, false);
         assert!(sc.score < 20, "expected low score, got {}", sc.score);
         assert_eq!(sc.grade, "D");
+    }
+
+    #[test]
+    fn perfect_full_spec_maps_to_exactly_1000_tenths() {
+        let s = sample_seed("full_spec", true);
+        let closure = ClosureVerification::compute(&s, std::slice::from_ref(&s));
+        let sc = compute_seed_score(&s, &closure, 3, true);
+        assert_eq!(sc.score, 100);
+        assert_eq!(sc.score_tenths, 1000);
+        assert_eq!(sc.score_tenths / 10, u16::from(sc.score));
+    }
+
+    #[test]
+    fn score_tenths_within_bounds_and_consistent_with_score() {
+        // Sweep a wide range of verification/ecosystem fact combinations and
+        // assert the strict invariant `score_tenths / 10 == score` plus the
+        // 0..=1000 bound for every computed seed score.
+        for tier in [
+            "full_spec",
+            "proof_root",
+            "partial_spec",
+            "verified_bin",
+            "partial_functional",
+            "total_safe",
+            "memory_safe_io",
+            "unproved_bin",
+            "",
+        ] {
+            for proved in [true, false] {
+                for tests in [0u64, 1, 4, 8, 19] {
+                    for downloads in [0u64, 3, 42] {
+                        for rev_deps in [0usize, 1, 3] {
+                            let mut s = sample_seed(tier, proved);
+                            s.versions[0].verification.tests_passed = tests;
+                            s.downloads = downloads;
+                            let closure = ClosureVerification::compute(&s, std::slice::from_ref(&s));
+                            let sc = compute_seed_score(&s, &closure, rev_deps, false);
+                            assert!(
+                                sc.score_tenths <= 1000,
+                                "score_tenths {} out of bounds (score {})",
+                                sc.score_tenths,
+                                sc.score
+                            );
+                            assert_eq!(
+                                sc.score_tenths / 10,
+                                u16::from(sc.score),
+                                "tenths/score mismatch: tier={tier} proved={proved} tests={tests} dl={downloads} rev={rev_deps} score={} tenths={}",
+                                sc.score,
+                                sc.score_tenths
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn sub_point_tenths_break_ties_by_verification_depth() {
+        // Two seeds with the same integer score: the one with deeper test
+        // suites and cleaner soundness surface must rank higher on tenths.
+        let weak = tenths_for(50, 0, 0, 1, 1, 1, 1, 0, 0);
+        let strong = tenths_for(50, 2, 2, 16, 0, 0, 0, 5, 1);
+        assert_eq!(weak / 10, 50);
+        assert_eq!(strong / 10, 50);
+        assert!(
+            strong > weak,
+            "expected stronger seed tenths ({strong}) > weaker ({weak})"
+        );
+        assert!(strong % 10 <= 9);
+    }
+
+    #[test]
+    fn tenths_for_never_crosses_integer_boundary() {
+        // Exhaustive-ish check of the helper: for every integer score 0..=100
+        // and every fact combination, `tenths_for / 10 == total` and the
+        // result stays within 0..=1000.
+        for total in 0u8..=100 {
+            for proof_files in [0u64, 1, 5] {
+                for spec_files in [0u64, 1, 3] {
+                    for tests in [0u64, 7, 64] {
+                        for axioms in [0u64, 2] {
+                            for holes in [0u64, 1] {
+                                for unsafe_blocks in [0u64, 1] {
+                                    for downloads in [0u64, 7, 100] {
+                                        for rev in [0usize, 2, 9] {
+                                            let t = tenths_for(
+                                                total,
+                                                proof_files,
+                                                spec_files,
+                                                tests,
+                                                axioms,
+                                                holes,
+                                                unsafe_blocks,
+                                                downloads,
+                                                rev,
+                                            );
+                                            assert!(t <= 1000, "out of bounds: {t}");
+                                            assert_eq!(t / 10, u16::from(total));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Perfect seed maps to exactly 1000.
+        assert_eq!(tenths_for(100, 9, 9, 1000, 0, 0, 0, 1_000_000, 999), 1000);
     }
 }

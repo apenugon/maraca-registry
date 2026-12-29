@@ -44,6 +44,7 @@ pub struct CachedRankingsRow {
     pub license: String,
     pub proof_tier: String,
     pub score: u64,
+    pub score_tenths: u64,
     pub grade: String,
     pub dimensions: (u64, u64, u64, u64), // verification, audit, rigor, ecosystem
     pub downloads: u64,
@@ -525,6 +526,7 @@ impl ApiState {
                     license: s.license.clone(),
                     proof_tier: sc.proof_tier.clone(),
                     score: sc.score.into(),
+                    score_tenths: u64::from(sc.score_tenths),
                     grade: sc.grade.clone(),
                     dimensions: (
                         sc.dimensions.verification.score.into(),

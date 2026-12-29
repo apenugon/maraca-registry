@@ -284,6 +284,8 @@ pub struct SeedSummary {
     #[serde(default)]
     pub score: u8,
     #[serde(default)]
+    pub score_tenths: u16,
+    #[serde(default)]
     pub grade: String,
 }
 
@@ -326,6 +328,7 @@ impl SeedSummary {
             best_baseline_name: None,
             best_ns_per_op: None,
             score: score_report.score,
+            score_tenths: score_report.score_tenths,
             grade: score_report.grade,
         }
     }

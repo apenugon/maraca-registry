@@ -446,6 +446,7 @@ pub async fn list_seeds(
                     let closure = ClosureVerification::compute_indexed(raw_seed, &seed_by_name);
                     let sc = crate::score::compute_seed_score(raw_seed, &closure, rev_cnt, has_bench);
                     s.score = sc.score;
+                    s.score_tenths = sc.score_tenths;
                     s.grade = sc.grade;
                 }
             }
@@ -456,6 +457,7 @@ pub async fn list_seeds(
         Some("score") => summaries.sort_by(|a, b| {
             b.score
                 .cmp(&a.score)
+                .then_with(|| b.score_tenths.cmp(&a.score_tenths))
                 .then_with(|| b.downloads.cmp(&a.downloads))
                 .then_with(|| a.name.cmp(&b.name))
         }),
@@ -692,6 +694,7 @@ pub async fn rankings(
             "license": r.license,
             "proof_tier": r.proof_tier,
             "score": r.score,
+            "score_tenths": r.score_tenths,
             "grade": r.grade,
             "dimensions": {
                 "verification": r.dimensions.0,
@@ -713,6 +716,7 @@ pub async fn rankings(
                 .as_u64()
                 .cmp(&a["downloads"].as_u64())
                 .then_with(|| b["score"].as_u64().cmp(&a["score"].as_u64()))
+                .then_with(|| b["score_tenths"].as_u64().cmp(&a["score_tenths"].as_u64()))
                 .then_with(|| a["name"].as_str().cmp(&b["name"].as_str()))
         }),
         "newest" | "recent" => rows.sort_by(|a, b| {
@@ -720,18 +724,21 @@ pub async fn rankings(
                 .as_str()
                 .cmp(&a["published_at"].as_str())
                 .then_with(|| b["score"].as_u64().cmp(&a["score"].as_u64()))
+                .then_with(|| b["score_tenths"].as_u64().cmp(&a["score_tenths"].as_u64()))
         }),
         "verified" => rows.sort_by(|a, b| {
             b["dimensions"]["verification"]
                 .as_u64()
                 .cmp(&a["dimensions"]["verification"].as_u64())
                 .then_with(|| b["score"].as_u64().cmp(&a["score"].as_u64()))
+                .then_with(|| b["score_tenths"].as_u64().cmp(&a["score_tenths"].as_u64()))
                 .then_with(|| b["downloads"].as_u64().cmp(&a["downloads"].as_u64()))
         }),
         _ => rows.sort_by(|a, b| {
             b["score"]
                 .as_u64()
                 .cmp(&a["score"].as_u64())
+                .then_with(|| b["score_tenths"].as_u64().cmp(&a["score_tenths"].as_u64()))
                 .then_with(|| b["downloads"].as_u64().cmp(&a["downloads"].as_u64()))
                 .then_with(|| a["name"].as_str().cmp(&b["name"].as_str()))
         }),
@@ -1838,10 +1845,11 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("> Sitemap XML:                  https://maraca.dev/sitemap.xml\n");
     out.push_str("> Health & stats JSON:          https://maraca.dev/api/v1/health\n");
     out.push_str("> Search API JSON:              https://maraca.dev/api/v1/seeds?q=<query>&verified=true&sort=score\n");
-    out.push_str("> Quality Score & Rankings:     https://maraca.dev/api/v1/seeds/<name>/score · https://maraca.dev/api/v1/rankings?sort=score\n");
+    out.push_str("> Quality Score & Rankings:     https://maraca.dev/api/v1/seeds/<name>/score · https://maraca.dev/api/v1/rankings?sort=score (both return `score` 0-100 AND `score_tenths` 0-1000 tenths precision for exact tie-free ranking)\n");
     out.push_str("> Public API + contracts JSON:  https://maraca.dev/api/v1/seeds/<name>/interface\n");
     out.push_str("> Contracts Document (maraca-contracts-v1):  https://maraca.dev/api/v1/seeds/<name>/versions/<version>/contracts (per `pub fn` `requires`/`ensures`, spec-strength grade, IO/FFI capability counts; latest-version alias: /api/v1/seeds/<name>/contracts; MCP tool: `get_contracts`)\n");
     out.push_str("> Capability audit CLI:        maraca capabilities [path] [--json] (#[unconfined] IO, unsafe, extern/FFI, and non-Rattle foreign files across crate + deps, no build required)\n");
+    out.push_str("> License policy (v0.1.26):    [policy].allowed_licenses SPDX allowlist in maraca.toml, enforced by `maraca audit` / `add` / `update`\n");
     out.push_str(&format!(
         "> Security Advisories (OSV 1.6.0):  https://maraca.dev/api/v1/advisories ({} active, {} total; filters `?seed=&severity=&status=active|withdrawn|all&limit=`; per-seed: /api/v1/seeds/<name>/advisories; single record: /api/v1/advisories/<id> with an embedded `osv` object)\n\n",
         format_thousands(state.storage.count_active_advisories().unwrap_or(0) as u64),
@@ -1868,9 +1876,9 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("- `maraca init [--from <Rattle.json|rattlebell.json|rtly.toml|Seed.toml>] [--agents] [--ci]` — initialize or migrate an existing Rattle manifest into `maraca.toml` without touching source files\n");
     out.push_str("- `maraca add <seed> [--git <url> --rev <sha>] [--json]` — download/SHA-256 verify registry or SHA-pinned Git deps\n");
     out.push_str("- `maraca advisories [seed] [--severity <LVL>] [--json]` — query public OSV 1.6.0 Security Advisories from `maraca.dev` (also checked automatically in `maraca audit --online`)\n");
-    out.push_str("- `maraca audit [--online] [--workspace] [--level <LVL>] [--json]` — zero-trust `[policy]` dependency audit (default: `used_functional`; levels: `strict`, `full_functional`, `used_functional`, `proved`, `permissive`)\n");
+    out.push_str("- `maraca audit [--online] [--severity <informational|low|medium|high|critical>] [--fix] [--dry-run] [--workspace] [--level <LVL>] [--json]` — zero-trust `[policy]` dependency audit (default: `used_functional`; levels: `strict`, `full_functional`, `used_functional`, `proved`, `permissive`); maraca v0.1.26: `--online` severity filter + safe lowest-patched semver auto-upgrades with `--fix` (`--dry-run` previews) and held-range reporting, plus post-`add`/`update` stderr security advisory warnings\n");
     out.push_str("- `maraca diff <pkg> <v1> <v2> [--prove] [--fail-on-weakening] [--json]` — contract-aware SemVer diff + live AnTT kernel refinement proofs (`--prove`, credit: `Zdgsd/rattle-pm`, `dhruvildarji/rattle-audit`)\n");
-    out.push_str("- `maraca update [--dry-run] [--json]`    — proof-checked SemVer upgrade (blocks weakened contracts)\n");
+    out.push_str("- `maraca update [--dry-run] [--json]`    — proof-checked SemVer upgrade (blocks weakened contracts); v0.1.26 prints OSV security advisory warnings on stderr after `add`/`update`\n");
     out.push_str("- `maraca plan [--json]`                  — deterministic topological parallel execution waves for `[workspace]` agent swarms\n");
     out.push_str("- `maraca install <program>`              — build & install a verified Rattle program (e.g. `maraca install vhs_rattle`, `maraca install pbr_rattle`, `maraca install merm`, `maraca install maraca_planner`) into `~/.local/bin`\n");
     out.push_str("- `maraca bench --publish`                — measure & publish hardware-tagged function latency/throughput to maraca.dev\n");
@@ -2052,7 +2060,7 @@ cargo rattle audit --index maraca  # checks locked versions against yanks + SHA-
 maraca install <bin_seed>
 ```
 
-## Security Advisories (OSV 1.6.0-compatible)
+## Security Advisories (OSV 1.6.0-compatible), Auto-Fix & License Policy (maraca v0.1.26)
 
 Query known vulnerabilities for any verified seed before adopting or upgrading it:
 
@@ -2060,6 +2068,14 @@ Query known vulnerabilities for any verified seed before adopting or upgrading i
 # CLI (human-readable table or --json; also checked automatically by `maraca audit --online`)
 maraca advisories
 maraca advisories <seed> --severity high --json
+
+# maraca v0.1.26 audit + safe auto-upgrades:
+#   --online           check live OSV advisories during the audit
+#   --severity <informational|low|medium|high|critical>   filter findings by severity
+#   --fix              auto-upgrade to the safe lowest-patched semver release
+#   --dry-run          preview --fix changes without writing maraca.lock
+#   held-range reporting: dependencies pinned below the fixed version are reported
+maraca audit --online --severity high --fix --dry-run
 
 # All active advisories (filter: ?seed=<name>&severity=critical|high|medium|low|informational&status=active|withdrawn|all&limit=200)
 curl -fsSL "https://maraca.dev/api/v1/advisories?seed=<seed>&severity=high"
@@ -2073,6 +2089,16 @@ Every response is `{"schema": "osv-maraca-v1", ...}`; the detail route additiona
 returns an `osv` object (`schema_version: "1.6.0"`, `id`, `summary`, `details`,
 `aliases`, `affected`, `references`, `published`, `modified`) so OSV-aware scanners
 consume maraca advisories without a custom adapter.
+
+In maraca v0.1.26, `maraca add` and `maraca update` also print security advisory
+warnings for the resolved versions on stderr after a successful write, so CI logs
+and agent transcripts surface advisories without a separate audit pass.
+
+`maraca v0.1.26` additionally enforces `[policy].allowed_licenses` — an SPDX
+license allowlist in `maraca.toml` (e.g. `allowed_licenses = ["MIT", "Apache-2.0"]`)
+— during `maraca audit`, `maraca add`, and `maraca update`: a dependency whose
+SPDX identifier is not on the allowlist fails the policy check with a clear
+per-dependency violation report.
 
 ## Contracts Documents (`maraca-contracts-v1`) & Capability Audits
 
@@ -2104,7 +2130,7 @@ Use `maraca capabilities` as a pre-publish gate (`#[unconfined]` IO, `unsafe`, `
 
 Before writing a utility, parser, math function, compression codec, or domain model from scratch:
 
-1. Search and rank the verified registry (deterministic 0–100 Verification-First Quality Score + fuzzy `"did you mean"` suggestions on zero hits):
+1. Search and rank the verified registry (deterministic 0–100 Verification-First Quality Score with `score_tenths` 0–1000 tenths precision for tie-free ranking + fuzzy `"did you mean"` suggestions on zero hits):
    ```sh
    maraca search <topic> --json
    # or: curl -fsSL "https://maraca.dev/api/v1/rankings?sort=score&q=<topic>&limit=20"
