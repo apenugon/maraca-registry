@@ -167,6 +167,7 @@ type alias SeedSummary =
     , best_baseline_name : Maybe String
     , best_ns_per_op : Maybe Float
     , score : Int
+    , scoreTenths : Int
     , grade : String
     }
 
@@ -191,6 +192,7 @@ type alias SeedScoreData =
     { seed : String
     , version : String
     , score : Int
+    , scoreTenths : Int
     , max_score : Int
     , grade : String
     , proof_tier : String
@@ -729,7 +731,18 @@ seedSummaryDecoder =
         |> andMap (Json.oneOf [ Json.field "best_baseline_name" (Json.nullable Json.string), Json.succeed Nothing ])
         |> andMap (Json.oneOf [ Json.field "best_ns_per_op" (Json.nullable Json.float), Json.succeed Nothing ])
         |> andMap (Json.oneOf [ Json.field "score" Json.int, Json.succeed 0 ])
+        |> andMap (Json.oneOf [ Json.field "score_tenths" Json.int, Json.succeed 0 ])
         |> andMap (Json.oneOf [ Json.field "grade" Json.string, Json.succeed "" ])
+        |> Json.map withSummaryTenthsFallback
+
+
+withSummaryTenthsFallback : SeedSummary -> SeedSummary
+withSummaryTenthsFallback s =
+    if s.scoreTenths > 0 then
+        s
+
+    else
+        { s | scoreTenths = Basics.max 0 (s.score * 10) }
 
 
 seedSearchDecoder : Json.Decoder SeedSearchResponse
@@ -1072,10 +1085,21 @@ seedScoreDecoder =
         |> andMap (Json.field "seed" Json.string)
         |> andMap (Json.field "version" Json.string)
         |> andMap (Json.field "score" Json.int)
+        |> andMap (Json.oneOf [ Json.field "score_tenths" Json.int, Json.succeed 0 ])
         |> andMap (Json.field "max_score" Json.int)
         |> andMap (Json.field "grade" Json.string)
         |> andMap (Json.field "proof_tier" Json.string)
         |> andMap (Json.field "dimensions" scoreDimensionsDecoder)
+        |> Json.map withScoreTenthsFallback
+
+
+withScoreTenthsFallback : SeedScoreData -> SeedScoreData
+withScoreTenthsFallback sc =
+    if sc.scoreTenths > 0 then
+        sc
+
+    else
+        { sc | scoreTenths = Basics.max 0 (sc.score * 10) }
 
 
 rebuildHostDecoder : Json.Decoder RebuildHost

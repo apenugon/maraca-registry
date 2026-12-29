@@ -1279,7 +1279,7 @@ rankingsView model =
             [ div []
                 [ h1 [ class "dir-title" ] [ text "Quality Score Rankings" ]
                 , p [ class "dir-sub" ]
-                    [ text "Every Rattle package scored 0–100 on Verification (/45), Audit & Closure (/25), Rigor & Benchmarks (/15), and Ecosystem (/15). "
+                    [ text "Every Rattle package scored 0–100 on Verification (/45), Audit & Closure (/25), Rigor & Benchmarks (/15), and Ecosystem (/15) — with score_tenths 0–1000 tenths precision for tie-free ranking. "
                     , a [ href "/api/v1/rankings?sort=score", target "_blank" ] [ text "JSON API ↗" ]
                     ]
                 ]
@@ -1563,7 +1563,7 @@ fullListRow copiedCmd s =
                 , span [ class "pkg-ver" ] [ text ("v" ++ s.latest_version) ]
                 , kindPill s.kind
                 , proofInlineSummary s
-                , scorePillSummary s.score s.grade
+                , scorePillSummary s.score s.scoreTenths s.grade
                 , speedPillSummary s
                 ]
             , p [ class "list-row-desc" ] [ text s.description ]
@@ -1637,17 +1637,33 @@ scoreGradeClass grade =
         "score-pill-d"
 
 
-scorePillSummary : Int -> String -> Html msg
-scorePillSummary score grade =
+formatScoreTenths : Int -> String
+formatScoreTenths tenths =
+    let
+        whole =
+            tenths // 10
+
+        frac =
+            modBy 10 tenths
+    in
+    if frac == 0 then
+        String.fromInt whole
+
+    else
+        String.fromInt whole ++ "." ++ String.fromInt frac
+
+
+scorePillSummary : Int -> Int -> String -> Html msg
+scorePillSummary score scoreTenths grade =
     if score <= 0 || String.isEmpty grade then
         text ""
 
     else
         span
             [ class ("score-pill " ++ scoreGradeClass grade)
-            , title ("Verification-first quality score: " ++ String.fromInt score ++ "/100 (Grade " ++ grade ++ ")")
+            , title ("Verification-first quality score: " ++ formatScoreTenths scoreTenths ++ "/100 (Grade " ++ grade ++ ")")
             ]
-            [ text (grade ++ " · " ++ String.fromInt score) ]
+            [ text (grade ++ " · " ++ formatScoreTenths scoreTenths) ]
 
 
 scoreDimRow : String -> ScoreDimension -> Html msg
@@ -1687,7 +1703,7 @@ scoreBreakdownSideCard sc =
         [ h3 [ class "side-title" ] [ text "Quality Score" ]
         , div [ class "score-card-top" ]
             [ div [ class "score-card-total" ]
-                [ text (String.fromInt sc.score)
+                [ text (formatScoreTenths sc.scoreTenths)
                 , Html.node "small" [] [ text ("/" ++ String.fromInt sc.max_score) ]
                 ]
             , span [ class ("score-pill " ++ scoreGradeClass sc.grade) ] [ text ("Grade " ++ sc.grade) ]
@@ -2040,9 +2056,9 @@ detailView model d =
                             Just sc ->
                                 span
                                     [ class ("score-pill " ++ scoreGradeClass sc.grade)
-                                    , title ("Deterministic verification-first quality score: " ++ String.fromInt sc.score ++ "/100 (" ++ sc.grade ++ ")")
+                                    , title ("Deterministic verification-first quality score: " ++ formatScoreTenths sc.scoreTenths ++ "/100 (" ++ sc.grade ++ ")")
                                     ]
-                                    [ text ("Score " ++ sc.grade ++ " · " ++ String.fromInt sc.score ++ "/100") ]
+                                    [ text ("Score " ++ sc.grade ++ " · " ++ formatScoreTenths sc.scoreTenths ++ "/100") ]
 
                             Nothing ->
                                 text ""
@@ -4055,6 +4071,24 @@ deny_unsafe = false           # reject `unsafe` even outside `strict` unless all
 deny_unconfined = false       # reject `#[unconfined]` even outside `strict` unless allowlisted
 ```
 
+### maraca v0.1.26: Online Security Advisories, Auto-Fix & License Policy
+
+maraca v0.1.26 wires the OSV 1.6.0 advisory feed and license policy directly into the day-to-day workflow:
+
+```sh
+maraca audit --online --severity high            # advisory gate filtered by severity (informational|low|medium|high|critical)
+maraca audit --online --severity medium --fix    # safe lowest-patched SemVer auto-upgrades for affected dependencies
+maraca audit --online --fix --dry-run            # preview every auto-upgrade before touching maraca.toml / maraca.lock
+```
+
+- **Post-`add`/`update` advisory warnings** — `maraca add` and `maraca update` now print security advisory warnings on stderr right after resolving a version, so you see known CVEs (and their lowest-patched fix) at install time instead of at the next audit.
+- **`[policy].allowed_licenses` SPDX allowlist** — an optional SPDX allowlist in `maraca.toml` enforced by `maraca audit`, `maraca add`, and `maraca update`:
+
+```toml
+[policy]
+allowed_licenses = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "MPL-2.0"]
+```
+
 ### Example `maraca audit` Output
 
 ```text
@@ -4069,6 +4103,13 @@ deny_unconfined = false       # reject `#[unconfined]` even outside `strict` unl
 ```
 
 Override the policy on any single run with `maraca audit --level full_spec`, `maraca audit --level strict`, or `maraca audit --mutate --json`.
+
+### Quality Score & `score_tenths` (0–1000)
+
+Every package's deterministic Verification-First Quality Score is served with two precisions: `score` (0–100, whole points) and `score_tenths` (0–1000, one-decimal tenths for exact, tie-free ranking). The invariant `score_tenths / 10 == score` always holds; `score_tenths % 10` acts as a deterministic sub-point tie-breaker.
+
+- `GET /api/v1/seeds/:name/score` — full per-dimension breakdown (`score` + `score_tenths` + `max_score`).
+- `GET /api/v1/rankings?sort=score` — the registry ranking, ordered by `score_tenths` for tie-free placement.
 """)
             ]
         , div [ class "docs-section" ]
@@ -4287,12 +4328,12 @@ The index serves canonical RFC 0000 JSON Lines records with ETag/304 support and
 |---|---|
 | `maraca new <name> [--lib / --bin / --root]` | Scaffold a new project with `maraca.toml`, specs, and proofs |
 | `maraca init` | Initialize `maraca.toml` in the current directory |
-| `maraca add <name>[@ver]` / `--git <url> --rev <sha>` | Add policy-checked registry or SHA-pinned Git dependencies |
+| `maraca add <name>[@ver]` / `--git <url> --rev <sha>` | Add policy-checked registry or SHA-pinned Git dependencies (v0.1.26: prints security advisory warnings on stderr after resolution) |
 | `maraca build` / `maraca test` / `maraca run` | Native zero-Bazel build, test, and execution (`--workspace` supported) |
-| `maraca shake [--mutate / --couplet / --protect-specs <ref> / --sarif / --workspace / --brief / --recheck-core]` | Full AnTT proof check, Couplet 0.7.0 uniqueness, spec-strength grade, `[policy]` audit, `--mutate` sabotage + `requires` ablation, contract-freeze gate, SARIF 2.1.0, and `antt-core` second kernel |
-| `maraca audit [--level <LVL> / --mutate / --couplet / --protect-specs <ref> / --sarif / --online / --workspace]` | Fast offline/CI zero-trust policy & contract-strength gate (`full_spec`, `strict`, `full_functional`, `used_functional`, `proved`, `permissive`) + SARIF 2.1.0 |
+| `maraca shake [--mutate / --couplet / --protect-specs <ref> / --sarif / --workspace / --brief / --recheck-core]` | Full AnTT proof check, Couplet 0.8.0 uniqueness, spec-strength grade, `[policy]` audit, `--mutate` sabotage + `requires` ablation, contract-freeze gate, SARIF 2.1.0, and `antt-core` second kernel |
+| `maraca audit [--level <LVL> / --mutate / --couplet / --protect-specs <ref> / --sarif / --online / --severity <LVL> / --fix / --dry-run / --workspace]` | Fast offline/CI zero-trust policy & contract-strength gate (`full_spec`, `strict`, `full_functional`, `used_functional`, `proved`, `permissive`) + SARIF 2.1.0; v0.1.26: `--online` advisory severity filter, safe lowest-patched auto-upgrades (`--fix`, `--dry-run` preview), and `[policy].allowed_licenses` SPDX enforcement |
 | `maraca diff <pkg> <v1> <v2> [--prove] [--fail-on-weakening]` | Contract-aware SemVer diff + live AnTT kernel refinement proofs (`--prove`, ~30 ms/obligation with concrete counterexamples) |
-| `maraca update [--dry-run / --json]` | Proof-checked SemVer upgrades that automatically block contract weakening |
+| `maraca update [--dry-run / --json]` | Proof-checked SemVer upgrades that automatically block contract weakening (v0.1.26: prints OSV security advisory warnings on stderr after upgrade) |
 | `maraca plan [--json]` | Deterministic topological parallel execution waves for `[workspace]` agent swarms |
 | `maraca impact <member...> [--json]` | Workspace reverse-DAG impact analysis computing transitive downstream dependents in re-verification order |
 | `maraca tree [--io / --json]` | Visual dependency tree with optional `--io` audit scanning `#[unconfined]`, `unsafe`, and `extern` surfaces |
@@ -4300,10 +4341,10 @@ The index serves canonical RFC 0000 JSON Lines records with ETag/304 support and
 | `maraca fmt [--check]` / `maraca doc [--html]` | Format `.antt` files and generate contract-first API documentation |
 | `maraca lock [--check / --frozen]` | Generate, refresh, or assert zero drift in proof-pinned `maraca.lock` (`--locked` / `--frozen` work globally) |
 | `maraca doctor [--json]` | Verify toolchain, compiler SHA-256, `antt-core`, lockfile, and formally proved `maraca_planner` ELF |
-| `maraca mcp` | Built-in Model Context Protocol stdio server (14 native tools for AI agents) |
+| `maraca mcp` | Built-in Model Context Protocol stdio server (15 native tools for AI agents) |
 | `maraca install <program>` | Compile and install a published Program from source (e.g. `maraca install maraca_planner`) |
 | `maraca bench [--publish]` | Run and optionally publish hardware-tagged benchmarks |
-| `maraca search <q>` / `maraca info` / `maraca inspect` | Discover packages and inspect public signatures, contracts, and `specs/*.antt` |
+| `maraca search <q>` / `maraca info` / `maraca inspect` | Discover packages and inspect public signatures, contracts, and `specs/*.antt` (registry quality scores expose `score` 0–100 and `score_tenths` 0–1000 via `GET /api/v1/seeds/:name/score` and `GET /api/v1/rankings`) |
 | `maraca publish [--workspace]` / `maraca yank <name>` | Publish verified packages or yank a version you own |
 | `maraca toolchain <install/list/active/package>` | Manage local or prebuilt Rattle + AnTT toolchains |
 | `maraca login` / `maraca whoami` | Authenticate with `maraca.dev` via scoped API token |
