@@ -1888,6 +1888,7 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("- `maraca update [--dry-run] [--json]`    — proof-checked SemVer upgrade (blocks weakened contracts); v0.1.28 prints OSV security advisory warnings on stderr after `add`/`update`\n");
     out.push_str("- `maraca plan [--json]`                  — deterministic topological parallel execution waves for `[workspace]` agent swarms\n");
     out.push_str("- `maraca install <program>`              — build & install a verified Rattle program (e.g. `maraca install vhs_rattle`, `maraca install pbr_rattle`, `maraca install merm`, `maraca install maraca_planner`) into `~/.local/bin`\n");
+    out.push_str("- `maraca install --list | --check | --upgrade [--dry-run] [--json]` — v0.1.32 global verified program registry (`~/.maraca/installed.json`, `maraca-installed-v1`): list every installed program with its installed vs latest version + zero-download upgrade preview, check registry/contract health, and upgrade installed programs in place — upgrades are automatically gated on `maraca-version-diff-v1` capability escalations and contract weakenings (unsafe upgrades blocked unless `--force`)\n");
     out.push_str("- `maraca bench --publish`                — measure & publish hardware-tagged function latency/throughput to maraca.dev\n");
     out.push_str("- `maraca shake [--workspace] [--brief] [--json] [--recheck-core] [--mutate] [--protect-specs <git-ref>] [--sarif]` — zero-Bazel compile + AnTT proof check + Couplet 0.8.0 uniqueness (`notrabbits/rattle-couplet`) + proof mutation (`{ 0 }`, `{ None }`, `{ Some(0) }`, `{ panic!() }` + stale-goal-import scrubbing + `requires` ablation, auto-consuming Preview 3 `rattle contract-list` JSON v1 when available) + contract-freeze gate + SARIF 2.1.0\n");
     out.push_str("- `maraca fmt [--check]` / `maraca doc [--html]` — format `.antt` files and generate contract-first API docs\n");
@@ -2230,6 +2231,19 @@ maraca bisect --good <lockfile|git-rev> [--dep <name>] [--timeout 180] [--json]
 # the exact recovery pin command:
 #   maraca add <pkg>@=<last_good>
 ```
+
+## Global Program Upgrades (`maraca install --check` / `--upgrade`, v0.1.32)
+
+Every verified program installed with `maraca install <program>` is now tracked in one global registry (`~/.maraca/installed.json`, schema `maraca-installed-v1`), so agents can audit and safely upgrade machine-wide toolchains instead of re-installing by hand.
+
+```sh
+maraca install --list              # installed programs with installed vs latest version
+maraca install --check             # registry/contract health check for every installed program
+maraca install --upgrade --dry-run # zero-download preview of pending safe upgrades
+maraca install --upgrade           # upgrade in place, gated by maraca-version-diff-v1
+```
+
+Upgrades are automatically gated on `maraca-version-diff-v1` capability escalations and contract weakenings: an unsafe upgrade is blocked unless you opt in with `--force`. `--json` emits the same registry, diff gate, and preview data for agents and CI.
 
 ## Multi-Layer Anti-Gaming Verification & Proof-Pinned Lockfile (`maraca.lock`)
 

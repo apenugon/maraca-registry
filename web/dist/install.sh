@@ -68,6 +68,8 @@ if [ "$OS" = "Darwin" ]; then
   echo "  maraca shake   # formally verify proofs + run unit tests natively"
   echo "  maraca run     # execute native Apple Silicon binary"
   echo "  maraca install rattle_frost"
+  echo ""
+  echo "If maraca saves you time, star us on GitHub: https://github.com/apenugon/maraca"
   exit 0
 fi
 
@@ -105,3 +107,5 @@ echo "  maraca new hello_rattle && cd hello_rattle"
 echo "  maraca shake   # prove contract + run tests (~2s, zero Bazel/gcc)"
 echo "  maraca run     # execute verified static ELF binary"
 echo "  maraca install andrewframes"
+echo ""
+echo "If maraca saves you time, star us on GitHub: https://github.com/apenugon/maraca"

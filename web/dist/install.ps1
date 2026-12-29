@@ -100,6 +100,8 @@ try {
     Write-Host "  maraca shake   # prove contract + run tests"
     Write-Host "  maraca run     # execute the verified binary"
     Write-Host "  maraca install andrewframes"
+    Write-Host ""
+    Write-Host "If maraca saves you time, star us on GitHub: https://github.com/apenugon/maraca"
 } finally {
     if ($TmpBin -and (Test-Path $TmpBin)) { Remove-Item -Force $TmpBin -ErrorAction SilentlyContinue }
     $ProgressPreference = 'Continue'
