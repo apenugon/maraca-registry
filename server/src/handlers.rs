@@ -1840,6 +1840,8 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("> Search API JSON:              https://maraca.dev/api/v1/seeds?q=<query>&verified=true&sort=score\n");
     out.push_str("> Quality Score & Rankings:     https://maraca.dev/api/v1/seeds/<name>/score · https://maraca.dev/api/v1/rankings?sort=score\n");
     out.push_str("> Public API + contracts JSON:  https://maraca.dev/api/v1/seeds/<name>/interface\n");
+    out.push_str("> Contracts Document (maraca-contracts-v1):  https://maraca.dev/api/v1/seeds/<name>/versions/<version>/contracts (per `pub fn` `requires`/`ensures`, spec-strength grade, IO/FFI capability counts; latest-version alias: /api/v1/seeds/<name>/contracts; MCP tool: `get_contracts`)\n");
+    out.push_str("> Capability audit CLI:        maraca capabilities [path] [--json] (#[unconfined] IO, unsafe, extern/FFI, and non-Rattle foreign files across crate + deps, no build required)\n");
     out.push_str(&format!(
         "> Security Advisories (OSV 1.6.0):  https://maraca.dev/api/v1/advisories ({} active, {} total; filters `?seed=&severity=&status=active|withdrawn|all&limit=`; per-seed: /api/v1/seeds/<name>/advisories; single record: /api/v1/advisories/<id> with an embedded `osv` object)\n\n",
         format_thousands(state.storage.count_active_advisories().unwrap_or(0) as u64),
@@ -1861,6 +1863,7 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("- `maraca lock [--check] [--frozen] [--json]` — generate, refresh, or assert zero drift in proof-pinned `maraca.lock` (global `--locked` / `--frozen` supported on build/test/run/shake/audit/publish)\n");
     out.push_str("- `maraca search [query] --json`          — find existing verified seeds/programs/roots BEFORE writing from scratch\n");
     out.push_str("- `maraca inspect <seed> [--json]`        — print public types, `pub fn`, `requires`/`ensures` contracts, and `specs/*.antt`\n");
+    out.push_str("- `maraca capabilities [path] [--json]`  — audit the local capability surface (`#[unconfined]` IO, `unsafe`, `extern`/FFI, and non-Rattle foreign files across root & deps, marking unfetched deps `unknown`) without building; `add`/`update` also warn on capability gains\n");
     out.push_str("- `maraca new <name> [--lib | --root]`    — scaffold a verified Rattle project with `maraca.toml`\n");
     out.push_str("- `maraca init [--from <Rattle.json|rattlebell.json|rtly.toml|Seed.toml>] [--agents] [--ci]` — initialize or migrate an existing Rattle manifest into `maraca.toml` without touching source files\n");
     out.push_str("- `maraca add <seed> [--git <url> --rev <sha>] [--json]` — download/SHA-256 verify registry or SHA-pinned Git deps\n");
@@ -2071,6 +2074,24 @@ returns an `osv` object (`schema_version: "1.6.0"`, `id`, `summary`, `details`,
 `aliases`, `affected`, `references`, `published`, `modified`) so OSV-aware scanners
 consume maraca advisories without a custom adapter.
 
+## Contracts Documents (`maraca-contracts-v1`) & Capability Audits
+
+Every published version serves one machine-readable Contracts Document — per-`pub fn` `requires`/`ensures` clauses, spec-strength grade, and the crate's IO/FFI capability surface — for CI diffing without unpacking tarballs:
+
+```sh
+# Pinned-version Contracts Document (schema: maraca-contracts-v1)
+curl -fsSL "https://maraca.dev/api/v1/seeds/<seed>/versions/<version>/contracts"
+# Latest published version (convenience alias)
+curl -fsSL "https://maraca.dev/api/v1/seeds/<seed>/contracts"
+# Hosted MCP tool (same document, no auth)
+#   get_contracts {"seed": "<seed>", "version": "<optional version>"}
+# Local capability surface (root + deps), no build required:
+maraca capabilities                 # or: maraca capabilities <path>
+maraca capabilities --json          # maraca-capabilities-v1 JSON report
+```
+
+Use `maraca capabilities` as a pre-publish gate (`#[unconfined]` IO, `unsafe`, `extern`/FFI, foreign files; `add`/`update` warn on capability gains) and the REST/MCP Contracts Document for reproducible cross-version contract diffs in CI.
+
 ## Live Verified Ecosystem Metrics
 
 - **3,420+** verified Rattle packages (141 Grade A+, 1,000 Grade A)
@@ -2093,6 +2114,7 @@ Before writing a utility, parser, math function, compression codec, or domain mo
    ```sh
    maraca inspect <seed>
    # or: curl -fsSL "https://maraca.dev/api/v1/seeds/<seed>/interface"
+   # or: curl -fsSL "https://maraca.dev/api/v1/seeds/<seed>/versions/<version>/contracts"   # maraca-contracts-v1 Contracts Document
    ```
 3. Add the verified seed (Cargo-compatible semver resolution, SHA-256 verification, automatic Bazel wiring):
    ```sh
@@ -2110,6 +2132,7 @@ maraca mcp install                  # local stdio MCP (`maraca mcp`)
 maraca mcp install --remote         # hosted HTTP MCP (https://maraca.dev/mcp)
 maraca init --agents                # generate non-clobbering AGENTS.md in any project
 maraca init --from Rattle.json      # convert Rattle.json / rattlebell.json / rtly.toml / Seed.toml -> maraca.toml
+maraca capabilities                 # audit local #[unconfined]/unsafe/extern + contract strength (no build)
 ```
 
 Or connect any MCP-compatible agent directly with zero local install via streamable HTTP (11 read-only tools including `maraca_search_seeds`, `maraca_get_seed`, `maraca_get_score`, `maraca_rankings`, `maraca_get_interface`, `maraca_list_toolchains`, `maraca_verify_log`, `check_advisories`, `get_contracts`):
@@ -2137,7 +2160,7 @@ For multi-crate `[workspace]` swarms, run `maraca plan --json` to get determinis
 Every published seed is independently verified in a clean sandbox through 5 layers:
 1. **AnTT kernel verification** (0 axioms, 0 proof holes, optional `antt-core` second kernel)
 2. **Couplet** (`notrabbits/rattle-couplet`) SMT contract-uniqueness verification
-3. **`rattle-guard` v0.12.0** (`Krshs90/rattle-guard`) 45-rule static threat-model, contract-coverage & anti-gaming audit (`RG001`–`RG045`, blocking Trojan Source, OOM `#[total]` bypasses, `.new` preconditions, unchecked FFI, `NOT_PARSED` fail-closed files, `Allows.antt` `main` traps, `RG040` unsatisfiable postconditions, `RG041` unapproved contract changes, `RG043` CI weakening, `RG044` unconstrained struct fields, and `RG045` compiler provenance) + **Couplet v0.8.0** (`notrabbits/rattle-couplet`) formal contract-uniqueness verification
+3. **`rattle-guard` v0.15.0** (`Krshs90/rattle-guard`) 45-rule static threat-model, contract-coverage & anti-gaming audit (`RG001`–`RG045`, blocking Trojan Source, OOM `#[total]` bypasses, `.new` preconditions, unchecked FFI, `NOT_PARSED` fail-closed files, `Allows.antt` `main` traps, `RG040` unsatisfiable postconditions, `RG041` unapproved contract changes, `RG043` CI weakening, `RG044` unconstrained struct fields, and `RG045` compiler provenance) + **Couplet v0.8.0** (`notrabbits/rattle-couplet`) formal contract-uniqueness verification
 4. **Mutation testing** (`maraca audit --mutate`, 100% mutant kill rate for `full_spec`)
 5. **Ed25519 transparency log** (`https://maraca.dev/api/v1/log`)
 
