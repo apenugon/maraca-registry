@@ -124,7 +124,13 @@ init savedSession url key =
                 d =
                     emptyData route
             in
-            { d | sessionToken = maybeSession, sort = initialSort }
+            { d
+                | sessionToken = maybeSession
+                , sort = initialSort
+                , detailTab = currentTab url
+                , diffFrom = paramValueOf url "from"
+                , diffTo = paramValueOf url "to"
+                }
 
         authCmds =
             case maybeSession of
@@ -265,6 +271,106 @@ parseRoute url =
 
         _ ->
             Home
+
+
+-- DEEP LINKS: query params on /#/seeds/<name> (tab, from, to)
+
+
+extractQuery : Url.Url -> String
+extractQuery url =
+    let
+        fragQuery =
+            case url.fragment of
+                Just frag ->
+                    case String.split "?" frag of
+                        _ :: rest ->
+                            String.join "?" rest
+
+                        _ ->
+                            ""
+
+                Nothing ->
+                    ""
+    in
+    if String.isEmpty fragQuery then
+        Maybe.withDefault "" url.query
+
+    else
+        fragQuery
+
+
+currentTab : Url.Url -> DetailTab
+currentTab url =
+    case parseRoute url of
+        SeedDetail _ ->
+            let
+                pairs =
+                    parseQueryPairs (extractQuery url)
+            in
+            case paramValue pairs "tab" of
+                "proofs" ->
+                    TabCertificate
+
+                "benchmarks" ->
+                    TabBenchmarks
+
+                "deps" ->
+                    TabDeps
+
+                "versions" ->
+                    TabVersions
+
+                "readme" ->
+                    TabReadme
+
+                _ ->
+                    let
+                        fromV =
+                            paramValue pairs "from"
+
+                        toV =
+                            paramValue pairs "to"
+                    in
+                    if not (String.isEmpty fromV) && not (String.isEmpty toV) then
+                        TabVersions
+
+                    else
+                        TabReadme
+
+        _ ->
+            TabReadme
+
+
+parseQueryPairs : String -> List ( String, String )
+parseQueryPairs query =
+    query
+        |> String.split "&"
+        |> List.filterMap (\part ->
+                case String.split "=" part of
+                    k :: v :: _ ->
+                        if not (String.isEmpty k) then
+                            Just ( String.trim k, String.trim v )
+
+                        else
+                            Nothing
+
+                    _ ->
+                        Nothing
+           )
+
+
+paramValue : List ( String, String ) -> String -> String
+paramValue pairs k =
+    pairs
+        |> List.filter (\( pk, _ ) -> pk == k)
+        |> List.head
+        |> Maybe.map Tuple.second
+        |> Maybe.withDefault ""
+
+
+paramValueOf : Url.Url -> String -> String
+paramValueOf url k =
+    paramValue (parseQueryPairs (extractQuery url)) k
 
 
 parseBuilderPkgs : String -> List String
@@ -507,8 +613,30 @@ readyUpdate key msg data =
 
                     else
                         data.sort
-            in
-            let
+
+                nextTab =
+                    currentTab url
+
+                ( nextDiffFrom, nextDiffTo ) =
+                    case ( paramValueOf url "from", paramValueOf url "to" ) of
+                        ( "", "" ) ->
+                            ( "", "" )
+
+                        pair ->
+                            pair
+
+                versionDiffInit =
+                    case nextTab of
+                        TabVersions ->
+                            if String.isEmpty nextDiffFrom || String.isEmpty nextDiffTo then
+                                DiffIdle
+
+                            else
+                                DiffLoading nextDiffFrom nextDiffTo
+
+                        _ ->
+                            DiffIdle
+
                 keepBuilderQuery =
                     case ( data.route, route ) of
                         ( BuilderRoute _, BuilderRoute _ ) ->
@@ -517,7 +645,7 @@ readyUpdate key msg data =
                         _ ->
                             ""
             in
-            ( Ready key { data | route = route, sort = nextSort, detailTab = TabReadme, seedDetail = detailFor route, seedInterface = Nothing, seedBenchmarks = [], seedScore = Nothing, seedAdvisories = [], builderSelected = builderSelectedFor route, builderQuery = keepBuilderQuery, builderResultsLoaded = not (List.isEmpty data.allPackages), builderCopiedShare = False }
+            ( Ready key { data | route = route, sort = nextSort, detailTab = nextTab, seedDetail = detailFor route, seedInterface = Nothing, seedBenchmarks = [], seedScore = Nothing, seedAdvisories = [], diffFrom = nextDiffFrom, diffTo = nextDiffTo, versionDiff = versionDiffInit, builderSelected = builderSelectedFor route, builderQuery = keepBuilderQuery, builderResultsLoaded = not (List.isEmpty data.allPackages), builderCopiedShare = False }
             , Cmd.batch
                 [ loadDetail route
                 , case route of
@@ -669,18 +797,25 @@ readyUpdate key msg data =
 
                         _ ->
                             ( "", "" )
+
+                ( fromV, toV ) =
+                    if not (String.isEmpty data.diffFrom) && not (String.isEmpty data.diffTo) then
+                        ( data.diffFrom, data.diffTo )
+
+                    else
+                        ( defaultFrom, defaultTo )
             in
             ( Ready key
                 { data
                     | seedDetail = Loaded detail
                     , showClaimPanel = False
-                    , diffFrom = defaultFrom
-                    , diffTo = defaultTo
+                    , diffFrom = fromV
+                    , diffTo = toV
                     , versionDiff =
                         case data.detailTab of
                             TabVersions ->
-                                if defaultFrom /= "" then
-                                    DiffLoading defaultFrom defaultTo
+                                if fromV /= "" then
+                                    DiffLoading fromV toV
 
                                 else
                                     DiffIdle
@@ -690,8 +825,8 @@ readyUpdate key msg data =
                 }
             , case data.detailTab of
                 TabVersions ->
-                    if defaultFrom /= "" then
-                        Api.fetchVersionDiff detail.name defaultFrom defaultTo GotVersionDiff
+                    if fromV /= "" then
+                        Api.fetchVersionDiff detail.name fromV toV GotVersionDiff
 
                     else
                         Cmd.none

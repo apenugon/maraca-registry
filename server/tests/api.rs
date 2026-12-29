@@ -3217,3 +3217,95 @@ async fn seed_version_diff_endpoint_and_regressions() {
     assert_eq!(payload["diff"]["upgrade_safe"], false);
     assert_eq!(payload["diff"]["capability_diff"]["capability_escalated"], true);
 }
+#[tokio::test]
+async fn badge_svg_capabilities_returns_pure_and_impure_badges() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = make_app(dir.path());
+
+    // 1. Pure confined seed (all cap counts zero)
+    let pure_rt = "#![total]\npub fn compute(x: u64) -> u64\nensures { result > 0 }\n{ x }\n";
+    let pure_tar = make_lib_tarball(pure_rt);
+    let pure_body = publish_body("badge_pure", "0.1.0", &pure_tar, &sha256(&pure_tar));
+    let (st, _) = put_text(app.clone(), "/api/v1/seeds/publish", &pure_body).await;
+    assert_eq!(st, StatusCode::CREATED);
+
+    // Badge with capabilities metric on pure seed
+    let resp = app.clone()
+        .oneshot(Request::get("/badge/badge_pure.svg?metric=capabilities").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let ct = resp.headers().get("content-type").and_then(|v| v.to_str().ok());
+    assert_eq!(ct, Some("image/svg+xml; charset=utf-8"));
+
+    let svg = body_string(resp).await;
+    assert!(svg.contains("<svg"), "pure badge missing SVG element");
+    // The & in "pure & confined" must be XML-escaped by render_flat_badge_svg's xml_escape
+    // so the output contains "pure &amp; confined" (single escape, NOT double-escaped)
+    assert!(svg.contains("pure &amp; confined"), "pure badge missing 'pure &amp; confined', got: {}", &svg[..svg.len().min(300)]);
+
+    // 2. Impure seed: set unconfined_fns=1 in verification JSON directly
+    let impure_rt = "#[unconfined]\npub fn io_fn() -> i64 { 0 }\n";
+    let impure_tar = make_lib_tarball(impure_rt);
+    let impure_sha = sha256(&impure_tar);
+    let impure_body = serde_json::to_string(&serde_json::json!({
+        "name": "badge_impure",
+        "version": "0.1.0",
+        "edition": "2026",
+        "kind": "lib",
+        "description": "Impure seed with unconfined fn",
+        "license": "Apache-2.0",
+        "repository": "https://example.com/repo",
+        "keywords": ["io"],
+        "readme": "# readme",
+        "dependencies": [],
+        "verification": {
+            "proved": true,
+            "axioms": 0,
+            "unproved_modules": 0,
+            "proof_holes": 0,
+            "spec_files": 0,
+            "proof_files": 0,
+            "tests_passed": 1,
+            "rattle_version": "0.1.0",
+            "compiler_sha256": "abc",
+            "verified_at": "2026-12-19T00:00:00Z",
+            "unconfined_fns": 1,
+            "unsafe_blocks": 0,
+            "extern_fns": 0
+        },
+        "tarball_base64": base64::engine::general_purpose::STANDARD.encode(&impure_tar),
+        "tarball_sha256": impure_sha,
+    })).unwrap();
+    let (st, _) = put_text(app.clone(), "/api/v1/seeds/publish", &impure_body).await;
+    assert_eq!(st, StatusCode::CREATED);
+
+    // Badge with capabilities metric on impure seed
+    let resp = app.clone()
+        .oneshot(Request::get("/badge/badge_impure.svg?metric=capabilities").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let svg = body_string(resp).await;
+    assert!(svg.contains("<svg"), "impure badge missing SVG element");
+    assert!(svg.contains("1 unconfined"), "impure badge missing '1 unconfined', got: {}", &svg[..svg.len().min(300)]);
+
+    // 3. Test the alias metric=caps
+    let resp = app.clone()
+        .oneshot(Request::get("/badge/badge_pure.svg?metric=caps").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let svg = body_string(resp).await;
+    assert!(svg.contains("pure &amp; confined"), "caps alias badge missing 'pure &amp; confined'");
+
+    // 4. Test /api/v1/seeds/:name/badge.svg route
+    let resp = app.clone()
+        .oneshot(Request::get("/api/v1/seeds/badge_pure/badge.svg?metric=capabilities").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let svg = body_string(resp).await;
+    assert!(svg.contains("pure &amp; confined"), "api badge route missing 'pure &amp; confined'");
+}

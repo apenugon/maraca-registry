@@ -1841,7 +1841,7 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("> Ecosystem Crater (Neutral):   https://maraca.dev/crater · https://maraca.dev/api/v1/crater (Anthropic Rattle 0.1.0 & Rattle Foundation v0.1.0-preview.4 live prove matrix: 552/600 (92.0%) proved head-to-head, 5,050 AnTT steps, 0 compile errors)\n");
     out.push_str("> Gold Standard Top 50 Stack:   https://maraca.dev/gold · https://maraca.dev/api/v1/gold (curated post-stdlib verified stack with Couplet grades & benchmarks)\n");
     out.push_str("> Independent Compiler Rebuilds: https://maraca.dev/toolchains · https://maraca.dev/api/v1/toolchains/rebuilds (byte-for-byte from-source SHA-256 verification of v0.1.0-preview.4)\n");
-    out.push_str("> SVG Proof & Score Badges:     https://maraca.dev/badge/<name>.svg?metric=proof|score|downloads|version|couplet\n");
+    out.push_str("> SVG Proof & Score Badges:     https://maraca.dev/badge/<name>.svg?metric=proof|score|downloads|version|couplet|capabilities\n");
     out.push_str("> Sitemap XML:                  https://maraca.dev/sitemap.xml\n");
     out.push_str("> Health & stats JSON:          https://maraca.dev/api/v1/health\n");
     out.push_str("> Search API JSON:              https://maraca.dev/api/v1/seeds?q=<query>&verified=true&sort=score\n");
@@ -3618,6 +3618,25 @@ pub async fn seed_badge_svg(
                         ),
                         "#d97706",
                     )
+                }
+            } else {
+                ("no versions".to_string(), "#64748b")
+            }
+        }
+        "capabilities" | "caps" => {
+            if let Some(v) = latest {
+                let ver = &v.verification;
+                let unf = ver.unconfined_fns;
+                let unsafe_b = ver.unsafe_blocks;
+                let ext = ver.extern_fns;
+                if unf == 0 && unsafe_b == 0 && ext == 0 {
+                    ("pure & confined".to_string(), "#059669")
+                } else {
+                    let mut parts: Vec<String> = Vec::new();
+                    if unf > 0 { parts.push(format!("{} unconfined", unf)); }
+                    if unsafe_b > 0 { parts.push(format!("{} unsafe", unsafe_b)); }
+                    if ext > 0 { parts.push(format!("{} extern", ext)); }
+                    (parts.join(" \u{00b7} "), "#d97706")
                 }
             } else {
                 ("no versions".to_string(), "#64748b")

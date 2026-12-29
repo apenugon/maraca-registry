@@ -1,4 +1,4 @@
-module Views exposing (builderShareHash, routeToHash, view)
+module Views exposing (builderShareHash, routeToHash, seedDetailDiffHash, view)
 
 import Dict
 import Html exposing (..)
@@ -124,6 +124,11 @@ routeToHash r =
 
         BuilderRoute pkgs ->
             builderShareHash pkgs
+
+
+seedDetailDiffHash : String -> String -> String -> String
+seedDetailDiffHash name fromV toV =
+    "/seeds/" ++ name ++ "?tab=versions&from=" ++ fromV ++ "&to=" ++ toV
 
 
 builderShareHash : List String -> String
@@ -2234,6 +2239,11 @@ detailView model d =
                             , alt ("Couplet uniqueness for " ++ d.name)
                             ]
                             []
+                        , img
+                            [ src ("/badge/" ++ d.name ++ ".svg?metric=capabilities")
+                            , alt "Capabilities badge"
+                            ]
+                            []
                         ]
                     , copySnippet model.copiedCmd
                         ("[![maraca proof](https://maraca.dev/badge/"
@@ -3254,6 +3264,20 @@ diffPanel copiedCmd fromSel toSel state d versionsList =
                     , onClick (RunVersionDiff d.name fromSel toSel)
                     ]
                     [ text "Compare" ]
+                , let
+                    fullDiffUrl =
+                        "https://maraca.dev/#" ++ seedDetailDiffHash d.name fromSel toSel
+
+                    isCopied =
+                        copiedCmd == Just fullDiffUrl
+                  in
+                  button
+                    [ class ("vd-copy-link-btn" ++ (if isCopied then " vd-copy-link-copied" else ""))
+                    , type_ "button"
+                    , title "Copy deep link to this diff"
+                    , onClick (CopyInstall fullDiffUrl)
+                    ]
+                    [ text (if isCopied then "Copied!" else "Copy Link") ]
                 , a
                     [ href jsonHref
                     , target "_blank"
