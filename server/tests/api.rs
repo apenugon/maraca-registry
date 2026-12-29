@@ -1624,7 +1624,7 @@ async fn hosted_remote_mcp_streamable_http_endpoint() {
         .unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
     let tools_json: serde_json::Value = serde_json::from_str(&body_string(resp).await).unwrap();
-    assert_eq!(tools_json["result"]["tools"].as_array().unwrap().len(), 12);
+    assert_eq!(tools_json["result"]["tools"].as_array().unwrap().len(), 13);
 
     // 3b. REST /api/v1/seeds/:name/score and /api/v1/rankings
     let (st, score_json) = get_json(app.clone(), "/api/v1/seeds/mcp_demo/score").await;
@@ -2594,7 +2594,7 @@ async fn mcp_check_advisories_and_compare_page() {
     .await;
     assert_eq!(status, StatusCode::OK);
     let tools = list["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 12);
+    assert_eq!(tools.len(), 13);
     assert!(tools.iter().any(|t| t["name"] == "check_advisories"));
 
     // 2. tools/call check_advisories per-seed returns the active advisory
@@ -2844,7 +2844,7 @@ async fn mcp_get_contracts_tool() {
     .await;
     assert_eq!(status, StatusCode::OK);
     let tools = list["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 12);
+    assert_eq!(tools.len(), 13);
     assert!(tools.iter().any(|t| t["name"] == "get_contracts"));
 
     // Call get_contracts without version -> latest.
@@ -3098,7 +3098,7 @@ async fn mcp_get_capabilities_tool() {
     .await;
     assert_eq!(status, StatusCode::OK);
     let tools = list["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 12);
+    assert_eq!(tools.len(), 13);
     assert!(tools.iter().any(|t| t["name"] == "get_capabilities"));
     
     // Test tools/call get_capabilities
@@ -3122,4 +3122,98 @@ async fn mcp_get_capabilities_tool() {
     assert_eq!(payload["capabilities"]["seed"], "mcp_caps_test");
     assert_eq!(payload["capabilities"]["is_pure_confined"], false);
     assert_eq!(payload["capabilities"]["capabilities"]["unconfined_fns"], 1);
+}
+
+#[tokio::test]
+async fn seed_version_diff_endpoint_and_regressions() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = make_app(dir.path());
+
+    // 1. Single-version seed: omitted from/to returns 400 BAD_REQUEST.
+    let v1_src = "#![total]\npub fn compute(x: u64) -> u64\n    ensures { result == x + 1 }\n{\n    x + 1\n}\n";
+    let tb1 = make_lib_tarball(v1_src);
+    let (st, _) = put_text(
+        app.clone(),
+        "/api/v1/seeds/publish",
+        &publish_body("diff_demo", "0.1.0", &tb1, &sha256(&tb1)),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+
+    let (st, err) = get_json(app.clone(), "/api/v1/seeds/diff_demo/diff").await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{err}");
+
+    // 2. Safe upgrade 0.1.0 -> 0.2.0 adding a new contracted fn.
+    let v2_src = "#![total]\npub fn compute(x: u64) -> u64\n    ensures { result == x + 1 }\n{\n    x + 1\n}\npub fn double(x: u64) -> u64\n    ensures { result == x + x }\n{\n    x + x\n}\n";
+    let tb2 = make_lib_tarball(v2_src);
+    let (st, _) = put_text(
+        app.clone(),
+        "/api/v1/seeds/publish",
+        &publish_body("diff_demo", "0.2.0", &tb2, &sha256(&tb2)),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+
+    let (st, doc) = get_json(app.clone(), "/api/v1/seeds/diff_demo/diff").await;
+    assert_eq!(st, StatusCode::OK, "{doc}");
+    assert_eq!(doc["schema"], "maraca-version-diff-v1");
+    assert_eq!(doc["from_version"], "0.1.0");
+    assert_eq!(doc["to_version"], "0.2.0");
+    assert_eq!(doc["upgrade_safe"], true);
+    assert_eq!(doc["capability_diff"]["capability_escalated"], false);
+    assert_eq!(doc["contract_diff"]["contracts_weakened"], false);
+    assert_eq!(doc["contract_diff"]["added_functions"], serde_json::json!(["double"]));
+    assert_eq!(doc["contract_diff"]["unchanged_functions"], 1);
+    assert!(doc["metadata_diff"]["from_couplet_status"].is_string());
+    assert!(doc["metadata_diff"]["from_rattle_guard_status"].is_string());
+
+    // 3. Risky upgrade 0.2.0 -> 0.3.0: removes `double`, drops ensures on `compute`, adds `#[unconfined]`.
+    let v3_src = "#[unconfined]\npub fn compute(x: u64) -> u64 {\n    x + 1\n}\n";
+    let tb3 = make_lib_tarball(v3_src);
+    let (st, _) = put_text(
+        app.clone(),
+        "/api/v1/seeds/publish",
+        &publish_body("diff_demo", "0.3.0", &tb3, &sha256(&tb3)),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+
+    let (st, doc) = get_json(app.clone(), "/api/v1/seeds/diff_demo/diff?from=0.2.0&to=0.3.0").await;
+    assert_eq!(st, StatusCode::OK, "{doc}");
+    assert_eq!(doc["upgrade_safe"], false);
+    assert_eq!(doc["capability_diff"]["capability_escalated"], true);
+    assert_eq!(doc["capability_diff"]["added_unconfined_fns"], serde_json::json!(["compute"]));
+    assert_eq!(doc["contract_diff"]["contracts_weakened"], true);
+    assert_eq!(doc["contract_diff"]["removed_functions"], serde_json::json!(["double"]));
+    assert!(!doc["contract_diff"]["weakened_functions"].as_array().unwrap().is_empty());
+
+    // 4. Unknown seed or unknown version returns 404 NOT_FOUND.
+    let (st, _) = get_json(app.clone(), "/api/v1/seeds/no_such_seed/diff").await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    let (st, _) = get_json(app.clone(), "/api/v1/seeds/diff_demo/diff?from=9.9.9&to=0.3.0").await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+
+    // 5. MCP tools/call `diff_versions` returns the same version diff document.
+    let (st, call) = post_json(
+        app,
+        "/mcp",
+        None,
+        serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 3,
+            "method": "tools/call",
+            "params": {
+                "name": "diff_versions",
+                "arguments": { "seed": "diff_demo", "from": "0.2.0", "to": "0.3.0" }
+            }
+        }),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(call["result"]["isError"], false);
+    let payload_text = call["result"]["content"][0]["text"].as_str().unwrap();
+    let payload: serde_json::Value = serde_json::from_str(payload_text).unwrap();
+    assert_eq!(payload["diff"]["schema"], "maraca-version-diff-v1");
+    assert_eq!(payload["diff"]["upgrade_safe"], false);
+    assert_eq!(payload["diff"]["capability_diff"]["capability_escalated"], true);
 }

@@ -25,7 +25,7 @@ const PROTOCOL_VERSION: &str = "2025-03-26";
 const SERVER_NAME: &str = "maraca-registry";
 const SERVER_VERSION: &str = "0.2.0";
 /// Number of read-only tools advertised by `tools/list` and `GET /mcp`.
-const TOOL_COUNT: usize = 12;
+const TOOL_COUNT: usize = 13;
 
 /// `GET /mcp` — Human & client discovery document for the remote Streamable HTTP MCP server.
 pub async fn mcp_info() -> Response {
@@ -51,7 +51,8 @@ pub async fn mcp_info() -> Response {
             "rewrite_list_targets",
             "rewrite_get_target",
             "get_contracts",
-            "get_capabilities"
+            "get_capabilities",
+            "diff_versions"
         ],
         "clientConfig": {
             "mcpServers": {
@@ -398,6 +399,20 @@ fn tool_definitions() -> Value {
                 "properties": {
                     "seed": { "type": "string", "description": "Exact package name (e.g. sha256, brotli, bpe_tokenizer)." },
                     "version": { "type": "string", "description": "Optional explicit version (e.g. `0.1.0`). Omit to use the latest published version." }
+                }
+            },
+            "annotations": ro
+        },
+        {
+            "name": "diff_versions",
+            "description": "Fetch the machine-readable `maraca-version-diff-v1` JSON document comparing two published versions of a seed: capability escalation, contract weakening/strengthening, dependency changes, and verification status changes. Returns whether the upgrade is safe and what risks were detected.",
+            "inputSchema": {
+                "type": "object",
+                "required": ["seed"],
+                "properties": {
+                    "seed": { "type": "string", "description": "Exact package name (e.g. sha256, brotli, bpe_tokenizer)." },
+                    "from": { "type": "string", "description": "Optional explicit source version (e.g. `0.1.0`). Omit to use the version before `to`, or second-to-last." },
+                    "to": { "type": "string", "description": "Optional explicit target version (e.g. `0.2.0`). Omit to use the latest published version." }
                 }
             },
             "annotations": ro
@@ -976,6 +991,38 @@ async fn call_tool(state: &S, name: &str, args: &Value) -> Result<Value, String>
                     doc["version"].as_str().unwrap_or("")
                 ),
                 "capabilities": doc
+            }))
+        }
+        "diff_versions" => {
+            let seed_name = args
+                .get("seed")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| "missing required argument `seed`".to_string())?;
+            let from = args
+                .get("from")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+            let to = args
+                .get("to")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+            let doc = crate::contracts::build_version_diff_for_seed(
+                &state.storage,
+                seed_name,
+                from,
+                to,
+            )
+            .await?;
+            Ok(json!({
+                "url": format!(
+                    "https://maraca.dev/api/v1/seeds/{}/diff",
+                    seed_name
+                ),
+                "diff": doc
             }))
         }
         other => Err(format!("unknown tool `{other}`")),

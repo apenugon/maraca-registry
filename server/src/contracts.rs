@@ -665,3 +665,543 @@ pub fn extract_antt_public_items(src: &str) -> Vec<String> {
     }
     items
 }
+/// Compute a machine-readable Version Diff Document (`maraca-version-diff-v1`) for two published
+/// versions of a seed: capability surface, contract changes (weakened/strengthened), dependency
+/// diff, and metadata/verification status changes.
+///
+/// Errors:
+/// - `"reading tarball for <version>: <err>"` — blob read failed
+/// - `"building capabilities for <version>: <err>"` — capabilities doc build failed
+pub async fn build_version_diff_document(
+    storage: &Arc<crate::storage::Storage>,
+    seed: &crate::models::Seed,
+    from_ver: &crate::models::SeedVersion,
+    to_ver: &crate::models::SeedVersion,
+) -> Result<serde_json::Value, String> {
+    // Read and inspect both tarballs
+    let from_blob_path = storage.seed_blob_path(&seed.name, &from_ver.version);
+    let from_tarball = storage
+        .read_blob(&from_blob_path)
+        .await
+        .map_err(|e| format!("reading tarball for {}: {e}", from_ver.version))?;
+    let from_inspection = inspect_tarball(&seed.kind, &from_tarball);
+    let from_contracts = build_contracts_document(seed, from_ver, &from_inspection);
+    let from_caps = build_capabilities_document(storage, seed, from_ver, &from_inspection)
+        .await
+        .map_err(|e| format!("building capabilities for {}: {e}", from_ver.version))?;
+
+    let to_blob_path = storage.seed_blob_path(&seed.name, &to_ver.version);
+    let to_tarball = storage
+        .read_blob(&to_blob_path)
+        .await
+        .map_err(|e| format!("reading tarball for {}: {e}", to_ver.version))?;
+    let to_inspection = inspect_tarball(&seed.kind, &to_tarball);
+    let to_contracts = build_contracts_document(seed, to_ver, &to_inspection);
+    let to_caps = build_capabilities_document(storage, seed, to_ver, &to_inspection)
+        .await
+        .map_err(|e| format!("building capabilities for {}: {e}", to_ver.version))?;
+
+    // Capability diff
+    let from_pure = from_caps["is_pure_confined"].as_bool().unwrap_or(false);
+    let to_pure = to_caps["is_pure_confined"].as_bool().unwrap_or(false);
+    let from_trans_pure = from_caps["transitive_pure_confined"].as_bool().unwrap_or(false);
+    let to_trans_pure = to_caps["transitive_pure_confined"].as_bool().unwrap_or(false);
+
+    let from_unconf = from_caps["capabilities"]["unconfined_fns"].as_i64().unwrap_or(0);
+    let to_unconf = to_caps["capabilities"]["unconfined_fns"].as_i64().unwrap_or(0);
+    let from_unsafe = from_caps["capabilities"]["unsafe_blocks"].as_i64().unwrap_or(0);
+    let to_unsafe = to_caps["capabilities"]["unsafe_blocks"].as_i64().unwrap_or(0);
+    let from_extern = from_caps["capabilities"]["extern_fns"].as_i64().unwrap_or(0);
+    let to_extern = to_caps["capabilities"]["extern_fns"].as_i64().unwrap_or(0);
+    let from_foreign = from_caps["capabilities"]["foreign_files"]
+        .as_array()
+        .map(|a| a.len() as i64)
+        .unwrap_or(0);
+    let to_foreign = to_caps["capabilities"]["foreign_files"]
+        .as_array()
+        .map(|a| a.len() as i64)
+        .unwrap_or(0);
+
+    // Added/removed unconfined fns
+    let from_unconf_names: Vec<String> = from_caps["capabilities"]["unconfined_fn_names"]
+        .as_array()
+        .map(|a| a.iter().filter_map(|v| v.as_str()).map(String::from).collect())
+        .unwrap_or_default();
+    let to_unconf_names: Vec<String> = to_caps["capabilities"]["unconfined_fn_names"]
+        .as_array()
+        .map(|a| a.iter().filter_map(|v| v.as_str()).map(String::from).collect())
+        .unwrap_or_default();
+
+    let added_unconf: Vec<String> = to_unconf_names
+        .iter()
+        .filter(|n| !from_unconf_names.contains(n))
+        .cloned()
+        .collect();
+    let removed_unconf: Vec<String> = from_unconf_names
+        .iter()
+        .filter(|n| !to_unconf_names.contains(n))
+        .cloned()
+        .collect();
+
+    let mut added_unconf_sorted = added_unconf.clone();
+    added_unconf_sorted.sort();
+    let mut removed_unconf_sorted = removed_unconf.clone();
+    removed_unconf_sorted.sort();
+
+    // Capability escalation
+    let capability_escalated = !added_unconf.is_empty()
+        || (to_unsafe > from_unsafe)
+        || (to_extern > from_extern)
+        || (to_foreign > from_foreign)
+        || (from_pure && !to_pure);
+
+    // Transitive capability escalation
+    let transitive_capability_escalated = (from_trans_pure && !to_trans_pure) || {
+        // Check if any dep in to has capabilities not in from
+        let from_trans_deps = from_caps["transitive_dependencies"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        let to_trans_deps = to_caps["transitive_dependencies"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+
+        let mut escalated = false;
+        for to_dep in &to_trans_deps {
+            let dep_name = to_dep["seed"].as_str().unwrap_or("");
+            let dep_pure = to_dep["is_pure_confined"].as_bool().unwrap_or(false);
+            let was_in_from = from_trans_deps.iter().any(|d| d["seed"].as_str() == Some(dep_name));
+            if was_in_from {
+                // Was in from, check if it became impure
+                if let Some(from_dep) =
+                    from_trans_deps.iter().find(|d| d["seed"].as_str() == Some(dep_name))
+                {
+                    let from_dep_pure = from_dep["is_pure_confined"].as_bool().unwrap_or(false);
+                    if from_dep_pure && !dep_pure {
+                        escalated = true;
+                        break;
+                    }
+                }
+            } else {
+                // New dependency that isn't pure
+                if !dep_pure {
+                    escalated = true;
+                    break;
+                }
+            }
+        }
+        escalated
+    };
+
+    let capability_diff = serde_json::json!({
+        "capability_escalated": capability_escalated,
+        "transitive_capability_escalated": transitive_capability_escalated,
+        "from_pure_confined": from_pure,
+        "to_pure_confined": to_pure,
+        "from_transitive_pure_confined": from_trans_pure,
+        "to_transitive_pure_confined": to_trans_pure,
+        "added_unconfined_fns": added_unconf_sorted,
+        "removed_unconfined_fns": removed_unconf_sorted,
+        "unconfined_delta": to_unconf - from_unconf,
+        "unsafe_delta": to_unsafe - from_unsafe,
+        "extern_delta": to_extern - from_extern,
+        "foreign_files_delta": to_foreign - from_foreign,
+    });
+
+    // Contract diff
+    let from_functions = from_contracts["functions"].as_array().cloned().unwrap_or_default();
+    let to_functions = to_contracts["functions"].as_array().cloned().unwrap_or_default();
+
+    let from_fn_map: std::collections::HashMap<String, &serde_json::Value> = from_functions
+        .iter()
+        .filter_map(|f| {
+            let name = f["name"].as_str()?;
+            Some((name.to_string(), f))
+        })
+        .collect();
+
+    let to_fn_map: std::collections::HashMap<String, &serde_json::Value> = to_functions
+        .iter()
+        .filter_map(|f| {
+            let name = f["name"].as_str()?;
+            Some((name.to_string(), f))
+        })
+        .collect();
+
+    // Added functions (in to but not in from)
+    let mut added_fns: Vec<String> = to_fn_map
+        .keys()
+        .filter(|name| !from_fn_map.contains_key(*name))
+        .cloned()
+        .collect();
+    added_fns.sort();
+
+    // Removed functions (in from but not in to)
+    let mut removed_fns: Vec<String> = from_fn_map
+        .keys()
+        .filter(|name| !to_fn_map.contains_key(*name))
+        .cloned()
+        .collect();
+    removed_fns.sort();
+
+    // Contract strength rank: 0=None, 1=Vacuous, 2=BoundsOnly, 3=FullSpec
+    fn strength_rank(s: &str) -> u8 {
+        match s {
+            "none" => 0,
+            "vacuous" => 1,
+            "bounds_only" => 2,
+            "full_spec" => 3,
+            _ => 0,
+        }
+    }
+
+    let mut weakened_fns: Vec<serde_json::Value> = Vec::new();
+    let mut strengthened_fns: Vec<serde_json::Value> = Vec::new();
+    let mut unchanged_count: usize = 0;
+
+    let mut common_names: Vec<&String> = from_fn_map
+        .keys()
+        .filter(|name| to_fn_map.contains_key(name.as_str()))
+        .collect();
+    common_names.sort();
+
+    for name in common_names {
+        let from_fn = from_fn_map[name];
+        let to_fn = to_fn_map[name];
+
+        let from_ensures_vec: Vec<&str> = from_fn["ensures"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|v| v.as_str()).collect())
+            .unwrap_or_default();
+        let to_ensures_vec: Vec<&str> = to_fn["ensures"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|v| v.as_str()).collect())
+            .unwrap_or_default();
+        let from_requires_vec: Vec<&str> = from_fn["requires"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|v| v.as_str()).collect())
+            .unwrap_or_default();
+        let to_requires_vec: Vec<&str> = to_fn["requires"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|v| v.as_str()).collect())
+            .unwrap_or_default();
+
+        let from_ensures = from_ensures_vec.len();
+        let to_ensures = to_ensures_vec.len();
+        let from_requires = from_requires_vec.len();
+        let to_requires = to_requires_vec.len();
+        let from_total = from_fn["total"].as_bool().unwrap_or(false);
+        let to_total = to_fn["total"].as_bool().unwrap_or(false);
+        let from_unconf = from_fn["unconfined"].as_bool().unwrap_or(false);
+        let to_unconf = to_fn["unconfined"].as_bool().unwrap_or(false);
+        let from_strength = from_fn["strength"].as_str().unwrap_or("none");
+        let to_strength = to_fn["strength"].as_str().unwrap_or("none");
+
+        let from_rank = strength_rank(from_strength);
+        let to_rank = strength_rank(to_strength);
+
+        let mut weak_reasons: Vec<String> = Vec::new();
+        let mut strong_reasons: Vec<String> = Vec::new();
+
+        // Ensures dropped or removed
+        if to_ensures < from_ensures {
+            weak_reasons.push(format!(
+                "ensures count dropped: {} -> {}",
+                from_ensures, to_ensures
+            ));
+        } else if from_ensures_vec.iter().any(|c| !to_ensures_vec.contains(c)) {
+            weak_reasons.push("removed or changed ensures clause".to_string());
+        }
+
+        // Requires added
+        if to_requires > from_requires {
+            weak_reasons.push(format!(
+                "requires count increased: {} -> {}",
+                from_requires, to_requires
+            ));
+        } else if to_requires_vec.iter().any(|c| !from_requires_vec.contains(c)) {
+            weak_reasons.push("added or changed requires clause".to_string());
+        }
+
+        // Total dropped
+        if from_total && !to_total {
+            weak_reasons.push("is_total changed from true to false".to_string());
+        }
+
+        // Unconfined gained
+        if !from_unconf && to_unconf {
+            weak_reasons.push("is_unconfined changed from false to true".to_string());
+        }
+
+        // Strength worsened
+        if to_rank < from_rank {
+            weak_reasons.push(format!(
+                "strength grade worsened: {} -> {}",
+                from_strength, to_strength
+            ));
+        }
+
+        // Strengthening signals
+        if to_ensures > from_ensures {
+            strong_reasons.push(format!(
+                "ensures count increased: {} -> {}",
+                from_ensures, to_ensures
+            ));
+        }
+
+        if to_requires < from_requires {
+            strong_reasons.push(format!(
+                "requires count decreased: {} -> {}",
+                from_requires, to_requires
+            ));
+        }
+
+        if !from_total && to_total {
+            strong_reasons.push("gained is_total".to_string());
+        }
+
+        if from_unconf && !to_unconf {
+            strong_reasons.push("dropped is_unconfined".to_string());
+        }
+
+        if to_rank > from_rank {
+            strong_reasons.push(format!(
+                "strength grade improved: {} -> {}",
+                from_strength, to_strength
+            ));
+        }
+
+        if !weak_reasons.is_empty() {
+            weakened_fns.push(serde_json::json!({
+                "name": name,
+                "reasons": weak_reasons
+            }));
+        } else if !strong_reasons.is_empty() {
+            strengthened_fns.push(serde_json::json!({
+                "name": name,
+                "reasons": strong_reasons
+            }));
+        } else {
+            unchanged_count += 1;
+        }
+    }
+
+    let contracts_weakened = !weakened_fns.is_empty() || !removed_fns.is_empty();
+
+    let contract_diff = serde_json::json!({
+        "contracts_weakened": contracts_weakened,
+        "added_functions": added_fns,
+        "removed_functions": removed_fns,
+        "weakened_functions": weakened_fns,
+        "strengthened_functions": strengthened_fns,
+        "unchanged_functions": unchanged_count,
+    });
+
+    // Dependency diff
+    let from_deps = from_ver
+        .dependencies
+        .iter()
+        .map(|d| (d.name.clone(), d.version_req.clone()))
+        .collect::<std::collections::HashMap<_, _>>();
+    let to_deps = to_ver
+        .dependencies
+        .iter()
+        .map(|d| (d.name.clone(), d.version_req.clone()))
+        .collect::<std::collections::HashMap<_, _>>();
+
+    let mut added_deps: Vec<serde_json::Value> = Vec::new();
+    let mut removed_deps: Vec<serde_json::Value> = Vec::new();
+    let mut changed_deps: Vec<serde_json::Value> = Vec::new();
+
+    for (name, req) in &to_deps {
+        if let Some(from_req) = from_deps.get(name) {
+            if from_req != req {
+                changed_deps.push(serde_json::json!({
+                    "name": name,
+                    "from_req": from_req,
+                    "to_req": req
+                }));
+            }
+        } else {
+            added_deps.push(serde_json::json!({
+                "name": name,
+                "version_req": req
+            }));
+        }
+    }
+
+    for (name, req) in &from_deps {
+        if !to_deps.contains_key(name) {
+            removed_deps.push(serde_json::json!({
+                "name": name,
+                "version_req": req
+            }));
+        }
+    }
+
+    added_deps.sort_by_key(|d| d["name"].as_str().unwrap_or("").to_string());
+    removed_deps.sort_by_key(|d| d["name"].as_str().unwrap_or("").to_string());
+    changed_deps.sort_by_key(|d| d["name"].as_str().unwrap_or("").to_string());
+
+    let dependency_diff = serde_json::json!({
+        "added": added_deps,
+        "removed": removed_deps,
+        "changed": changed_deps,
+    });
+
+    // Metadata diff
+    fn couplet_status_label(v: &crate::models::Verification) -> &'static str {
+        if v.couplet_version.is_empty() && v.couplet_checked_fns == 0 {
+            "unchecked"
+        } else if v.couplet_impossible > 0 {
+            "contradiction"
+        } else if v.couplet_couplets > 0 || v.couplet_draft > 0 {
+            "loose"
+        } else {
+            "unique"
+        }
+    }
+
+    fn rattle_guard_status_label(v: &crate::models::Verification) -> &'static str {
+        if v.rattle_guard_version.is_empty() {
+            "unchecked"
+        } else if v.rattle_guard_blocking > 0 {
+            "blocking"
+        } else {
+            "clean"
+        }
+    }
+
+    let from_verified = from_ver.verification.proved;
+    let to_verified = to_ver.verification.proved;
+    let verification_regressed = from_verified && !to_verified;
+
+    let from_couplet = couplet_status_label(&from_ver.verification);
+    let to_couplet = couplet_status_label(&to_ver.verification);
+    let from_guard = rattle_guard_status_label(&from_ver.verification);
+    let to_guard = rattle_guard_status_label(&to_ver.verification);
+    let from_license = &seed.license;
+    let to_license = &seed.license;
+    let license_changed = from_license != to_license;
+    let size_bytes_delta = to_ver.size_bytes as i64 - from_ver.size_bytes as i64;
+
+    let metadata_diff = serde_json::json!({
+        "from_verification_status": if from_verified { "verified" } else { "unverified" },
+        "to_verification_status": if to_verified { "verified" } else { "unverified" },
+        "verification_regressed": verification_regressed,
+        "from_couplet_status": from_couplet,
+        "to_couplet_status": to_couplet,
+        "from_rattle_guard_status": from_guard,
+        "to_rattle_guard_status": to_guard,
+        "from_license": from_license,
+        "to_license": to_license,
+        "license_changed": license_changed,
+        "size_bytes_delta": size_bytes_delta,
+    });
+
+    // Compute overall upgrade safety
+    let upgrade_safe = !capability_escalated
+        && !transitive_capability_escalated
+        && !contracts_weakened
+        && !verification_regressed;
+
+    // Collect risk reasons
+    let mut risk_reasons: Vec<String> = Vec::new();
+    if capability_escalated {
+        risk_reasons.push("capability escalated".to_string());
+    }
+    if transitive_capability_escalated {
+        risk_reasons.push("transitive capability escalated".to_string());
+    }
+    if contracts_weakened {
+        risk_reasons.push("contracts weakened".to_string());
+    }
+    if verification_regressed {
+        risk_reasons.push("verification regressed".to_string());
+    }
+
+    Ok(serde_json::json!({
+        "schema": "maraca-version-diff-v1",
+        "seed": seed.name,
+        "from_version": from_ver.version,
+        "to_version": to_ver.version,
+        "upgrade_safe": upgrade_safe,
+        "risk_reasons": risk_reasons,
+        "capability_diff": capability_diff,
+        "contract_diff": contract_diff,
+        "dependency_diff": dependency_diff,
+        "metadata_diff": metadata_diff,
+    }))
+}
+
+/// Resolve optional from/to versions and compute a version diff. If a version is omitted,
+/// default to the latest (for to) or the immediately preceding version (for from).
+///
+/// Errors:
+/// - `"seed `<name>` not found"` — seed doesn't exist
+/// - `"seed `<name>` has fewer than 2 published versions; at least two versions are needed to diff (use explicit from/to)"` — < 2 versions and at least one of from/to is None
+/// - `"seed `<name>` has no version `<v>`"` — explicit version doesn't exist
+pub async fn build_version_diff_for_seed(
+    storage: &Arc<crate::storage::Storage>,
+    seed_name: &str,
+    from: Option<&str>,
+    to: Option<&str>,
+) -> Result<serde_json::Value, String> {
+    let all_seeds = storage
+        .list_all_seeds()
+        .map_err(|e| format!("db error: {e}"))?;
+    let seed = all_seeds
+        .iter()
+        .find(|s| s.name == seed_name)
+        .ok_or_else(|| format!("seed `{seed_name}` not found"))?;
+
+    if seed.versions.is_empty() {
+        return Err(format!("seed `{seed_name}` has no published versions"));
+    }
+
+    // Resolve from_ver
+    let from_ver = if let Some(from_str) = from {
+        seed.versions
+            .iter()
+            .find(|v| v.version == from_str)
+            .ok_or_else(|| format!("seed `{seed_name}` has no version `{}`", from_str))?
+    } else if seed.versions.len() < 2 {
+        // Need at least 2 versions if from is omitted
+        return Err(format!(
+            "seed `{seed_name}` has fewer than 2 published versions; at least two versions are needed to diff (use explicit from/to)"
+        ));
+    } else {
+        // Default to the version immediately preceding `to` (or the first if to is latest)
+        if let Some(to_str) = to {
+            let to_idx = seed
+                .versions
+                .iter()
+                .position(|v| v.version == to_str)
+                .ok_or_else(|| format!("seed `{seed_name}` has no version `{}`", to_str))?;
+            if to_idx == 0 {
+                return Err(format!(
+                    "version `{}` is the first version; specify an earlier `from` version",
+                    to_str
+                ));
+            }
+            &seed.versions[to_idx - 1]
+        } else {
+            // Both from and to are omitted; use versions[len-2] and versions[len-1]
+            &seed.versions[seed.versions.len() - 2]
+        }
+    };
+
+    // Resolve to_ver
+    let to_ver = if let Some(to_str) = to {
+        seed.versions
+            .iter()
+            .find(|v| v.version == to_str)
+            .ok_or_else(|| format!("seed `{seed_name}` has no version `{}`", to_str))?
+    } else {
+        // Default to latest
+        seed.versions.last().unwrap()
+    };
+
+    build_version_diff_document(storage, seed, from_ver, to_ver).await
+}

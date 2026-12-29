@@ -286,6 +286,10 @@ pub fn build_app_with_verifier(
             get(handlers::seed_version_capabilities),
         )
         .route(
+            "/api/v1/seeds/:name/diff",
+            get(handlers::seed_version_diff),
+        )
+        .route(
             "/api/v1/seeds/:name/badge.svg",
             get(handlers::seed_badge_svg),
         )

@@ -1823,7 +1823,7 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("> Research preview (not security audited; do not use in production).\n");
     out.push_str("> Machine-readable agent skill: https://maraca.dev/skill.md\n");
     out.push_str("> Complete single-file guide:   https://maraca.dev/llms-full.txt\n");
-    out.push_str("> Remote MCP server (HTTP):     https://maraca.dev/mcp (no auth, 12 read-only tools incl. check_advisories, maraca_get_score & maraca_rankings, get_contracts, get_capabilities)\n");
+    out.push_str("> Remote MCP server (HTTP):     https://maraca.dev/mcp (no auth, 13 read-only tools incl. check_advisories, maraca_get_score & maraca_rankings, get_contracts, get_capabilities, diff_versions)\n");
     out.push_str("> Live Bazel Central Registry:  https://maraca.dev/bcr (`common --registry=https://maraca.dev/bcr` for `bazel_dep()`)\n");
     out.push_str(&format!(
         "\n> Live cargo-rattle Index:      https://maraca.dev/rattle-index/ (RFC 0000 upstream interop on `rattle-foundation/rattle` main; {}+ verified Rattle packages, {}+ zero-sorry proved, {}+ Couplet-audited)\n",
@@ -1850,6 +1850,7 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("> Public API + contracts JSON:  https://maraca.dev/api/v1/seeds/<name>/interface\n");
     out.push_str("> Contracts Document (maraca-contracts-v1):  https://maraca.dev/api/v1/seeds/<name>/versions/<version>/contracts (per `pub fn` `requires`/`ensures`, spec-strength grade, IO/FFI capability counts; latest-version alias: /api/v1/seeds/<name>/contracts; MCP tool: `get_contracts`)\n");
     out.push_str("> Capabilities Document (maraca-capabilities-v1): https://maraca.dev/api/v1/seeds/<name>/versions/<version>/capabilities (#[unconfined] fn names, unsafe blocks, extern/FFI counts, foreign files, transitive dependency rollup; latest-version alias: /api/v1/seeds/<name>/capabilities; MCP tool: `get_capabilities`)\n");
+    out.push_str("> Version Diff (maraca-version-diff-v1): https://maraca.dev/api/v1/seeds/<name>/diff?from=<v1>&to=<v2> (capability escalation, contract weakening/strengthening, dependency changes, verification status; defaults to second-to-last and latest; MCP tool: `diff_versions`)\n");
     out.push_str("> Capability audit CLI:        maraca capabilities [path] [--json] (#[unconfined] IO, unsafe, extern/FFI, and non-Rattle foreign files across crate + deps, no build required)\n");
     out.push_str("> License policy (v0.1.26):    [policy].allowed_licenses SPDX allowlist in maraca.toml, enforced by `maraca audit` / `add` / `update`\n");
     out.push_str(&format!(
@@ -2133,6 +2134,17 @@ maraca capabilities --json          # maraca-capabilities-v1 JSON report
 
 Use `maraca capabilities` as a pre-publish gate (`#[unconfined]` IO, `unsafe`, `extern`/FFI, foreign files; `add`/`update` warn on capability gains) and the REST/MCP Contracts & Capabilities Documents for reproducible cross-version contract diffs and capability rollup in CI.
 
+Every pair of published versions serves a machine-readable Version Diff Document — capability escalation, contract weakening/strengthening, dependency changes, and verification status:
+
+```sh
+# Version Diff between two published versions (schema: maraca-version-diff-v1)
+curl -fsSL "https://maraca.dev/api/v1/seeds/<seed>/diff?from=<v1>&to=<v2>"
+# Defaults to second-to-last and latest if from/to are omitted
+curl -fsSL "https://maraca.dev/api/v1/seeds/<seed>/diff"
+# Hosted MCP tool (same document, no auth)
+#   diff_versions {"seed": "<seed>", "from": "<optional v1>", "to": "<optional v2>"}
+```
+
 ## Live Verified Ecosystem Metrics
 
 - **3,420+** verified Rattle packages (141 Grade A+, 1,000 Grade A)
@@ -2176,7 +2188,7 @@ maraca init --from Rattle.json      # convert Rattle.json / rattlebell.json / rt
 maraca capabilities                 # audit local #[unconfined]/unsafe/extern + contract strength (no build)
 ```
 
-Or connect any MCP-compatible agent directly with zero local install via streamable HTTP (12 read-only tools including `maraca_search_seeds`, `maraca_get_seed`, `maraca_get_score`, `maraca_rankings`, `maraca_get_interface`, `maraca_list_toolchains`, `maraca_verify_log`, `check_advisories`, `get_contracts`, `get_capabilities`):
+Or connect any MCP-compatible agent directly with zero local install via streamable HTTP (13 read-only tools including `maraca_search_seeds`, `maraca_get_seed`, `maraca_get_score`, `maraca_rankings`, `maraca_get_interface`, `maraca_list_toolchains`, `maraca_verify_log`, `check_advisories`, `get_contracts`, `get_capabilities`, `diff_versions`):
 
 ```sh
 claude mcp add --transport http maraca https://maraca.dev/mcp
@@ -3100,6 +3112,66 @@ pub async fn seed_latest_capabilities(
         Json(doc),
     )
         .into_response()
+}
+
+// ---------- version diff ----------
+
+#[derive(Debug, Deserialize)]
+pub struct DiffQuery {
+    #[serde(default)]
+    pub from: Option<String>,
+    #[serde(default)]
+    pub to: Option<String>,
+}
+
+/// GET /api/v1/seeds/:name/diff
+///
+/// Returns the machine-readable `maraca-version-diff-v1` document comparing two
+/// published versions of a seed: capability escalation, contract weakening/strengthening,
+/// dependency changes, and verification status changes.
+///
+/// Query parameters:
+/// - `from`: optional version string (defaults to the version before `to`, or second-to-last)
+/// - `to`: optional version string (defaults to the latest published version)
+///
+/// Errors:
+/// - 404 when seed doesn't exist or version not found
+/// - 400 when seed has < 2 versions and explicit from/to aren't both provided
+pub async fn seed_version_diff(
+    State(state): State<S>,
+    Path(name): Path<String>,
+    Query(params): Query<DiffQuery>,
+) -> Response {
+    let from = params.from.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let to = params.to.as_deref().map(str::trim).filter(|s| !s.is_empty());
+
+    match crate::contracts::build_version_diff_for_seed(
+        &state.storage,
+        &name,
+        from,
+        to,
+    )
+    .await
+    {
+        Ok(doc) => (
+            StatusCode::OK,
+            [(header::CACHE_CONTROL, "public, max-age=60")],
+            Json(doc),
+        )
+            .into_response(),
+        Err(e) => {
+            if e.contains("not found") || e.contains("has no version") {
+                err_json(StatusCode::NOT_FOUND, e)
+            } else if e.contains("fewer than 2 published versions")
+                || e.contains("is the first version")
+                || e.contains("has no published versions")
+            {
+                err_json(StatusCode::BAD_REQUEST, e)
+            } else {
+                err_json(StatusCode::INTERNAL_SERVER_ERROR, e)
+            }
+        }
+    }
 }
 
 // ---------- performance benchmarks ----------
