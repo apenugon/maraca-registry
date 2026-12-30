@@ -2,11 +2,11 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "dev.maraca/registry",
   "title": "Maraca Rattle Package Registry & Rewrite Everything MCP",
-  "description": "3,370+ verified Rattle seeds, /rankings, Couplet 0.8.0 + rattle-guard 0.12.0, Preview 3 & Wasm",
-  "version": "0.2.2",
+  "description": "3,537+ verified Rattle seeds, Preview 4 & Wasm, Couplet 0.8.0 + rattle-guard 0.15.1, 14.9k+ dl",
+  "version": "0.2.3",
   "websiteUrl": "https://maraca.dev",
   "repository": {
-    "url": "https://github.com/apenugon/maraca-registry",
+    "url": "https://github.com/apenugon/maraca",
     "source": "github"
   },
   "remotes": [
