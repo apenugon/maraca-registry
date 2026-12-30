@@ -12,6 +12,7 @@
 [![Live Registry](https://img.shields.io/badge/live-maraca.dev-1d3c27)](https://maraca.dev)
 [![Backend](https://img.shields.io/badge/backend-Rust%20%2F%20Axum%20%2B%20SQLite-orange)](server/)
 [![Frontend](https://img.shields.io/badge/frontend-Elm%200.19.1-1293d8)](web/)
+[![GitHub Stars](https://img.shields.io/github/stars/apenugon/maraca-registry?style=social)](https://github.com/apenugon/maraca-registry/stargazers)
 
 <p>
   <strong>The open-source package registry, sandboxed Rattle/AnTT proof verifier, and Elm web UI powering <a href="https://maraca.dev">maraca.dev</a>.</strong>
@@ -48,7 +49,7 @@ Rattle proves code correct down to x86-64 Linux machine code, but formal verific
 - **Verification isolation scope** — The server-side verifier enforces strict tarball sanitization (<= 10 MB compressed / 50 MB uncompressed / 2,000 entries, regular files & dirs only, no symlinks/hardlinks/path traversal), strips all uploaded Bazel build files (`MODULE.bazel`, `BUILD*`, `.bazelrc`, `tools/`), resolves dependencies strictly from the registry's own verified blobs, runs Rattle/AnTT under Bazel's offline action sandbox (`--sandbox_default_allow_network=false`), and caps concurrency (`1`), memory (`4 GiB`), CPUs (`2`), and wall-clock time (`--verify-timeout-secs`). It uses Bazel's local action sandbox rather than a separate VM or rootless container, so untrusted compiler-exploitation threat models are out of scope (matching upstream Rattle's research-preview threat model).
 - **`Verified Together ✓` & proof tiers** — Every package page distinguishes `Fully Functionally Verified` (100% of `pub fn`s carrying machine-checked AnTT `requires`/`ensures` contracts), `Partial Functional Proofs`, and `Total & Panic-Free`, and checks whether a package and all transitive deps were verified by the exact same compiler SHA-256.
 - **Only formally verified Rattle build system (Bazel is not verified)** — Pairs with the zero-Bazel [`maraca` CLI](https://github.com/apenugon/maraca), whose build-step planner, stale-cache invalidation, workspace DAG waves, `[policy]` evaluator, and contract-weakening diff are formally proved in Rattle + AnTT (`maraca_core` + whole-program-verified x86-64 ELF `maraca_planner`, `0 axioms`, `0 holes`), plus proof-pinned `maraca.lock` (`--locked`, `--frozen`) and `used_functional` call-site auditing.
-- **AI-agent & swarm native** — Serves `/llms.txt`, `/skill.md`, `/api/v1/seeds/:name/interface`, and Cargo-compatible `/index/...` sparse metadata alongside `maraca mcp` (9 native tools) and `maraca plan --json`.
+- **AI-agent & swarm native** — Serves `/llms.txt`, `/skill.md`, `/api/v1/seeds/:name/interface`, Cargo-compatible `/index/...` & RFC 0000 `/rattle-index/` sparse metadata, and a zero-auth hosted Streamable HTTP MCP server at `https://maraca.dev/mcp` (13 tools) alongside the CLI's `maraca mcp` (16 local stdio tools, wired via `maraca mcp install` across 8 clients) and `maraca plan --json`.
 - **Open & self-hostable** — Single Rust/Axum + SQLite binary + static Elm 0.19.1 SPA; run your own private verified registry in minutes.
 
 ---
@@ -180,7 +181,9 @@ Integration tests ([`server/tests/api.rs`](server/tests/api.rs)) verify account 
 ## Related Repositories
 
 - **CLI & native build/prove driver:** [`apenugon/maraca`](https://github.com/apenugon/maraca)
-- **Upstream Rattle & AnTT:** [`anthropics/rattle`](https://github.com/anthropics/rattle)
+- **Upstream Rattle & AnTT:** [`rattle-foundation/rattle`](https://github.com/rattle-foundation/rattle) · [`anthropics/rattle`](https://github.com/anthropics/rattle)
+
+If `maraca.dev` helps you verify, browse, or self-host Rattle packages, please consider ⭐ starring both [`apenugon/maraca-registry`](https://github.com/apenugon/maraca-registry) and [`apenugon/maraca`](https://github.com/apenugon/maraca)!
 
 ## License
 
