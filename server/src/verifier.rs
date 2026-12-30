@@ -869,7 +869,7 @@ impl ServerVerifier {
                 combined_root_deps.push(d.clone());
             }
         }
-        let (resolved_deps, dep_crate_names) = self
+        let (resolved_deps, dep_crate_names, dep_sub_deps) = self
             .stage_registry_deps(storage, &all_seeds, &combined_root_deps, &deps_root)
             .await?;
 
@@ -1069,6 +1069,7 @@ impl ServerVerifier {
                 &direct_dep_names,
                 &resolved_deps,
                 &dep_crate_names,
+                &dep_sub_deps,
                 build_opts.const_eval,
                 build_opts.no_std,
                 Duration::from_secs(90),
@@ -1151,9 +1152,17 @@ impl ServerVerifier {
         all_seeds: &[Seed],
         root_deps: &[Dependency],
         deps_root: &Path,
-    ) -> std::result::Result<(BTreeMap<String, PathBuf>, BTreeMap<String, String>), ValidationError> {
+    ) -> std::result::Result<
+        (
+            BTreeMap<String, PathBuf>,
+            BTreeMap<String, String>,
+            BTreeMap<String, Vec<String>>,
+        ),
+        ValidationError,
+    > {
         let mut staged: BTreeMap<String, PathBuf> = BTreeMap::new();
         let mut dep_crate_names: BTreeMap<String, String> = BTreeMap::new();
+        let mut dep_sub_deps: BTreeMap<String, Vec<String>> = BTreeMap::new();
         let mut pending_builds: Vec<(String, String, PathBuf, SeedBuildOpts, Vec<String>)> = Vec::new();
         let mut queue: VecDeque<(String, String)> = VecDeque::new();
         for d in root_deps {
@@ -1239,6 +1248,7 @@ impl ServerVerifier {
                     .collect()
             };
             staged.insert(seed.name.clone(), dep_dir.clone());
+            dep_sub_deps.insert(seed.name.clone(), bazel_sub_deps.clone());
             pending_builds.push((seed.name.clone(), seed.kind.clone(), dep_dir, dep_opts, bazel_sub_deps));
         }
 
@@ -1271,7 +1281,7 @@ impl ServerVerifier {
             fs::write(dep_dir.join("BUILD.bazel"), dep_build)
                 .map_err(|e| ValidationError::new(format!("writing dep BUILD.bazel: {e}")))?;
         }
-        Ok((staged, dep_crate_names))
+        Ok((staged, dep_crate_names, dep_sub_deps))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1750,7 +1760,7 @@ pub(crate) fn read_seed_build_opts(dir: &Path) -> SeedBuildOpts {
     opts
 }
 
-fn is_root_seed_dir(dir: &Path) -> bool {
+pub(crate) fn is_root_seed_dir(dir: &Path) -> bool {
     if let Ok(text) = fs::read_to_string(dir.join("maraca.toml"))
         .or_else(|_| fs::read_to_string(dir.join("Seed.toml")))
     {

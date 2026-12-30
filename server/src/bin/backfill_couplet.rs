@@ -6,7 +6,7 @@
 //! (and downgrades `proof_tier` if Couplet catches any `COUPLET` loose or
 //! `WRITER'S BLOCK` impossible contract), and logs any findings to fix.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -29,6 +29,17 @@ async fn main() -> anyhow::Result<()> {
         .position(|a| a == "--upgrade-to")
         .and_then(|i| args.get(i + 1))
         .cloned();
+    let only_seeds: Vec<String> = args
+        .iter()
+        .enumerate()
+        .filter_map(|(i, a)| {
+            if a == "--seed" {
+                args.get(i + 1).cloned()
+            } else {
+                None
+            }
+        })
+        .collect();
     let limit: usize = args
         .iter()
         .position(|a| a == "--limit")
@@ -38,9 +49,18 @@ async fn main() -> anyhow::Result<()> {
 
     let targets: Vec<_> = all_seeds
         .iter()
-        .filter(|s| s.kind == "lib" && s.owner == "maraca-official")
+        .filter(|s| {
+            if !only_seeds.is_empty() {
+                only_seeds.iter().any(|want| want == &s.name)
+            } else {
+                s.kind == "lib" && s.owner == "maraca-official"
+            }
+        })
         .filter_map(|s| {
             let v = s.versions.last()?;
+            if !only_seeds.is_empty() {
+                return Some((s.clone(), v.clone()));
+            }
             let needs_run = match &target_ver {
                 Some(want) => v.verification.couplet_version != *want,
                 None => v.verification.couplet_version.is_empty(),
@@ -87,15 +107,23 @@ async fn main() -> anyhow::Result<()> {
             }
         }
 
-        // Stage direct registry deps (if any).
+        // Stage transitive registry deps (BFS) and record their sub-dependencies.
         let mut all_deps: BTreeMap<String, PathBuf> = BTreeMap::new();
+        let mut dep_crate_names: BTreeMap<String, String> = BTreeMap::new();
+        let mut dep_sub_deps: BTreeMap<String, Vec<String>> = BTreeMap::new();
         let mut direct_dep_names: Vec<String> = Vec::new();
+        let mut queue: VecDeque<String> = VecDeque::new();
         for d in &ver.dependencies {
-            if d.optional {
+            if !d.optional {
+                direct_dep_names.push(d.name.clone());
+                queue.push_back(d.name.clone());
+            }
+        }
+        while let Some(dep_name) = queue.pop_front() {
+            if all_deps.contains_key(&dep_name) {
                 continue;
             }
-            direct_dep_names.push(d.name.clone());
-            if let Some(ds) = all_seeds.iter().find(|x| x.name == d.name) {
+            if let Some(ds) = all_seeds.iter().find(|x| x.name == dep_name) {
                 if let Some(dv) = ds.versions.last() {
                     let db = storage.seed_blob_path(&ds.name, &dv.version);
                     if let Ok(dbytes) = storage.read_blob(&db).await {
@@ -105,6 +133,19 @@ async fn main() -> anyhow::Result<()> {
                         let gz = flate2::read::GzDecoder::new(std::io::Cursor::new(&dbytes));
                         let mut ar = tar::Archive::new(gz);
                         if ar.unpack(&ddir).is_ok() {
+                            let subs: Vec<String> = dv
+                                .dependencies
+                                .iter()
+                                .filter(|sd| !sd.optional)
+                                .map(|sd| sd.name.clone())
+                                .collect();
+                            for sd in &subs {
+                                if !all_deps.contains_key(sd) {
+                                    queue.push_back(sd.clone());
+                                }
+                            }
+                            dep_sub_deps.insert(ds.name.clone(), subs);
+                            dep_crate_names.insert(ds.name.clone(), ds.name.clone());
                             all_deps.insert(ds.name.clone(), ddir);
                         }
                     }
@@ -112,7 +153,6 @@ async fn main() -> anyhow::Result<()> {
             }
         }
 
-        let empty_dep_crates = BTreeMap::new();
         let rep = run_server_couplet(
             &rattle_dir,
             &ws,
@@ -120,10 +160,11 @@ async fn main() -> anyhow::Result<()> {
             &seed.kind,
             &direct_dep_names,
             &all_deps,
-            &empty_dep_crates,
+            &dep_crate_names,
+            &dep_sub_deps,
             false,
             false,
-            Duration::from_secs(75),
+            Duration::from_secs(90),
         )
         .await;
 

@@ -276,6 +276,7 @@ fn format_counterexample(cx: &serde_json::Value) -> String {
 /// Only runs on `lib` / `bin` crates that have at least one Couplet-checkable
 /// function signature (checked quickly via `scan` / signature pre-filter) or
 /// runs directly when Couplet is installed. Cleans up its staging folder after use.
+#[allow(clippy::too_many_arguments)]
 pub async fn run_server_couplet(
     rattle_dir: &Path,
     workspace: &Path,
@@ -284,6 +285,7 @@ pub async fn run_server_couplet(
     direct_deps: &[String],
     all_deps: &BTreeMap<String, PathBuf>,
     dep_crate_names: &BTreeMap<String, String>,
+    dep_sub_deps: &BTreeMap<String, Vec<String>>,
     const_eval: bool,
     no_std: bool,
     timeout: Duration,
@@ -343,6 +345,9 @@ pub async fn run_server_couplet(
         sanitize_dir_name(seed_name)
     );
     for (dep_name, dep_path) in all_deps {
+        if crate::verifier::is_root_seed_dir(dep_path) {
+            continue;
+        }
         let dep_dest = stage_root.join("deps").join(dep_name);
         if fs::create_dir_all(&dep_dest).is_err() {
             continue;
@@ -367,29 +372,16 @@ pub async fn run_server_couplet(
             .get(dep_name)
             .map(|s| s.as_str())
             .unwrap_or(dep_name.as_str());
-        let mut dep_build = format!(
-            "load(\"//bazel:rules.bzl\", \"rattle_library\")\n\
-             package(default_visibility = [\"//visibility:public\"])\n\
-             rattle_library(\n    name = \"{dep_crate}\",\n"
+        let sub_deps = dep_sub_deps.get(dep_name).map(|v| v.as_slice()).unwrap_or(&[]);
+        let dep_build = render_couplet_dep_build_bazel(
+            dep_crate,
+            dep_root.as_deref(),
+            &dep_opts,
+            sub_deps,
+            all_deps,
+            dep_crate_names,
+            &stage_rel_prefix,
         );
-        if let Some(ref rf) = dep_root {
-            dep_build.push_str(&format!("    root = \"{rf}\",\n"));
-            if !rf.starts_with("src/") {
-                dep_build.push_str("    srcs = glob([\"**/*.rt\", \"**/*.rs\"], exclude = [\"benches/**\", \"target/**\"], allow_empty = True),\n");
-            }
-        }
-        if !dep_opts.crate_features.is_empty() {
-            let quoted: Vec<String> = dep_opts.crate_features.iter().map(|f| format!("\"{f}\"")).collect();
-            dep_build.push_str(&format!("    crate_features = [{}],\n", quoted.join(", ")));
-        }
-        if let Some(ref ed) = dep_opts.crate_edition {
-            dep_build.push_str(&format!("    crate_edition = \"{ed}\",\n"));
-        }
-        if !dep_opts.unproved_tests.is_empty() {
-            let quoted: Vec<String> = dep_opts.unproved_tests.iter().map(|m| format!("\"{m}\"")).collect();
-            dep_build.push_str(&format!("    unproved_tests = [{}],\n", quoted.join(", ")));
-        }
-        dep_build.push_str("    deps = [\"//library/std\"],\n)\n");
         let _ = fs::write(dep_dest.join("BUILD.bazel"), dep_build);
     }
 
@@ -429,7 +421,10 @@ pub async fn run_server_couplet(
         build.push_str("        \"//library/std\",\n");
     }
     for d in direct_deps {
-        if all_deps.contains_key(d) {
+        if let Some(dp) = all_deps.get(d) {
+            if crate::verifier::is_root_seed_dir(dp) {
+                continue;
+            }
             let dep_crate = dep_crate_names
                 .get(d)
                 .map(|s| s.as_str())
@@ -484,6 +479,70 @@ pub async fn run_server_couplet(
     ));
     let _ = fs::remove_dir_all(&couplet_copy);
     report
+}
+
+fn render_couplet_dep_build_bazel(
+    dep_crate: &str,
+    dep_root: Option<&str>,
+    dep_opts: &crate::verifier::SeedBuildOpts,
+    sub_deps: &[String],
+    all_deps: &BTreeMap<String, PathBuf>,
+    dep_crate_names: &BTreeMap<String, String>,
+    stage_rel_prefix: &str,
+) -> String {
+    let mut dep_build = format!(
+        "load(\"//bazel:rules.bzl\", \"rattle_library\")\n\
+         package(default_visibility = [\"//visibility:public\"])\n\
+         rattle_library(\n    name = \"{dep_crate}\",\n"
+    );
+    if let Some(rf) = dep_root {
+        dep_build.push_str(&format!("    root = \"{rf}\",\n"));
+        if !rf.starts_with("src/") {
+            dep_build.push_str("    srcs = glob([\"**/*.rt\", \"**/*.rs\"], exclude = [\"benches/**\", \"target/**\"], allow_empty = True),\n");
+        }
+    }
+    if !dep_opts.crate_features.is_empty() {
+        let quoted: Vec<String> = dep_opts
+            .crate_features
+            .iter()
+            .map(|f| format!("\"{f}\""))
+            .collect();
+        dep_build.push_str(&format!("    crate_features = [{}],\n", quoted.join(", ")));
+    }
+    if let Some(ref ed) = dep_opts.crate_edition {
+        dep_build.push_str(&format!("    crate_edition = \"{ed}\",\n"));
+    }
+    if !dep_opts.unproved_tests.is_empty() {
+        let quoted: Vec<String> = dep_opts
+            .unproved_tests
+            .iter()
+            .map(|m| format!("\"{m}\""))
+            .collect();
+        dep_build.push_str(&format!("    unproved_tests = [{}],\n", quoted.join(", ")));
+    }
+    if dep_opts.const_eval {
+        dep_build.push_str("    const_eval = True,\n");
+    }
+    dep_build.push_str("    deps = [\n");
+    if !dep_opts.no_std {
+        dep_build.push_str("        \"//library/std\",\n");
+    }
+    for sd in sub_deps {
+        if let Some(sd_path) = all_deps.get(sd) {
+            if crate::verifier::is_root_seed_dir(sd_path) {
+                continue;
+            }
+            let sd_crate = dep_crate_names
+                .get(sd)
+                .map(|s| s.as_str())
+                .unwrap_or(sd.as_str());
+            dep_build.push_str(&format!(
+                "        \"{stage_rel_prefix}/deps/{sd}:{sd_crate}\",\n"
+            ));
+        }
+    }
+    dep_build.push_str("    ],\n)\n");
+    dep_build
 }
 
 fn sanitize_dir_name(name: &str) -> String {
@@ -580,5 +639,40 @@ mod tests {
         assert_eq!(rep.one_liners, 1);
         assert_eq!(rep.couplets, 0);
         assert!(rep.passes_highest_tier());
+    }
+
+    #[test]
+    fn staged_dep_build_wires_transitive_deps_and_opts() {
+        let mut all_deps = BTreeMap::new();
+        all_deps.insert("rattle_jobs".to_string(), PathBuf::from("/tmp/nonexistent-jobs"));
+        all_deps.insert(
+            "rattle_tls_crypto".to_string(),
+            PathBuf::from("/tmp/nonexistent-crypto"),
+        );
+        let mut dep_crate_names = BTreeMap::new();
+        dep_crate_names.insert("rattle_jobs".to_string(), "rattle_jobs".to_string());
+        dep_crate_names.insert(
+            "rattle_tls_crypto".to_string(),
+            "tls_crypto_mod".to_string(),
+        );
+        let opts = crate::verifier::SeedBuildOpts {
+            const_eval: true,
+            no_std: true,
+            ..Default::default()
+        };
+        let rendered = render_couplet_dep_build_bazel(
+            "rattle_jobs",
+            Some("src/lib.rt"),
+            &opts,
+            &["rattle_tls_crypto".to_string()],
+            &all_deps,
+            &dep_crate_names,
+            "//playground/couplet/work/maraca_stage_rattle_jobs_sqlite",
+        );
+        assert!(rendered.contains("const_eval = True,"));
+        assert!(!rendered.contains("\"//library/std\""));
+        assert!(rendered.contains(
+            "\"//playground/couplet/work/maraca_stage_rattle_jobs_sqlite/deps/rattle_tls_crypto:tls_crypto_mod\""
+        ));
     }
 }
