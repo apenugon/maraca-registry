@@ -1426,7 +1426,7 @@ fn has_rattle_tests(root: &Path) -> bool {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct SeedBuildOpts {
+pub struct SeedBuildOpts {
     pub const_eval: bool,
     pub o3: bool,
     pub proved: bool,
@@ -1583,7 +1583,7 @@ fn extract_root_from_rattle_json(text: &str) -> Option<String> {
 
 /// Read safe build flags (`const_eval`, `o3`, `proved`, `no_std`, `crate_name`, `root`) from
 /// `maraca.toml`, legacy `Seed.toml`, or `cargo rattle` / RFC 0000 `Rattle.json`.
-pub(crate) fn read_seed_build_opts(dir: &Path) -> SeedBuildOpts {
+pub fn read_seed_build_opts(dir: &Path) -> SeedBuildOpts {
     let mut opts = SeedBuildOpts::default();
     let text = match fs::read_to_string(dir.join("maraca.toml"))
         .or_else(|_| fs::read_to_string(dir.join("Seed.toml")))

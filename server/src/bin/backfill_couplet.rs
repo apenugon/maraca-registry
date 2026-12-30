@@ -144,8 +144,13 @@ async fn main() -> anyhow::Result<()> {
                                     queue.push_back(sd.clone());
                                 }
                             }
+                            let dep_opts = maraca_registry::verifier::read_seed_build_opts(&ddir);
+                            let dep_crate = dep_opts
+                                .crate_name
+                                .clone()
+                                .unwrap_or_else(|| ds.name.clone());
                             dep_sub_deps.insert(ds.name.clone(), subs);
-                            dep_crate_names.insert(ds.name.clone(), ds.name.clone());
+                            dep_crate_names.insert(ds.name.clone(), dep_crate);
                             all_deps.insert(ds.name.clone(), ddir);
                         }
                     }
@@ -153,17 +158,23 @@ async fn main() -> anyhow::Result<()> {
             }
         }
 
+        let root_opts = maraca_registry::verifier::read_seed_build_opts(&ws);
+        let effective_crate_name = root_opts
+            .crate_name
+            .as_deref()
+            .unwrap_or(&seed.name);
+
         let rep = run_server_couplet(
             &rattle_dir,
             &ws,
-            &seed.name,
+            effective_crate_name,
             &seed.kind,
             &direct_dep_names,
             &all_deps,
             &dep_crate_names,
             &dep_sub_deps,
-            false,
-            false,
+            root_opts.const_eval,
+            root_opts.no_std,
             Duration::from_secs(90),
         )
         .await;
