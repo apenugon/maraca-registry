@@ -1095,8 +1095,8 @@ impl ServerVerifier {
         }
 
         let now = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
-        let couplet_draft_total =
-            couplet_rep.draft_undecided + couplet_rep.draft_no_input + couplet_rep.draft_no_answer;
+        // `draft_undecided` already counts every non-unsupported DRAFT (including `no_input` and `no_answer`).
+        let couplet_draft_total = couplet_rep.draft_undecided;
         let (mut proof_tier, mut proof_tier_label) = crate::spec_strength::compute_tarball_proof_tier(
             kind,
             tarball,

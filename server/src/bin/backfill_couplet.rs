@@ -195,7 +195,8 @@ async fn main() -> anyhow::Result<()> {
         updated.couplet_one_liners = rep.one_liners;
         updated.couplet_couplets = rep.couplets + rep.revised;
         updated.couplet_impossible = rep.impossible;
-        updated.couplet_draft = rep.draft_undecided + rep.draft_no_input + rep.draft_no_answer;
+        // `draft_undecided` already counts every non-unsupported DRAFT (including `no_input` and `no_answer`).
+        updated.couplet_draft = rep.draft_undecided;
         updated.couplet_findings_json = rep.findings_json();
 
         let (tier, label) = compute_tarball_proof_tier(
