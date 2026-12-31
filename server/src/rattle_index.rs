@@ -51,8 +51,8 @@ struct OwnersRecord {
     github: Vec<GithubOwner>,
 }
 
-/// Exact field order required by `crate_index.py` `VERSION_KEYS` per RFC #723:
-/// `["t", "vers", "from", "url", "sha256", "size", "crates", "requires", "description", "license", "repository"]`
+/// Exact field order required by `crate_index.py` `VERSION_KEYS` per RFC #723 + RFC #879:
+/// `["t", "vers", "from", "url", "sha256", "size", "crates", "requires", "description", "license", "repository", "imported"]`
 #[derive(Serialize)]
 struct VersionRecord {
     t: &'static str,
@@ -68,6 +68,27 @@ struct VersionRecord {
     license: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     repository: Option<String>,
+    /// RFC #879: strictly boolean `true` when mirrored/imported by someone other than
+    /// the upstream repository owner, omitted once author-owned or claimed via OIDC.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    imported: Option<bool>,
+}
+
+/// Returns `true` when a seed is an unclaimed mirror of a third-party repository
+/// (RFC #879 `"imported": true`). Returns `false` for first-party `apenugon` seeds
+/// and for any seed owned or claimed by its upstream maintainer.
+fn is_imported_seed(seed: &Seed) -> bool {
+    let is_mirror_owner = seed.owner.is_empty() || seed.owner == "maraca-official";
+    if !is_mirror_owner {
+        return false;
+    }
+    let repo = seed.repository.trim();
+    if repo.is_empty() {
+        return false;
+    }
+    let lower = repo.to_ascii_lowercase();
+    !lower.starts_with("https://github.com/apenugon/")
+        && !lower.starts_with("http://github.com/apenugon/")
 }
 
 #[derive(Serialize)]
@@ -712,6 +733,7 @@ pub async fn index_overview(State(state): State<S>) -> Response {
         "hosts_url": "https://maraca.dev/rattle-index/hosts.txt",
         "reserved_url": "https://maraca.dev/rattle-index/reserved.txt",
         "etag_304": true,
+        "rfc_879_imported": true,
         "package_url_template": "https://maraca.dev/rattle-index/packages/{first_two_chars}/{name}.json",
         "archive_url_template": "https://maraca.dev/rattle-index/archives/{name}/{version}/{name}-{version}.zip",
         "pilot_packages": [
@@ -773,6 +795,11 @@ pub async fn package_index_file(
     let desc = sanitize_description(&seed.description);
     let license = sanitize_license(&seed.license);
     let repo = sanitize_https_url(&seed.repository);
+    let imported = if is_imported_seed(seed) {
+        Some(true)
+    } else {
+        None
+    };
 
     let mut seen_vers: BTreeSet<String> = BTreeSet::new();
     let mut emitted_any = false;
@@ -806,6 +833,7 @@ pub async fn package_index_file(
             description: desc.clone(),
             license: license.clone(),
             repository: repo.clone(),
+            imported,
         };
         // RFC 0000 (#978): published index records enforce <= 64 chars per crate name.
         if rec.crates.iter().any(|c| c.len() > 64) {
@@ -1107,6 +1135,7 @@ mod tests {
             description: Some("Test package".to_string()),
             license: "Apache-2.0".to_string(),
             repository: Some("https://github.com/example/bech32".to_string()),
+            imported: None,
         };
 
         let json_str = serde_json::to_string(&rec).unwrap();
@@ -1158,6 +1187,7 @@ mod tests {
             description: None,
             license: "Apache-2.0".to_string(),
             repository: None,
+            imported: None,
         };
 
         let json_str = serde_json::to_string(&rec).unwrap();
@@ -1285,5 +1315,51 @@ mod tests {
         assert!(deps.contains(&"baz_qux"));
         assert!(!deps.contains(&"baz-qux"));
         assert!(parsed["requires"]["baz-qux"].is_string());
+    }
+
+    #[test]
+    fn test_rfc_879_imported_flag_and_key_order() {
+        let mut third_party_mirror = make_seed("ext_lib");
+        third_party_mirror.owner = "maraca-official".to_string();
+        third_party_mirror.repository = "https://github.com/someone/ext_lib".to_string();
+        assert!(is_imported_seed(&third_party_mirror));
+
+        let mut claimed = third_party_mirror.clone();
+        claimed.owner = "someone".to_string();
+        assert!(!is_imported_seed(&claimed));
+
+        let mut first_party = make_seed("own_lib");
+        first_party.owner = "maraca-official".to_string();
+        first_party.repository = "https://github.com/apenugon/rattle-seeds".to_string();
+        assert!(!is_imported_seed(&first_party));
+
+        let mut no_repo = make_seed("local_lib");
+        no_repo.owner = String::new();
+        no_repo.repository = String::new();
+        assert!(!is_imported_seed(&no_repo));
+
+        let imported_rec = VersionRecord {
+            t: "version",
+            vers: "0.1.0".to_string(),
+            from: "maraca.dev/seeds/ext_lib".to_string(),
+            url: "https://maraca.dev/rattle-index/archives/ext_lib/0.1.0/ext_lib-0.1.0.zip".to_string(),
+            sha256: "0".repeat(64),
+            size: 123,
+            crates: vec!["ext_lib".to_string()],
+            requires: BTreeMap::new(),
+            description: Some("External lib".to_string()),
+            license: "Apache-2.0".to_string(),
+            repository: Some("https://github.com/someone/ext_lib".to_string()),
+            imported: Some(true),
+        };
+        let line = serde_json::to_string(&imported_rec).unwrap();
+        assert!(line.ends_with(",\"imported\":true}"), "expected imported as final boolean key: {line}");
+
+        let owned_rec = VersionRecord {
+            imported: None,
+            ..imported_rec
+        };
+        let owned_line = serde_json::to_string(&owned_rec).unwrap();
+        assert!(!owned_line.contains("\"imported\""), "expected imported omitted for owned seed: {owned_line}");
     }
 }
