@@ -14,6 +14,8 @@
 [![Frontend](https://img.shields.io/badge/frontend-Elm%200.19.1-1293d8)](web/)
 [![GitHub Stars](https://img.shields.io/github/stars/apenugon/maraca-registry?style=social)](https://github.com/apenugon/maraca-registry/stargazers)
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-apenugon-maraca-registry-1f5f2d81/badge.svg)](https://www.tensorblock.co/mcp/servers/github-apenugon-maraca-registry-1f5f2d81)
+
 <p>
   <strong>The open-source package registry, sandboxed Rattle/AnTT proof verifier, and Elm web UI powering <a href="https://maraca.dev">maraca.dev</a>.</strong>
 </p>
