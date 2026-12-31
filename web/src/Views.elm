@@ -2744,11 +2744,22 @@ fullCertificatePanel isRoot closure v maybeIface =
                         ]
                     , div [ class "cert-cell-v" ]
                         [ text
-                            (if ver.couplet_impossible > 0 then
+                            (if ver.couplet_checked_fns == 0 then
+                                "Not checked"
+
+                             else if ver.couplet_impossible > 0 then
                                 "✘ " ++ String.fromInt ver.couplet_impossible ++ " WRITER'S BLOCK (impossible)"
 
                              else if ver.couplet_couplets > 0 then
                                 "⚠ " ++ String.fromInt ver.couplet_couplets ++ " COUPLET (loose — blocks full_spec)"
+
+                             else if ver.couplet_draft > 0 then
+                                String.fromInt ver.couplet_one_liners
+                                    ++ "/"
+                                    ++ String.fromInt ver.couplet_checked_fns
+                                    ++ " ONE-LINER · "
+                                    ++ String.fromInt ver.couplet_draft
+                                    ++ " DRAFT (not settled)"
 
                              else if ver.couplet_one_liners > 0 then
                                 String.fromInt ver.couplet_one_liners
@@ -2756,11 +2767,8 @@ fullCertificatePanel isRoot closure v maybeIface =
                                     ++ String.fromInt ver.couplet_checked_fns
                                     ++ " ONE-LINER ✓"
 
-                             else if not (String.isEmpty ver.couplet_version) then
-                                "Checked (v" ++ ver.couplet_version ++ ", 0 loose) ✓"
-
                              else
-                                "Required on next publish"
+                                "Not checked"
                             )
                         ]
                     ]

@@ -1797,6 +1797,7 @@ pub async fn maraca_seed_docs_page(
     let couplet_hdr_pill = if latest.verification.couplet_one_liners > 0
         && latest.verification.couplet_couplets == 0
         && latest.verification.couplet_impossible == 0
+        && latest.verification.couplet_draft == 0
     {
         format!(
             "<a href=\"https://github.com/notrabbits/rattle-couplet\" target=\"_blank\" rel=\"noopener\" style=\"padding:.2rem .6rem;border-radius:999px;background:#0284c7;color:#f0f9ff;font-size:.8rem;font-weight:700;text-decoration:none\">Couplet: {}/{} ONE-LINER ✓</a>",

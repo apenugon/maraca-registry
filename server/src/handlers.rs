@@ -988,6 +988,7 @@ pub async fn publish_seed(
                 v.mutation_survived,
                 v.couplet_couplets,
                 v.couplet_impossible,
+                v.couplet_draft,
             );
             v.proof_tier = tier;
             v.proof_tier_label = label;
@@ -1235,6 +1236,15 @@ fn grade_tarball_publish_report(
             format!(
                 "Downgraded from full_spec: Couplet (notrabbits/rattle-couplet) found {} loose function(s) where two distinct outputs both satisfy ensures (COUPLET). Tighten contracts until AnTT proves uniqueness (ONE-LINER).",
                 v.couplet_couplets
+            ),
+        )
+    } else if v.couplet_draft > 0 {
+        (
+            "partial_spec",
+            "Partial (Couplet: Not Settled)",
+            format!(
+                "Couplet (notrabbits/rattle-couplet) left {} function(s) as DRAFT (not settled); a DRAFT means Couplet could not determine uniqueness, not that the contract is wrong.",
+                v.couplet_draft
             ),
         )
     } else if pub_fn_count > 0
@@ -2755,6 +2765,19 @@ pub async fn seed_interface(
                 latest.verification.couplet_couplets
             ),
         )
+    } else if latest.verification.couplet_draft > 0 {
+        not_proven.push(format!(
+            "Couplet (notrabbits/rattle-couplet) left {} function(s) as DRAFT (not settled); a DRAFT means Couplet could not determine uniqueness, not that the contract is wrong.",
+            latest.verification.couplet_draft
+        ));
+        (
+            "partial_spec",
+            "Partial (Couplet: Not Settled)",
+            format!(
+                "Couplet left {} function(s) as DRAFT (not settled — Couplet could not decide uniqueness).",
+                latest.verification.couplet_draft
+            ),
+        )
     } else if pub_fn_count > 0
         && full_spec_fn_count == pub_fn_count
         && vacuous_fn_count == 0
@@ -3642,23 +3665,43 @@ pub async fn seed_badge_svg(
                 let ver = &v.verification;
                 if ver.couplet_checked_fns == 0 {
                     ("not checked".to_string(), "#64748b")
-                } else if ver.couplet_couplets == 0 && ver.couplet_impossible == 0 {
+                } else if ver.couplet_impossible > 0 {
+                    (
+                        format!(
+                            "{}/{} ONE-LINER · {} impossible",
+                            ver.couplet_one_liners,
+                            ver.couplet_checked_fns,
+                            ver.couplet_impossible
+                        ),
+                        "#dc2626",
+                    )
+                } else if ver.couplet_couplets > 0 {
+                    (
+                        format!(
+                            "{}/{} ONE-LINER · {} loose",
+                            ver.couplet_one_liners,
+                            ver.couplet_checked_fns,
+                            ver.couplet_couplets
+                        ),
+                        "#d97706",
+                    )
+                } else if ver.couplet_draft > 0 {
+                    (
+                        format!(
+                            "{}/{} ONE-LINER · {} not settled",
+                            ver.couplet_one_liners,
+                            ver.couplet_checked_fns,
+                            ver.couplet_draft
+                        ),
+                        "#d97706",
+                    )
+                } else {
                     (
                         format!(
                             "{}/{} ONE-LINER",
                             ver.couplet_one_liners, ver.couplet_checked_fns
                         ),
                         "#059669",
-                    )
-                } else {
-                    (
-                        format!(
-                            "{}/{} ONE-LINER · {} loose",
-                            ver.couplet_one_liners,
-                            ver.couplet_checked_fns,
-                            ver.couplet_couplets + ver.couplet_impossible
-                        ),
-                        "#d97706",
                     )
                 }
             } else {
@@ -3699,6 +3742,7 @@ pub async fn seed_badge_svg(
                             ver.mutation_survived,
                             ver.couplet_couplets,
                             ver.couplet_impossible,
+                            ver.couplet_draft,
                         )
                         .0
                     } else if ver.proved {

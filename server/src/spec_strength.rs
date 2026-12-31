@@ -1500,6 +1500,7 @@ pub fn compute_tarball_proof_tier(
     mutation_survived: u64,
     couplet_couplets: u64,
     couplet_impossible: u64,
+    couplet_draft: u64,
 ) -> (String, String) {
     if !proved {
         return ("unproved_bin".to_string(), "Compiled (Unproved)".to_string());
@@ -1591,6 +1592,11 @@ pub fn compute_tarball_proof_tier(
         (
             "partial_spec".to_string(),
             "Partial (Couplet: Non-Unique Spec)".to_string(),
+        )
+    } else if couplet_draft > 0 {
+        (
+            "partial_spec".to_string(),
+            "Partial (Couplet: Not Settled)".to_string(),
         )
     } else if pub_fn_count > 0
         && full_spec_fn_count == pub_fn_count

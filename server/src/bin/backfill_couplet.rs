@@ -194,8 +194,8 @@ async fn main() -> anyhow::Result<()> {
         updated.couplet_checked_fns = rep.checked_fns;
         updated.couplet_one_liners = rep.one_liners;
         updated.couplet_couplets = rep.couplets + rep.revised;
-        updated.couplet_impossible = rep.impossible + rep.draft_no_input + rep.draft_no_answer;
-        updated.couplet_draft = rep.draft_undecided;
+        updated.couplet_impossible = rep.impossible;
+        updated.couplet_draft = rep.draft_undecided + rep.draft_no_input + rep.draft_no_answer;
         updated.couplet_findings_json = rep.findings_json();
 
         let (tier, label) = compute_tarball_proof_tier(
@@ -205,6 +205,7 @@ async fn main() -> anyhow::Result<()> {
             updated.mutation_survived,
             updated.couplet_couplets,
             updated.couplet_impossible,
+            updated.couplet_draft,
         );
         updated.proof_tier = tier;
         updated.proof_tier_label = label;
@@ -247,6 +248,17 @@ async fn main() -> anyhow::Result<()> {
                 ver.version,
                 updated.couplet_impossible,
                 detail.join("; ")
+            );
+        } else if updated.couplet_draft > 0 {
+            println!(
+                "[{}/{}] ~ {}@{}: {}/{} ONE-LINER, {} DRAFT (not settled)",
+                idx + 1,
+                targets.len(),
+                seed.name,
+                ver.version,
+                rep.one_liners,
+                rep.checked_fns,
+                updated.couplet_draft
             );
         } else {
             println!(

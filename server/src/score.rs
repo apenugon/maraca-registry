@@ -214,9 +214,11 @@ pub fn compute_seed_score(
     };
 
     // 2. Audit (0-25): Couplet (0-10) + rattle-guard (0-10) + transitive closure (0-5)
+    let couplet_checked = v.map(|v| v.couplet_checked_fns).unwrap_or(0);
     let couplet_pts: u8 = if let Some(v) = v {
-        if !v.couplet_version.is_empty() {
+        if !v.couplet_version.is_empty() && v.couplet_checked_fns > 0 {
             // ONE-LINER proves uniqueness. The verifier counts COUPLET and REVISED together.
+            // Runs that timed out or checked 0 functions earn 0 points ("not checked").
             if v.couplet_impossible == 0 && v.couplet_draft == 0 && v.couplet_couplets == 0 {
                 10
             } else if v.couplet_impossible == 0 && v.couplet_draft == 0 {
@@ -254,9 +256,14 @@ pub fn compute_seed_score(
         .saturating_add(guard_pts)
         .saturating_add(closure_pts)
         .min(25);
+    let couplet_summary = if couplet_checked == 0 {
+        "couplet not checked (0/10)".to_string()
+    } else {
+        format!("couplet {}/10", couplet_pts)
+    };
     let audit_summary = format!(
-        "couplet {}/10, rattle-guard {}/10, closure {}/5",
-        couplet_pts, guard_pts, closure_pts
+        "{}, rattle-guard {}/10, closure {}/5",
+        couplet_summary, guard_pts, closure_pts
     );
 
     // 3. Rigor (0-15): tests (0-5) + mutation/oracle (0-5) + benchmark (0-5)
@@ -417,6 +424,8 @@ mod tests {
                     spec_files: 1,
                     proof_files: 1,
                     couplet_version: "0.7.0".into(),
+                    couplet_checked_fns: 2,
+                    couplet_one_liners: 2,
                     rattle_guard_version: "0.11.0".into(),
                     mutation_tested: 12,
                     mutation_killed: 12,
@@ -465,6 +474,36 @@ mod tests {
     fn couplet_audit_deducts_for_any_loose_contract() {
         assert_eq!(audit_score_with_couplet(0, 2), 22);
         assert_eq!(audit_score_with_couplet(1, 1), 22);
+    }
+
+    #[test]
+    fn couplet_audit_gives_zero_when_nothing_checked() {
+        let mut s = sample_seed("full_spec", true);
+        let v = &mut s.versions[0].verification;
+        v.couplet_version = "0.8.0".into();
+        v.couplet_checked_fns = 0;
+        v.couplet_one_liners = 0;
+        v.couplet_couplets = 0;
+        v.couplet_impossible = 0;
+        v.couplet_draft = 0;
+        let closure = ClosureVerification::compute(&s, std::slice::from_ref(&s));
+        let sc = compute_seed_score(&s, &closure, 3, true);
+        assert_eq!(sc.dimensions.audit.score, 15);
+        assert!(sc.dimensions.audit.summary.contains("couplet not checked"));
+    }
+
+    #[test]
+    fn couplet_audit_gives_partial_credit_for_draft_not_settled() {
+        let mut s = sample_seed("partial_spec", true);
+        let v = &mut s.versions[0].verification;
+        v.couplet_checked_fns = 5;
+        v.couplet_one_liners = 4;
+        v.couplet_couplets = 0;
+        v.couplet_impossible = 0;
+        v.couplet_draft = 1;
+        let closure = ClosureVerification::compute(&s, std::slice::from_ref(&s));
+        let sc = compute_seed_score(&s, &closure, 3, true);
+        assert_eq!(sc.dimensions.audit.score, 19);
     }
 
     #[test]

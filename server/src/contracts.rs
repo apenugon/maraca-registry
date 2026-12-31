@@ -1052,12 +1052,14 @@ pub async fn build_version_diff_document(
 
     // Metadata diff
     fn couplet_status_label(v: &crate::models::Verification) -> &'static str {
-        if v.couplet_version.is_empty() && v.couplet_checked_fns == 0 {
+        if v.couplet_version.is_empty() || v.couplet_checked_fns == 0 {
             "unchecked"
         } else if v.couplet_impossible > 0 {
             "contradiction"
-        } else if v.couplet_couplets > 0 || v.couplet_draft > 0 {
+        } else if v.couplet_couplets > 0 {
             "loose"
+        } else if v.couplet_draft > 0 {
+            "not_settled"
         } else {
             "unique"
         }

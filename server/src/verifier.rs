@@ -1095,13 +1095,16 @@ impl ServerVerifier {
         }
 
         let now = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+        let couplet_draft_total =
+            couplet_rep.draft_undecided + couplet_rep.draft_no_input + couplet_rep.draft_no_answer;
         let (mut proof_tier, mut proof_tier_label) = crate::spec_strength::compute_tarball_proof_tier(
             kind,
             tarball,
             build_opts.proved,
             mutation_survived,
             couplet_rep.couplets + couplet_rep.revised,
-            couplet_rep.impossible + couplet_rep.draft_no_input + couplet_rep.draft_no_answer,
+            couplet_rep.impossible,
+            couplet_draft_total,
         );
         if proof_tier == "full_spec" && !guard_rep.blocking_findings.is_empty() {
             proof_tier = "partial_spec".to_string();
@@ -1134,7 +1137,7 @@ impl ServerVerifier {
             couplet_one_liners: couplet_rep.one_liners,
             couplet_couplets: couplet_rep.couplets + couplet_rep.revised,
             couplet_impossible: couplet_rep.impossible,
-            couplet_draft: couplet_rep.draft_undecided,
+            couplet_draft: couplet_draft_total,
             couplet_findings_json: couplet_rep.findings_json(),
             rattle_guard_version: guard_rep.version,
             rattle_guard_blocking: guard_rep.blocking_findings.len() as u64,
