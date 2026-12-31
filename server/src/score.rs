@@ -216,7 +216,8 @@ pub fn compute_seed_score(
     // 2. Audit (0-25): Couplet (0-10) + rattle-guard (0-10) + transitive closure (0-5)
     let couplet_pts: u8 = if let Some(v) = v {
         if !v.couplet_version.is_empty() {
-            if v.couplet_impossible == 0 && v.couplet_draft == 0 && v.couplet_one_liners == 0 {
+            // ONE-LINER proves uniqueness. The verifier counts COUPLET and REVISED together.
+            if v.couplet_impossible == 0 && v.couplet_draft == 0 && v.couplet_couplets == 0 {
                 10
             } else if v.couplet_impossible == 0 && v.couplet_draft == 0 {
                 7
@@ -440,6 +441,30 @@ mod tests {
         assert_eq!(sc.dimensions.audit.score, 25);
         assert_eq!(sc.dimensions.rigor.score, 15);
         assert_eq!(sc.dimensions.ecosystem.score, 15);
+    }
+
+    fn audit_score_with_couplet(tight: u64, loose: u64) -> u8 {
+        let mut s = sample_seed("partial_spec", true);
+        let v = &mut s.versions[0].verification;
+        v.couplet_checked_fns = tight + loose;
+        v.couplet_one_liners = tight;
+        v.couplet_couplets = loose;
+        let closure = ClosureVerification::compute(&s, std::slice::from_ref(&s));
+        compute_seed_score(&s, &closure, 3, true)
+            .dimensions
+            .audit
+            .score
+    }
+
+    #[test]
+    fn couplet_audit_gives_full_credit_for_tight_contracts() {
+        assert_eq!(audit_score_with_couplet(2, 0), 25);
+    }
+
+    #[test]
+    fn couplet_audit_deducts_for_any_loose_contract() {
+        assert_eq!(audit_score_with_couplet(0, 2), 22);
+        assert_eq!(audit_score_with_couplet(1, 1), 22);
     }
 
     #[test]
