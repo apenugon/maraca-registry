@@ -15,9 +15,10 @@
 //! - `GET /rattle-index/packages/:prefix/:file`                 — Canonical JSON Lines package file (ETag + 304)
 //! - `GET /rattle-index/archives/:name/:version/:filename`      — Deterministic `.zip` archive
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::{Read, Write};
-use std::sync::Arc;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use axum::extract::{Path, State};
 use axum::http::{header, HeaderMap, StatusCode};
@@ -32,6 +33,7 @@ use sha2::{Digest, Sha256};
 
 use crate::bcr::resolve_dep_version;
 use crate::models::{Seed, SeedVersion};
+use crate::storage::Storage;
 use crate::ApiState;
 
 type S = Arc<ApiState>;
@@ -300,19 +302,186 @@ fn crate_name_for(pkg_name: &str) -> String {
     pkg_name.replace('-', "_")
 }
 
+/// RFC 0000 (#965, #972) crate name validation matching `crate_index.py::_crate_ok`:
+/// `[a-z][a-z0-9_]*` (1..=64 chars), not a Windows device or one of the 7 core std
+/// crates (when distinct from `pkg_name.replace('-', '_')`), and if it contains `___`
+/// it must begin with `{own_crate}___` followed by a valid non-empty suffix.
+fn is_valid_crate_name(crate_name: &str, pkg_name: &str) -> bool {
+    if crate_name.is_empty() || crate_name.len() > 64 {
+        return false;
+    }
+    let bytes = crate_name.as_bytes();
+    if !bytes[0].is_ascii_lowercase() {
+        return false;
+    }
+    if !bytes
+        .iter()
+        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'_')
+    {
+        return false;
+    }
+    let own_crate = crate_name_for(pkg_name);
+    if crate_name != own_crate {
+        if is_windows_reserved(crate_name)
+            || matches!(
+                crate_name,
+                "access" | "alloc" | "core" | "global" | "heap" | "os" | "std"
+            )
+        {
+            return false;
+        }
+        if crate_name.contains("___") {
+            let prefix = format!("{own_crate}___");
+            let Some(tail) = crate_name.strip_prefix(&prefix) else {
+                return false;
+            };
+            if tail.is_empty()
+                || tail.starts_with('_')
+                || tail.ends_with('_')
+                || tail.contains("__")
+            {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// Extract `crate_name = "..."` from `[package]`, `[seed]`, or `[build]` in `maraca.toml` / `Seed.toml`.
+fn extract_crate_name_from_toml(text: &str) -> Option<String> {
+    let mut in_sec = false;
+    for raw in text.lines() {
+        let line = raw.split('#').next().unwrap_or("").trim();
+        if line.is_empty() {
+            continue;
+        }
+        if line.starts_with('[') && line.ends_with(']') {
+            let sec = line.trim_matches(&['[', ']'][..]).trim();
+            in_sec = matches!(sec, "package" | "seed" | "build");
+            continue;
+        }
+        if !in_sec {
+            continue;
+        }
+        if let Some((k, v)) = line.split_once('=') {
+            if k.trim() == "crate_name" {
+                let unquoted = v.trim().trim_matches('"').trim_matches('\'').trim();
+                if !unquoted.is_empty() {
+                    return Some(unquoted.to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
+fn resolve_crate_name_from_files(pkg_name: &str, files: &BTreeMap<String, Vec<u8>>) -> String {
+    for manifest_name in ["maraca.toml", "Seed.toml"] {
+        if let Some(bytes) = files.get(manifest_name) {
+            if let Ok(text) = std::str::from_utf8(bytes) {
+                if let Some(cn) = extract_crate_name_from_toml(text) {
+                    if is_valid_crate_name(&cn, pkg_name) {
+                        return cn;
+                    }
+                }
+            }
+        }
+    }
+    crate_name_for(pkg_name)
+}
+
+fn dep_crate_name_cache() -> &'static Mutex<HashMap<PathBuf, String>> {
+    static CACHE: OnceLock<Mutex<HashMap<PathBuf, String>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// Resolve the effective Rattle crate name for a published dependency `(dep_name, dep_ver)`
+/// by reading `crate_name` from its stored tarball's `maraca.toml` / `Seed.toml` (cached by blob path).
+fn resolve_dep_crate_name(storage: &Storage, dep_name: &str, dep_ver: &str) -> String {
+    let blob_path = storage.seed_blob_path(dep_name, dep_ver);
+    if let Ok(guard) = dep_crate_name_cache().lock() {
+        if let Some(cached) = guard.get(&blob_path) {
+            return cached.clone();
+        }
+    }
+    let resolved = (|| -> Option<String> {
+        let tar_gz = std::fs::read(&blob_path).ok()?;
+        let prefix = format!("{dep_name}-{dep_ver}");
+        let gz = GzDecoder::new(&tar_gz[..]);
+        let mut archive = tar::Archive::new(gz);
+        let mut seed_toml_fallback: Option<String> = None;
+        for entry_res in archive.entries().ok()? {
+            let mut entry = entry_res.ok()?;
+            if !entry.header().entry_type().is_file() {
+                continue;
+            }
+            let raw_path = entry.path().ok()?.to_string_lossy().into_owned();
+            let Some(rel) = clean_rel_path(&raw_path, &prefix) else {
+                continue;
+            };
+            if rel == "maraca.toml" || rel == "Seed.toml" {
+                let mut content = Vec::new();
+                if entry.read_to_end(&mut content).is_ok() {
+                    if let Ok(text) = std::str::from_utf8(&content) {
+                        if let Some(cn) = extract_crate_name_from_toml(text) {
+                            if is_valid_crate_name(&cn, dep_name) {
+                                if rel == "maraca.toml" {
+                                    return Some(cn);
+                                }
+                                seed_toml_fallback = Some(cn);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        seed_toml_fallback
+    })()
+    .unwrap_or_else(|| crate_name_for(dep_name));
+
+    if blob_path.exists() {
+        if let Ok(mut guard) = dep_crate_name_cache().lock() {
+            guard.insert(blob_path, resolved.clone());
+        }
+    }
+    resolved
+}
+
+fn resolve_dep_crate_map(
+    storage: &Storage,
+    requires: &BTreeMap<String, String>,
+) -> BTreeMap<String, String> {
+    let mut map = BTreeMap::new();
+    for (dep_name, dep_ver) in requires {
+        map.insert(
+            dep_name.clone(),
+            resolve_dep_crate_name(storage, dep_name, dep_ver),
+        );
+    }
+    map
+}
+
 fn synthesize_rattle_json(
     seed: &Seed,
     ver: &SeedVersion,
     all_seeds: &[Seed],
+    self_crate_name: &str,
+    dep_crate_names: &BTreeMap<String, String>,
 ) -> Vec<u8> {
     let requires = build_requires_map(ver, all_seeds);
     let mut deps = vec!["std".to_string()];
     for dep_name in requires.keys() {
-        deps.push(crate_name_for(dep_name));
+        let dep_crate = dep_crate_names
+            .get(dep_name)
+            .cloned()
+            .unwrap_or_else(|| crate_name_for(dep_name));
+        if dep_crate != self_crate_name && !deps.contains(&dep_crate) {
+            deps.push(dep_crate);
+        }
     }
     let mut crates = BTreeMap::new();
     crates.insert(
-        crate_name_for(&seed.name),
+        self_crate_name.to_string(),
         RattleCrateEntry {
             path: ".".to_string(),
             deps,
@@ -333,13 +502,33 @@ fn synthesize_rattle_json(
 /// - single prefix `{name}-{version}/`
 /// - sorted entries, case-insensitive deduplicated, no file/dir conflicts
 /// - zero Zip64, zero extra fields, zero archive/entry comments, fixed DOS timestamp
-/// - strips Bazel build files and synthesizes `Rattle.json` if absent
+/// - strips Bazel build files and synthesizes `Rattle.json` using `maraca.toml`'s `crate_name`
 pub fn build_deterministic_zip(
     seed: &Seed,
     ver: &SeedVersion,
     tar_gz_bytes: &[u8],
     all_seeds: &[Seed],
 ) -> anyhow::Result<Vec<u8>> {
+    let (zip_bytes, _) = build_deterministic_zip_with_crates(
+        seed,
+        ver,
+        tar_gz_bytes,
+        all_seeds,
+        &BTreeMap::new(),
+    )?;
+    Ok(zip_bytes)
+}
+
+/// Same as [`build_deterministic_zip`], additionally resolving dependency crate names
+/// from `dep_crate_names` (package name -> effective crate name) and returning the
+/// package's own effective crate name so `VersionRecord.crates` matches `Rattle.json`.
+pub fn build_deterministic_zip_with_crates(
+    seed: &Seed,
+    ver: &SeedVersion,
+    tar_gz_bytes: &[u8],
+    all_seeds: &[Seed],
+    dep_crate_names: &BTreeMap<String, String>,
+) -> anyhow::Result<(Vec<u8>, String)> {
     let prefix = format!("{}-{}", seed.name, ver.version);
     let mut files: BTreeMap<String, Vec<u8>> = BTreeMap::new();
     let mut seen_folded: BTreeSet<String> = BTreeSet::new();
@@ -364,8 +553,11 @@ pub fn build_deterministic_zip(
         files.insert(rel, content);
     }
 
-    // Ensure `{prefix}/Rattle.json` is present and consistent with the index record.
-    let manifest_bytes = synthesize_rattle_json(seed, ver, all_seeds);
+    // Resolve effective crate name from maraca.toml / Seed.toml (`crate_name = "..."`)
+    // and ensure `{prefix}/Rattle.json` is present and consistent with the index record.
+    let effective_crate_name = resolve_crate_name_from_files(&seed.name, &files);
+    let manifest_bytes =
+        synthesize_rattle_json(seed, ver, all_seeds, &effective_crate_name, dep_crate_names);
     files.insert("Rattle.json".to_string(), manifest_bytes);
 
     // Prevent file-vs-directory conflicts (e.g., if both `a` and `a/b` existed).
@@ -484,7 +676,7 @@ pub fn build_deterministic_zip(
     out.extend_from_slice(&cd_offset.to_le_bytes());
     out.extend_from_slice(&0u16.to_le_bytes()); // comment len
 
-    Ok(out)
+    Ok((out, effective_crate_name))
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
@@ -815,7 +1007,10 @@ pub async fn package_index_file(
         let Ok(tar_gz) = std::fs::read(&blob_path) else {
             continue;
         };
-        let Ok(zip_bytes) = build_deterministic_zip(seed, ver, &tar_gz, &all_seeds) else {
+        let dep_crate_names = resolve_dep_crate_map(&state.storage, &requires);
+        let Ok((zip_bytes, effective_crate_name)) =
+            build_deterministic_zip_with_crates(seed, ver, &tar_gz, &all_seeds, &dep_crate_names)
+        else {
             continue;
         };
         let rec = VersionRecord {
@@ -828,7 +1023,7 @@ pub async fn package_index_file(
             ),
             sha256: sha256_hex(&zip_bytes),
             size: zip_bytes.len(),
-            crates: vec![crate_name_for(&seed.name)],
+            crates: vec![effective_crate_name],
             requires,
             description: desc.clone(),
             license: license.clone(),
@@ -910,7 +1105,15 @@ pub async fn package_archive_zip(
         return (StatusCode::NOT_FOUND, "archive blob missing\n").into_response();
     };
 
-    let zip_bytes = match build_deterministic_zip(seed, ver, &tar_gz, &all_seeds) {
+    let requires = build_requires_map(ver, &all_seeds);
+    let dep_crate_names = resolve_dep_crate_map(&state.storage, &requires);
+    let (zip_bytes, _) = match build_deterministic_zip_with_crates(
+        seed,
+        ver,
+        &tar_gz,
+        &all_seeds,
+        &dep_crate_names,
+    ) {
         Ok(z) => z,
         Err(e) => {
             return (
@@ -1301,7 +1504,13 @@ mod tests {
         });
         let dep_seed = make_seed("baz-qux");
         let all_seeds = vec![seed.clone(), dep_seed];
-        let raw = synthesize_rattle_json(&seed, &seed.versions[0], &all_seeds);
+        let raw = synthesize_rattle_json(
+            &seed,
+            &seed.versions[0],
+            &all_seeds,
+            &crate_name_for(&seed.name),
+            &BTreeMap::new(),
+        );
         let parsed: serde_json::Value = serde_json::from_slice(&raw).unwrap();
         assert_eq!(parsed["name"], "foo-bar");
         assert!(parsed["crates"]["foo_bar"].is_object());
@@ -1315,6 +1524,105 @@ mod tests {
         assert!(deps.contains(&"baz_qux"));
         assert!(!deps.contains(&"baz-qux"));
         assert!(parsed["requires"]["baz-qux"].is_string());
+    }
+
+    #[test]
+    fn test_custom_crate_name_from_maraca_toml_and_dep_crates() {
+        let mut seed = make_seed("stateright_sr_protocol");
+        seed.versions[0].dependencies.push(crate::models::Dependency {
+            name: "stateright_sr_json".to_string(),
+            version_req: "^1.0".to_string(),
+            optional: false,
+        });
+        let dep_seed = make_seed("stateright_sr_json");
+        let all_seeds = vec![seed.clone(), dep_seed];
+
+        // Build tarball with maraca.toml declaring crate_name = "sr_protocol"
+        let prefix = format!("{}-{}", seed.name, seed.versions[0].version);
+        let mut tar_buf: Vec<u8> = Vec::new();
+        {
+            let mut builder = tar::Builder::new(&mut tar_buf);
+            let toml = b"[seed]\nname = \"stateright_sr_protocol\"\ncrate_name = \"sr_protocol\"\nversion = \"1.0.0\"\n";
+            let mut hdr = tar::Header::new_gnu();
+            hdr.set_size(toml.len() as u64);
+            hdr.set_mode(0o644);
+            hdr.set_cksum();
+            builder
+                .append_data(&mut hdr, format!("{prefix}/maraca.toml"), &toml[..])
+                .unwrap();
+            builder.finish().unwrap();
+        }
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        gz.write_all(&tar_buf).unwrap();
+        let tar_gz = gz.finish().unwrap();
+
+        let mut dep_crates = BTreeMap::new();
+        dep_crates.insert("stateright_sr_json".to_string(), "sr_json".to_string());
+
+        let (zip_bytes, effective_crate) = build_deterministic_zip_with_crates(
+            &seed,
+            &seed.versions[0],
+            &tar_gz,
+            &all_seeds,
+            &dep_crates,
+        )
+        .unwrap();
+        assert_eq!(effective_crate, "sr_protocol");
+
+        // Extract synthesized Rattle.json from ZIP (uncompressed or deflated) and inspect it.
+        let mut reader = zip_extract_manifest(&zip_bytes).expect("Rattle.json in zip");
+        let parsed: serde_json::Value = serde_json::from_slice(&reader).unwrap();
+        assert_eq!(parsed["name"], "stateright_sr_protocol");
+        assert!(parsed["crates"]["sr_protocol"].is_object());
+        assert!(parsed["crates"].get("stateright_sr_protocol").is_none());
+        let deps: Vec<&str> = parsed["crates"]["sr_protocol"]["deps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap())
+            .collect();
+        assert_eq!(deps, vec!["std", "sr_json"]);
+        assert_eq!(parsed["requires"]["stateright_sr_json"], "1.0.0");
+
+        // Invalid crate_names fall back safely to normalized package name.
+        assert!(!is_valid_crate_name("core", "my_pkg"));
+        assert!(!is_valid_crate_name("con", "my_pkg"));
+        assert!(!is_valid_crate_name("BadName", "my_pkg"));
+        assert!(!is_valid_crate_name("other___sub", "my_pkg"));
+        assert!(is_valid_crate_name("my_pkg___sub", "my_pkg"));
+        assert!(is_valid_crate_name("sr_protocol", "stateright_sr_protocol"));
+        reader.clear();
+    }
+
+    fn zip_extract_manifest(zip_bytes: &[u8]) -> Option<Vec<u8>> {
+        let mut pos = 0usize;
+        while pos + 30 <= zip_bytes.len() && &zip_bytes[pos..pos + 4] == b"PK\x03\x04" {
+            let method = u16::from_le_bytes([zip_bytes[pos + 8], zip_bytes[pos + 9]]);
+            let csize = u32::from_le_bytes([
+                zip_bytes[pos + 18],
+                zip_bytes[pos + 19],
+                zip_bytes[pos + 20],
+                zip_bytes[pos + 21],
+            ]) as usize;
+            let nlen = u16::from_le_bytes([zip_bytes[pos + 26], zip_bytes[pos + 27]]) as usize;
+            let elen = u16::from_le_bytes([zip_bytes[pos + 28], zip_bytes[pos + 29]]) as usize;
+            let name_start = pos + 30;
+            let data_start = name_start + nlen + elen;
+            let name = std::str::from_utf8(&zip_bytes[name_start..name_start + nlen]).ok()?;
+            let data = &zip_bytes[data_start..data_start + csize];
+            if name.ends_with("/Rattle.json") {
+                if method == 0 {
+                    return Some(data.to_vec());
+                } else if method == 8 {
+                    let mut dec = flate2::read::DeflateDecoder::new(data);
+                    let mut out = Vec::new();
+                    dec.read_to_end(&mut out).ok()?;
+                    return Some(out);
+                }
+            }
+            pos = data_start + csize;
+        }
+        None
     }
 
     #[test]

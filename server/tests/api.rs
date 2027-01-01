@@ -3316,3 +3316,173 @@ async fn badge_svg_capabilities_returns_pure_and_impure_badges() {
     let svg = body_string(resp).await;
     assert!(svg.contains("pure &amp; confined"), "api badge route missing 'pure &amp; confined'");
 }
+
+#[tokio::test]
+async fn rattle_index_respects_maraca_toml_crate_name_and_dep_crates() {
+    use sha2::{Digest, Sha256};
+    let dir = tempfile::tempdir().unwrap();
+    let app = make_app(dir.path());
+
+    let make_tar = |pkg: &str, crate_name: &str| -> (Vec<u8>, String) {
+        let mut tar_buf = Vec::new();
+        {
+            let mut builder = tar::Builder::new(&mut tar_buf);
+            let toml = format!(
+                "[seed]\nname = \"{pkg}\"\ncrate_name = \"{crate_name}\"\nversion = \"0.1.0\"\nedition = \"2026\"\nkind = \"lib\"\n"
+            );
+            let mut hdr = tar::Header::new_gnu();
+            hdr.set_size(toml.len() as u64);
+            hdr.set_mode(0o644);
+            hdr.set_cksum();
+            builder
+                .append_data(&mut hdr, "maraca.toml", toml.as_bytes())
+                .unwrap();
+
+            let src = b"pub fn answer() -> u32 { 42 }\n";
+            let mut hdr2 = tar::Header::new_gnu();
+            hdr2.set_size(src.len() as u64);
+            hdr2.set_mode(0o644);
+            hdr2.set_cksum();
+            builder
+                .append_data(&mut hdr2, "src/lib.rt", &src[..])
+                .unwrap();
+            builder.finish().unwrap();
+        }
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        std::io::Write::write_all(&mut gz, &tar_buf).unwrap();
+        let bytes = gz.finish().unwrap();
+        let sha = hex::encode(Sha256::digest(&bytes));
+        (bytes, sha)
+    };
+
+    // Publish dependency package `demo_core_pkg` with crate_name = `core_short`
+    let (dep_tar, dep_sha) = make_tar("demo_core_pkg", "core_short");
+    let dep_body = serde_json::to_string(&serde_json::json!({
+        "name": "demo_core_pkg",
+        "version": "0.1.0",
+        "edition": "2026",
+        "kind": "lib",
+        "description": "Dependency package exposing custom short crate_name",
+        "license": "Apache-2.0",
+        "repository": "https://github.com/example/demo_core_pkg",
+        "keywords": ["demo"],
+        "readme": "# demo_core_pkg",
+        "dependencies": [],
+        "verification": {
+            "proved": true, "axioms": 0, "unproved_modules": 0, "proof_holes": 0,
+            "spec_files": 0, "proof_files": 0, "tests_passed": 1,
+            "rattle_version": "0.1.0", "compiler_sha256": "abc",
+            "verified_at": "2027-01-01T00:00:00Z"
+        },
+        "tarball_base64": base64::engine::general_purpose::STANDARD.encode(&dep_tar),
+        "tarball_sha256": dep_sha,
+    }))
+    .unwrap();
+    let (st, _) = put_text(app.clone(), "/api/v1/seeds/publish", &dep_body).await;
+    assert_eq!(st, StatusCode::CREATED);
+
+    // Publish dependent package `demo_app_pkg` with crate_name = `app_short` depending on `demo_core_pkg`
+    let (app_tar, app_sha) = make_tar("demo_app_pkg", "app_short");
+    let app_body = serde_json::to_string(&serde_json::json!({
+        "name": "demo_app_pkg",
+        "version": "0.1.0",
+        "edition": "2026",
+        "kind": "lib",
+        "description": "Dependent package exposing custom crate_name and referencing dep crate_name",
+        "license": "Apache-2.0",
+        "repository": "https://github.com/example/demo_app_pkg",
+        "keywords": ["demo"],
+        "readme": "# demo_app_pkg",
+        "dependencies": [{"name": "demo_core_pkg", "version_req": "^0.1.0", "optional": false}],
+        "verification": {
+            "proved": true, "axioms": 0, "unproved_modules": 0, "proof_holes": 0,
+            "spec_files": 0, "proof_files": 0, "tests_passed": 1,
+            "rattle_version": "0.1.0", "compiler_sha256": "abc",
+            "verified_at": "2027-01-01T00:00:00Z"
+        },
+        "tarball_base64": base64::engine::general_purpose::STANDARD.encode(&app_tar),
+        "tarball_sha256": app_sha,
+    }))
+    .unwrap();
+    let (st, _) = put_text(app.clone(), "/api/v1/seeds/publish", &app_body).await;
+    assert_eq!(st, StatusCode::CREATED);
+
+    // Fetch RFC 0000 index record
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::get("/rattle-index/packages/de/demo_app_pkg.json")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let ndjson = body_string(resp).await;
+    let ver_line = ndjson
+        .lines()
+        .find(|l| l.contains("\"t\":\"version\""))
+        .expect("version line");
+    let rec: serde_json::Value = serde_json::from_str(ver_line).unwrap();
+    assert_eq!(rec["crates"], serde_json::json!(["app_short"]));
+    assert_eq!(rec["requires"]["demo_core_pkg"], "0.1.0");
+
+    // Fetch deterministic ZIP archive and verify SHA-256 + size + Rattle.json match index record
+    let zip_resp = app
+        .clone()
+        .oneshot(
+            Request::get("/rattle-index/archives/demo_app_pkg/0.1.0/demo_app_pkg-0.1.0.zip")
+                .header("x-maraca-internal", "1")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(zip_resp.status(), StatusCode::OK);
+    let zip_bytes = axum::body::to_bytes(zip_resp.into_body(), 10 * 1024 * 1024)
+        .await
+        .unwrap();
+    assert_eq!(zip_bytes.len() as u64, rec["size"].as_u64().unwrap());
+    assert_eq!(
+        hex::encode(Sha256::digest(&zip_bytes)),
+        rec["sha256"].as_str().unwrap()
+    );
+
+    // Extract Rattle.json from the served ZIP
+    let mut pos = 0usize;
+    let mut rattle_json: Option<serde_json::Value> = None;
+    while pos + 30 <= zip_bytes.len() && &zip_bytes[pos..pos + 4] == b"PK\x03\x04" {
+        let method = u16::from_le_bytes([zip_bytes[pos + 8], zip_bytes[pos + 9]]);
+        let csize = u32::from_le_bytes([
+            zip_bytes[pos + 18],
+            zip_bytes[pos + 19],
+            zip_bytes[pos + 20],
+            zip_bytes[pos + 21],
+        ]) as usize;
+        let nlen = u16::from_le_bytes([zip_bytes[pos + 26], zip_bytes[pos + 27]]) as usize;
+        let elen = u16::from_le_bytes([zip_bytes[pos + 28], zip_bytes[pos + 29]]) as usize;
+        let name = std::str::from_utf8(&zip_bytes[pos + 30..pos + 30 + nlen]).unwrap();
+        let data = &zip_bytes[pos + 30 + nlen + elen..pos + 30 + nlen + elen + csize];
+        if name == "demo_app_pkg-0.1.0/Rattle.json" {
+            let plain = if method == 0 {
+                data.to_vec()
+            } else {
+                let mut dec = flate2::read::DeflateDecoder::new(data);
+                let mut out = Vec::new();
+                std::io::Read::read_to_end(&mut dec, &mut out).unwrap();
+                out
+            };
+            rattle_json = Some(serde_json::from_slice(&plain).unwrap());
+            break;
+        }
+        pos += 30 + nlen + elen + csize;
+    }
+    let rj = rattle_json.expect("Rattle.json present in archive");
+    assert_eq!(rj["name"], "demo_app_pkg");
+    assert!(rj["crates"]["app_short"].is_object());
+    assert_eq!(
+        rj["crates"]["app_short"]["deps"],
+        serde_json::json!(["std", "core_short"])
+    );
+    assert_eq!(rj["requires"]["demo_core_pkg"], "0.1.0");
+}
