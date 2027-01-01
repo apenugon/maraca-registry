@@ -2481,13 +2481,17 @@ async fn advisory_crud_auth_and_osv_shape() {
     let (status, _) = get_json(app.clone(), "/api/v1/advisories").await;
     assert_eq!(status, StatusCode::OK);
 
-    // --- /api/v1/stats exposes advisory counters additively ---
+    // --- /api/v1/stats exposes advisory counters and verified_toolchains additively ---
     let (status, json) = get_json(app.clone(), "/api/v1/stats").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(json["status"], "ok");
     assert_eq!(json["active_advisories"], 4);
     assert_eq!(json["total_advisories"], 4);
     assert_eq!(json["withdrawn_advisories"], 0);
+    let tcs = json["verified_toolchains"]
+        .as_array()
+        .expect("verified_toolchains array");
+    assert!(tcs.iter().any(|v| v == "0.1.0"));
 }
 
 /// `*` (all-versions) advisories degrade to a single OSV `introduced: 0` event.

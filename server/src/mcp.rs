@@ -1110,15 +1110,22 @@ fn read_resource(state: &S, uri: &str) -> Result<String, String> {
         "maraca://llms.txt" => {
             let seeds = state.storage.list_all_seeds().unwrap_or_default();
             let advisories = state.storage.count_active_advisories().unwrap_or(0);
+            let verified_toolchains: Vec<String> = state
+                .verifier
+                .as_ref()
+                .map(|v| v.supported_toolchains())
+                .unwrap_or_else(|| vec!["0.1.0".to_string()]);
             Ok(format!(
                 "# maraca.dev — Verified Rattle Package Registry\n\
                  Packages: {}\n\
+                 Server-Verified Toolchains: {}\n\
                  Active OSV 1.6.0 Security Advisories: {}\n\
                  Remote MCP: https://maraca.dev/mcp\n\
                  API: https://maraca.dev/api/v1/seeds\n\
                  Advisories API: https://maraca.dev/api/v1/advisories\n\
                  Full guide: https://maraca.dev/llms.txt\n",
                 seeds.len(),
+                verified_toolchains.join(", "),
                 advisories
             ))
         }

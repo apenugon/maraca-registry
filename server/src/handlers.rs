@@ -78,6 +78,11 @@ pub async fn health(State(state): State<S>) -> Response {
         .iter()
         .filter(|s| ClosureVerification::compute(s, &seeds).verified_together)
         .count() as u64;
+    let verified_toolchains: Vec<String> = state
+        .verifier
+        .as_ref()
+        .map(|v| v.supported_toolchains())
+        .unwrap_or_else(|| vec!["0.1.0".to_string()]);
     Json(serde_json::json!({
         "status": "ok",
         "storage": "sqlite",
@@ -93,6 +98,7 @@ pub async fn health(State(state): State<S>) -> Response {
         "total_downloads": total_downloads,
         "total_users": total_users,
         "toolchains": toolchains.len() as u64,
+        "verified_toolchains": verified_toolchains,
     }))
     .into_response()
 }
@@ -1850,6 +1856,15 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
     out.push_str("> - (Object-form `requires` held back until upstream announces release supporting it on rattle-foundation/rattle#723)\n\n");
     out.push_str("> Ecosystem Crater (Neutral):   https://maraca.dev/crater · https://maraca.dev/api/v1/crater (Anthropic Rattle 0.1.0 & Rattle Foundation v0.1.0-preview.4 live prove matrix: 552/600 (92.0%) proved head-to-head, 5,050 AnTT steps, 0 compile errors)\n");
     out.push_str("> Gold Standard Top 50 Stack:   https://maraca.dev/gold · https://maraca.dev/api/v1/gold (curated post-stdlib verified stack with Couplet grades & benchmarks)\n");
+    let verified_toolchains: Vec<String> = state
+        .verifier
+        .as_ref()
+        .map(|v| v.supported_toolchains())
+        .unwrap_or_else(|| vec!["0.1.0".to_string()]);
+    out.push_str(&format!(
+        "> Multi-Toolchain Verification: [{}] (default `0.1.0` Bazel lane; opt-in kernel-isolated `cargo-rattle prove` lane via `[toolchain] rattle = \"0.1.0-preview.4\"` in `maraca.toml` or `rattle_version` in `Rattle.json`)\n",
+        verified_toolchains.join(", ")
+    ));
     out.push_str("> Independent Compiler Rebuilds: https://maraca.dev/toolchains · https://maraca.dev/api/v1/toolchains/rebuilds (byte-for-byte from-source SHA-256 verification of v0.1.0-preview.4)\n");
     out.push_str("> SVG Proof & Score Badges:     https://maraca.dev/badge/<name>.svg?metric=proof|score|downloads|version|couplet|capabilities\n");
     out.push_str("> Sitemap XML:                  https://maraca.dev/sitemap.xml\n");
