@@ -759,6 +759,15 @@ fn count_passed_tests(output: &str) -> u64 {
 
 // ---------- Sandboxed Server-Side Verifier ----------
 
+/// A trusted `rattle-foundation/rattle` (`cargo-rattle`) prebuilt toolchain lane.
+#[derive(Debug, Clone)]
+pub struct CargoRattleToolchain {
+    pub version: String,
+    pub dir: PathBuf,
+    pub compiler_sha256: String,
+    pub antt_core_sha256: String,
+}
+
 pub struct ServerVerifier {
     pub rattle_dir: PathBuf,
     pub bazel_bin: PathBuf,
@@ -766,6 +775,7 @@ pub struct ServerVerifier {
     pub timeout_secs: u64,
     pub compiler_sha256: String,
     pub rattle_version: String,
+    pub cargo_rattle_toolchains: BTreeMap<String, CargoRattleToolchain>,
     semaphore: Arc<Semaphore>,
 }
 
@@ -775,6 +785,16 @@ impl ServerVerifier {
         bazel_bin: PathBuf,
         work_root: PathBuf,
         timeout_secs: u64,
+    ) -> Result<Arc<Self>> {
+        Self::new_with_toolchains(rattle_dir, bazel_bin, work_root, timeout_secs, &[])
+    }
+
+    pub fn new_with_toolchains(
+        rattle_dir: PathBuf,
+        bazel_bin: PathBuf,
+        work_root: PathBuf,
+        timeout_secs: u64,
+        extra_cargo_rattle: &[(String, PathBuf)],
     ) -> Result<Arc<Self>> {
         let rattle_bin = rattle_dir.join("build/rattle");
         if !rattle_bin.is_file() {
@@ -787,6 +807,37 @@ impl ServerVerifier {
             fs::read(&rattle_bin).with_context(|| format!("reading {}", rattle_bin.display()))?;
         let compiler_sha256 = sha256_hex(&bin_bytes);
         fs::create_dir_all(&work_root)?;
+
+        let mut cargo_rattle_toolchains = BTreeMap::new();
+        for (ver, dir) in extra_cargo_rattle {
+            if !is_valid_toolchain_id(ver) {
+                bail!("server verifier: invalid cargo-rattle toolchain version `{ver}`");
+            }
+            let cr_bin = dir.join("cargo-rattle");
+            let r_bin = dir.join("rattle");
+            if !cr_bin.is_file() || !r_bin.is_file() {
+                bail!(
+                    "server verifier: cargo-rattle toolchain `{ver}` missing cargo-rattle or rattle in {}",
+                    dir.display()
+                );
+            }
+            let r_bytes = fs::read(&r_bin)
+                .with_context(|| format!("reading {}", r_bin.display()))?;
+            let tc_sha = sha256_hex(&r_bytes);
+            let antt_core_sha = fs::read(dir.join("antt-core"))
+                .map(|b| sha256_hex(&b))
+                .unwrap_or_default();
+            cargo_rattle_toolchains.insert(
+                ver.clone(),
+                CargoRattleToolchain {
+                    version: ver.clone(),
+                    dir: dir.clone(),
+                    compiler_sha256: tc_sha,
+                    antt_core_sha256: antt_core_sha,
+                },
+            );
+        }
+
         Ok(Arc::new(Self {
             rattle_dir,
             bazel_bin,
@@ -794,8 +845,15 @@ impl ServerVerifier {
             timeout_secs,
             compiler_sha256,
             rattle_version: "0.1.0".to_string(),
+            cargo_rattle_toolchains,
             semaphore: Arc::new(Semaphore::new(1)),
         }))
+    }
+
+    pub fn supported_toolchains(&self) -> Vec<String> {
+        let mut out = vec![self.rattle_version.clone()];
+        out.extend(self.cargo_rattle_toolchains.keys().cloned());
+        out
     }
 
     /// Run sandboxed Bazel + Rattle/AnTT verification on an uploaded seed tarball.
@@ -852,11 +910,39 @@ impl ServerVerifier {
             ));
         }
 
-        // Parse optional safe build flags from Seed.toml (`const_eval`, `o3`, `proved`).
+        // Parse optional safe build flags from Seed.toml (`const_eval`, `o3`, `proved`, `toolchain`).
         let mut build_opts = read_seed_build_opts(&workspace);
         // Only `bin` seeds may opt out of AnTT proofs (`proved = false`).
         if kind != "bin" {
             build_opts.proved = true;
+        }
+
+        // Multi-toolchain dispatch: if the seed explicitly selects a registered
+        // `rattle-foundation/rattle` (`cargo-rattle`) toolchain (e.g. `0.1.0-preview.4`
+        // or future `v0.1.0` GA), verify it in the kernel-isolated `cargo-rattle prove` lane.
+        if let Some(ref tc_ver) = build_opts.toolchain {
+            if tc_ver != &self.rattle_version {
+                let Some(tc) = self.cargo_rattle_toolchains.get(tc_ver) else {
+                    return Err(ValidationError::new(format!(
+                        "unsupported verifier toolchain `{}` (supported: {})",
+                        tc_ver,
+                        self.supported_toolchains().join(", ")
+                    )));
+                };
+                return self
+                    .verify_publish_cargo_rattle(
+                        tc,
+                        name,
+                        version,
+                        kind,
+                        deps,
+                        tarball,
+                        &workspace,
+                        &build_opts,
+                        &guard_rep,
+                    )
+                    .await;
+            }
         }
 
         // Resolve transitive dependencies (runtime + [dev-dependencies]) strictly from the registry's own verified seeds.
@@ -1140,6 +1226,230 @@ impl ServerVerifier {
             couplet_draft: couplet_draft_total,
             couplet_findings_json: couplet_rep.findings_json(),
             rattle_guard_version: guard_rep.version,
+            rattle_guard_blocking: guard_rep.blocking_findings.len() as u64,
+            oracle_suite: String::new(),
+            oracle_cases_passed: 0,
+            oracle_cases_total: 0,
+            proof_tier,
+            proof_tier_label,
+        })
+    }
+
+    /// Sandboxed `cargo-rattle prove` verification lane for `rattle-foundation/rattle`
+    /// toolchains (`0.1.0-preview.4`, upcoming `v0.1.0` GA, etc.).
+    /// Runs under Linux `unshare -rn` (empty network namespace) + `--offline` +
+    /// strict workspace audit (no `build.rs`, no `rattle-toolchain.toml`, no URL/git/escaping deps).
+    #[allow(clippy::too_many_arguments)]
+    async fn verify_publish_cargo_rattle(
+        &self,
+        tc: &CargoRattleToolchain,
+        name: &str,
+        version: &str,
+        kind: &str,
+        deps: &[Dependency],
+        tarball: &[u8],
+        workspace: &Path,
+        build_opts: &SeedBuildOpts,
+        guard_rep: &crate::rattle_guard::RattleGuardReport,
+    ) -> std::result::Result<Verification, ValidationError> {
+        if kind == "root" {
+            return Err(ValidationError::new(
+                "AnTT `root` proof libraries are currently verified on the default 0.1.0 Bazel lane",
+            ));
+        }
+        if !build_opts.proved {
+            return Err(ValidationError::new(
+                "unproved builds are not accepted on the cargo-rattle verification lane",
+            ));
+        }
+
+        // Strict workspace security audit before invoking `cargo-rattle`.
+        validate_safe_cargo_rattle_workspace(workspace)?;
+
+        // Server-side static Rattle + AnTT anti-gaming audit (identical to default lane).
+        let mut audit = ServerAudit::default();
+        audit_dir_recursive(workspace, workspace, &mut audit);
+        if audit.proof_holes > 0 {
+            return Err(ValidationError::new(format!(
+                "verification rejected: {} proof hole(s) (`?`) found in .antt files",
+                audit.proof_holes
+            )));
+        }
+        if audit.unproved_modules > 0 {
+            return Err(ValidationError::new(format!(
+                "verification rejected: {} unproved module(s) found",
+                audit.unproved_modules
+            )));
+        }
+        if audit.unproved_fns > 0 {
+            return Err(ValidationError::new(format!(
+                "verification rejected: {} `#[unproved]` annotation(s) found in Rattle source (not allowed in proved libraries)",
+                audit.unproved_fns
+            )));
+        }
+        if audit.axioms > 0 {
+            return Err(ValidationError::new(format!(
+                "verification rejected: {} axiom/trust declaration(s) found (zero axioms required for proved packages)",
+                audit.axioms
+            )));
+        }
+        if audit.vacuous_preconditions > 0 {
+            return Err(ValidationError::new(format!(
+                "verification rejected: {} public function(s) have unsatisfiable/vacuous `requires` preconditions",
+                audit.vacuous_preconditions
+            )));
+        }
+
+        let effective_crate_name = build_opts
+            .crate_name
+            .as_deref()
+            .unwrap_or(name)
+            .to_string();
+
+        // Ensure `Rattle.json` exists (synthesizing a clean single-crate manifest when absent).
+        let manifest_path = workspace.join("Rattle.json");
+        if !manifest_path.is_file() {
+            if deps.iter().any(|d| !d.optional) {
+                return Err(ValidationError::new(
+                    "cargo-rattle lane requires dependencies to be declared as local vendored crates in Rattle.json",
+                ));
+            }
+            let crate_deps: Vec<&str> = if build_opts.no_std {
+                vec![]
+            } else {
+                vec!["std"]
+            };
+            let manifest = serde_json::json!({
+                "name": name,
+                "version": version,
+                "crates": {
+                    effective_crate_name: {
+                        "path": ".",
+                        "deps": crate_deps,
+                    }
+                }
+            });
+            fs::write(
+                &manifest_path,
+                serde_json::to_string_pretty(&manifest).unwrap_or_default(),
+            )
+            .map_err(|e| ValidationError::new(format!("writing Rattle.json failed: {e}")))?;
+        }
+
+        let isolated_home = self.work_root.join("cargo-rattle-home");
+        let target_dir = self.work_root.join("cargo-rattle-target");
+        let _ = fs::remove_dir_all(&isolated_home);
+        let _ = fs::remove_dir_all(&target_dir);
+        fs::create_dir_all(&isolated_home)
+            .map_err(|e| ValidationError::new(format!("creating isolated HOME failed: {e}")))?;
+        fs::create_dir_all(&target_dir)
+            .map_err(|e| ValidationError::new(format!("creating target dir failed: {e}")))?;
+
+        let cr_bin = tc.dir.join("cargo-rattle");
+        let safe_path = format!(
+            "{}:/usr/bin:/bin:/run/current-system/sw/bin",
+            tc.dir.display()
+        );
+        let mut cmd = TokioCommand::new("unshare");
+        cmd.arg("-rn")
+            .arg(&cr_bin)
+            .arg("prove")
+            .arg("--compiler")
+            .arg(&tc.dir)
+            .arg("--offline")
+            .arg("--no-values")
+            .arg("--no-unfold")
+            .arg("--no-cache")
+            .arg("-j")
+            .arg("4")
+            .arg("--target-dir")
+            .arg(&target_dir)
+            .env_clear()
+            .env("PATH", &safe_path)
+            .env("HOME", &isolated_home)
+            .env("LC_ALL", "C.UTF-8")
+            .env("LANG", "C.UTF-8")
+            .current_dir(workspace)
+            .kill_on_drop(true);
+
+        if kind == "lib" {
+            cmd.arg("--lib");
+        }
+        if !build_opts.crate_features.is_empty() {
+            cmd.arg("-F").arg(build_opts.crate_features.join(","));
+        }
+
+        let output_res =
+            tokio::time::timeout(Duration::from_secs(self.timeout_secs), cmd.output()).await;
+        let output = match output_res {
+            Ok(Ok(o)) => o,
+            Ok(Err(e)) => {
+                return Err(ValidationError::new(format!(
+                    "server verifier failed to spawn unshare/cargo-rattle: {e}"
+                )));
+            }
+            Err(_) => {
+                return Err(ValidationError::new(format!(
+                    "server-side cargo-rattle verification timed out after {}s",
+                    self.timeout_secs
+                )));
+            }
+        };
+
+        let mut merged = String::from_utf8_lossy(&output.stdout).to_string();
+        merged.push_str(&String::from_utf8_lossy(&output.stderr));
+
+        if !output.status.success() || !merged.contains("Proved `") {
+            let tail: Vec<&str> = merged.lines().rev().take(35).collect();
+            let detail = tail.into_iter().rev().collect::<Vec<_>>().join("\n");
+            return Err(ValidationError::with_details(
+                format!(
+                    "server-side Rattle proof verification failed on toolchain `{}`",
+                    tc.version
+                ),
+                detail,
+            ));
+        }
+
+        let now = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+        let (mut proof_tier, mut proof_tier_label) =
+            crate::spec_strength::compute_tarball_proof_tier(
+                kind, tarball, true, 0, 0, 0, 0,
+            );
+        if proof_tier == "full_spec" && !guard_rep.blocking_findings.is_empty() {
+            proof_tier = "partial_spec".to_string();
+            proof_tier_label = "Partial (Bounds & Safety)".to_string();
+        }
+
+        Ok(Verification {
+            proved: true,
+            axioms: audit.axioms,
+            unproved_modules: audit.unproved_modules,
+            proof_holes: audit.proof_holes,
+            spec_files: audit.spec_files,
+            proof_files: audit.proof_files,
+            tests_passed: 0,
+            rattle_version: tc.version.clone(),
+            compiler_sha256: tc.compiler_sha256.clone(),
+            verified_at: now,
+            unsafe_blocks: audit.unsafe_blocks,
+            extern_fns: audit.extern_fns,
+            unconfined_fns: audit.unconfined_fns,
+            unproved_fns: audit.unproved_fns,
+            vacuous_preconditions: audit.vacuous_preconditions,
+            core_kernel_verified: false,
+            antt_core_sha256: tc.antt_core_sha256.clone(),
+            mutation_tested: 0,
+            mutation_killed: 0,
+            mutation_survived: 0,
+            couplet_version: String::new(),
+            couplet_checked_fns: 0,
+            couplet_one_liners: 0,
+            couplet_couplets: 0,
+            couplet_impossible: 0,
+            couplet_draft: 0,
+            couplet_findings_json: String::new(),
+            rattle_guard_version: guard_rep.version.clone(),
             rattle_guard_blocking: guard_rep.blocking_findings.len() as u64,
             oracle_suite: String::new(),
             oracle_cases_passed: 0,
@@ -1448,6 +1758,9 @@ pub struct SeedBuildOpts {
     pub unproved_tests: Vec<String>,
     /// Optional Cargo-style `[dev-dependencies]` mapped to Bazel `test_deps = [...]`.
     pub dev_dependencies: Vec<Dependency>,
+    /// Optional explicit Rattle toolchain version (e.g. `"0.1.0-preview.4"`).
+    /// When `None` or `"0.1.0"`, uses the default Bazel `0.1.0` verification lane.
+    pub toolchain: Option<String>,
 }
 
 impl Default for SeedBuildOpts {
@@ -1463,8 +1776,130 @@ impl Default for SeedBuildOpts {
             crate_edition: None,
             unproved_tests: Vec::new(),
             dev_dependencies: Vec::new(),
+            toolchain: None,
         }
     }
+}
+
+pub(crate) fn is_valid_toolchain_id(s: &str) -> bool {
+    if s.is_empty() || s.len() > 48 {
+        return false;
+    }
+    let mut chars = s.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    if !first.is_ascii_alphanumeric() {
+        return false;
+    }
+    chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+        && !s.contains("..")
+}
+
+fn is_safe_rel_workspace_path(p: &str) -> bool {
+    let trimmed = p.trim();
+    if trimmed.is_empty() || trimmed.len() > 160 {
+        return false;
+    }
+    if trimmed.starts_with('/') || trimmed.contains('\\') || trimmed.contains(':') {
+        return false;
+    }
+    !trimmed.split('/').any(|seg| seg == "..")
+}
+
+/// Reject dangerous `cargo-rattle` workspace inputs before invoking `cargo-rattle prove`:
+/// - `build.rs` or `rattle-toolchain.toml` anywhere in the tarball
+/// - `Rattle.json` `"build"` scripts, `"url"`/`"git"` dependency fetches, or escaping paths (`..`, absolute)
+pub(crate) fn validate_safe_cargo_rattle_workspace(
+    workspace: &Path,
+) -> std::result::Result<(), ValidationError> {
+    fn scan_files(dir: &Path) -> std::result::Result<(), ValidationError> {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return Ok(());
+        };
+        for entry in entries.flatten() {
+            let p = entry.path();
+            let fname = entry.file_name().to_string_lossy().to_string();
+            if fname.eq_ignore_ascii_case("build.rs") {
+                return Err(ValidationError::new(
+                    "cargo-rattle lane rejects packages containing `build.rs` build scripts",
+                ));
+            }
+            if fname.eq_ignore_ascii_case("rattle-toolchain.toml") {
+                return Err(ValidationError::new(
+                    "cargo-rattle lane rejects `rattle-toolchain.toml` overrides (specify toolchain in maraca.toml or Rattle.json)",
+                ));
+            }
+            if p.is_dir() && fname != ".git" && fname != "target" {
+                scan_files(&p)?;
+            }
+        }
+        Ok(())
+    }
+    scan_files(workspace)?;
+
+    let manifest_path = workspace.join("Rattle.json");
+    if manifest_path.is_file() {
+        let raw = fs::read_to_string(&manifest_path)
+            .map_err(|e| ValidationError::new(format!("reading Rattle.json failed: {e}")))?;
+        let val: serde_json::Value = serde_json::from_str(&raw)
+            .map_err(|e| ValidationError::new(format!("invalid Rattle.json: {e}")))?;
+        if let Some(obj) = val.as_object() {
+            if let Some(b) = obj.get("build") {
+                if b != &serde_json::Value::Bool(false) && !b.is_null() {
+                    return Err(ValidationError::new(
+                        "cargo-rattle lane rejects `Rattle.json` with a `build` script",
+                    ));
+                }
+            }
+            if let Some(crates) = obj.get("crates").and_then(|v| v.as_object()) {
+                for (cname, cval) in crates {
+                    let path_opt = match cval {
+                        serde_json::Value::String(s) => Some(s.as_str()),
+                        serde_json::Value::Object(m) => {
+                            if let Some(b) = m.get("build") {
+                                if b != &serde_json::Value::Bool(false) && !b.is_null() {
+                                    return Err(ValidationError::new(format!(
+                                        "cargo-rattle lane rejects crate `{cname}` with a `build` script"
+                                    )));
+                                }
+                            }
+                            m.get("path").and_then(|v| v.as_str())
+                        }
+                        _ => None,
+                    };
+                    if let Some(cp) = path_opt {
+                        if !is_safe_rel_workspace_path(cp) {
+                            return Err(ValidationError::new(format!(
+                                "cargo-rattle lane rejects unsafe crate path `{cp}` for `{cname}`"
+                            )));
+                        }
+                    }
+                }
+            }
+            for dep_key in ["dependencies", "dev-dependencies", "dev_dependencies"] {
+                if let Some(dmap) = obj.get(dep_key).and_then(|v| v.as_object()) {
+                    for (dname, dval) in dmap {
+                        if let Some(dm) = dval.as_object() {
+                            if dm.contains_key("url") || dm.contains_key("git") {
+                                return Err(ValidationError::new(format!(
+                                    "cargo-rattle lane rejects external `url`/`git` dependency `{dname}` (offline verification only)"
+                                )));
+                            }
+                            if let Some(dp) = dm.get("path").and_then(|v| v.as_str()) {
+                                if !is_safe_rel_workspace_path(dp) {
+                                    return Err(ValidationError::new(format!(
+                                        "cargo-rattle lane rejects unsafe dependency path `{dp}` for `{dname}`"
+                                    )));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 fn is_valid_crate_ident(s: &str) -> bool {
@@ -1595,6 +2030,16 @@ pub fn read_seed_build_opts(dir: &Path) -> SeedBuildOpts {
         Err(_) => {
             if let Ok(rj_text) = fs::read_to_string(dir.join("Rattle.json")) {
                 if let Ok(val) = serde_json::from_str::<serde_json::Value>(&rj_text) {
+                    if let Some(tc) = val
+                        .get("rattle_version")
+                        .or_else(|| val.get("toolchain"))
+                        .and_then(|v| v.as_str())
+                    {
+                        let clean = tc.trim().trim_start_matches('v');
+                        if is_valid_toolchain_id(clean) {
+                            opts.toolchain = Some(clean.to_string());
+                        }
+                    }
                     if let Some(root) = extract_root_from_rattle_json(&rj_text) {
                         opts.root = Some(root);
                     }
@@ -1754,6 +2199,15 @@ pub fn read_seed_build_opts(dir: &Path) -> SeedBuildOpts {
                         pending_array_buf = raw_val.to_string();
                     } else {
                         opts.unproved_tests = parse_ident_list(raw_val);
+                    }
+                }
+                ("rattle", raw_val) | ("toolchain", raw_val) => {
+                    let unquoted = raw_val
+                        .trim_matches('"')
+                        .trim_matches('\'')
+                        .trim_start_matches('v');
+                    if is_valid_toolchain_id(unquoted) {
+                        opts.toolchain = Some(unquoted.to_string());
                     }
                 }
                 _ => {}
@@ -2110,6 +2564,131 @@ axiom real_cheat : Nat
         assert!(ropts.root.is_none());
         assert!(!ropts.no_std);
         assert!(is_root_seed_dir(root_dir.path()));
+    }
+
+    #[test]
+    fn toolchain_parsing_and_cargo_rattle_workspace_security() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join("maraca.toml"),
+            "[seed]\nname = \"demo\"\nversion = \"0.1.0\"\n\n[toolchain]\nrattle = \"v0.1.0-preview.4\"\n",
+        )
+        .unwrap();
+        let opts = read_seed_build_opts(dir.path());
+        assert_eq!(opts.toolchain.as_deref(), Some("0.1.0-preview.4"));
+
+        // Reject invalid toolchain IDs
+        fs::write(
+            dir.path().join("maraca.toml"),
+            "[toolchain]\nrattle = \"../evil\"\n",
+        )
+        .unwrap();
+        assert_eq!(read_seed_build_opts(dir.path()).toolchain, None);
+
+        // Clean vendored multi-crate Rattle.json (like clamp) passes
+        let safe = tempfile::tempdir().unwrap();
+        fs::write(
+            safe.path().join("Rattle.json"),
+            r#"{"name":"clamp","version":"0.1.2","rattle_version":"0.1.0-preview.4","crates":{"common":{"path":"vendor/common","deps":["std"]},"clamp":{"path":".","deps":["common","std"]}}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            read_seed_build_opts(safe.path()).toolchain.as_deref(),
+            Some("0.1.0-preview.4")
+        );
+        validate_safe_cargo_rattle_workspace(safe.path()).unwrap();
+
+        // Reject build.rs
+        let bad_build = tempfile::tempdir().unwrap();
+        fs::write(bad_build.path().join("build.rs"), "fn main() {}").unwrap();
+        assert!(validate_safe_cargo_rattle_workspace(bad_build.path()).is_err());
+
+        // Reject rattle-toolchain.toml
+        let bad_tc = tempfile::tempdir().unwrap();
+        fs::write(bad_tc.path().join("rattle-toolchain.toml"), "channel = \"x\"").unwrap();
+        assert!(validate_safe_cargo_rattle_workspace(bad_tc.path()).is_err());
+
+        // Reject URL dep and path traversal in Rattle.json
+        let bad_url = tempfile::tempdir().unwrap();
+        fs::write(
+            bad_url.path().join("Rattle.json"),
+            r#"{"name":"x","version":"0.1.0","dependencies":{"foo":{"url":"https://evil.example/foo.zip"}}}"#,
+        )
+        .unwrap();
+        assert!(validate_safe_cargo_rattle_workspace(bad_url.path()).is_err());
+
+        let bad_path = tempfile::tempdir().unwrap();
+        fs::write(
+            bad_path.path().join("Rattle.json"),
+            r#"{"name":"x","version":"0.1.0","crates":{"x":{"path":"../escape","deps":["std"]}}}"#,
+        )
+        .unwrap();
+        assert!(validate_safe_cargo_rattle_workspace(bad_path.path()).is_err());
+    }
+
+    #[tokio::test]
+    async fn cargo_rattle_preview4_lane_proves_tarball_offline() {
+        let rattle_dir = PathBuf::from("/home/akul/.maraca/toolchains/rattle-0.1.0-x86_64-linux");
+        let preview4_dir = PathBuf::from(
+            "/home/akul/.maraca/toolchains/rattle-0.1.0-preview.4-x86_64-linux/rattle-x86_64-linux",
+        );
+        if !rattle_dir.join("build/rattle").is_file() || !preview4_dir.join("cargo-rattle").is_file() {
+            return;
+        }
+        let work = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let storage = Storage::new(data.path().to_path_buf());
+        storage.load().await.unwrap();
+
+        let verifier = ServerVerifier::new_with_toolchains(
+            rattle_dir,
+            PathBuf::from("bazel"),
+            work.path().to_path_buf(),
+            60,
+            &[("0.1.0-preview.4".to_string(), preview4_dir)],
+        )
+        .unwrap();
+
+        let mut tar_buf = Vec::new();
+        {
+            let enc = flate2::write::GzEncoder::new(&mut tar_buf, flate2::Compression::default());
+            let mut builder = tar::Builder::new(enc);
+            let files: &[(&str, &str)] = &[
+                (
+                    "maraca.toml",
+                    "[seed]\nname = \"cr_lane_unit\"\nversion = \"0.1.0\"\n\n[toolchain]\nrattle = \"0.1.0-preview.4\"\n",
+                ),
+                (
+                    "src/lib.rt",
+                    "pub fn double_small(x: u32) -> u32\nrequires { x < 1000 }\nensures { result ≡ x + x }\n{\n    x + x\n}\n",
+                ),
+                (
+                    "proofs/Lib.antt",
+                    "pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic\n",
+                ),
+            ];
+            for (path, body) in files {
+                let bytes = body.as_bytes();
+                let mut hdr = tar::Header::new_gnu();
+                hdr.set_size(bytes.len() as u64);
+                hdr.set_mode(0o644);
+                hdr.set_cksum();
+                builder.append_data(&mut hdr, path, bytes).unwrap();
+            }
+            builder.into_inner().unwrap().finish().unwrap();
+        }
+
+        let ver = verifier
+            .verify_publish(&storage, "cr_lane_unit", "0.1.0", "lib", &[], &tar_buf)
+            .await
+            .expect("preview.4 cargo-rattle lane should prove valid tarball");
+        assert!(ver.proved);
+        assert_eq!(ver.rattle_version, "0.1.0-preview.4");
+        assert_eq!(ver.axioms, 0);
+        assert_eq!(ver.proof_holes, 0);
+        assert_eq!(ver.proof_tier, "full_spec");
+        assert!(!ver.compiler_sha256.is_empty());
+        assert_ne!(ver.compiler_sha256, verifier.compiler_sha256);
     }
 }
 

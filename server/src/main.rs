@@ -37,6 +37,10 @@ pub struct Cli {
     /// Hard wall-clock timeout in seconds for each server-side seed verification.
     #[arg(long, default_value_t = 120)]
     pub verify_timeout_secs: u64,
+    /// Optional extra `cargo-rattle` verification toolchain(s) in `VERSION=DIR` format
+    /// (e.g. `0.1.0-preview.4=/path/to/rattle-x86_64-linux`). Repeatable.
+    #[arg(long = "cargo-rattle-toolchain")]
+    pub cargo_rattle_toolchains: Vec<String>,
 }
 
 #[tokio::main]
@@ -48,15 +52,26 @@ async fn main() -> anyhow::Result<()> {
     let verifier = match &cli.rattle_dir {
         Some(rattle_dir) => {
             let work_root = PathBuf::from(&cli.data_dir).join("verifier-sandbox");
-            let v = ServerVerifier::new(
+            let mut extra_tcs: Vec<(String, PathBuf)> = Vec::new();
+            for spec in &cli.cargo_rattle_toolchains {
+                let Some((ver, dir)) = spec.split_once('=') else {
+                    anyhow::bail!(
+                        "invalid --cargo-rattle-toolchain `{spec}` (expected VERSION=DIR)"
+                    );
+                };
+                extra_tcs.push((ver.trim().to_string(), PathBuf::from(dir.trim())));
+            }
+            let v = ServerVerifier::new_with_toolchains(
                 rattle_dir.clone(),
                 cli.bazel_bin.clone(),
                 work_root,
                 cli.verify_timeout_secs,
+                &extra_tcs,
             )?;
             println!(
-                "maraca-registry: sandboxed server-side verifier enabled (rattle={}, timeout={}s)",
+                "maraca-registry: sandboxed server-side verifier enabled (rattle={}, toolchains=[{}], timeout={}s)",
                 v.compiler_sha256.chars().take(12).collect::<String>(),
+                v.supported_toolchains().join(", "),
                 v.timeout_secs
             );
             Some(v)

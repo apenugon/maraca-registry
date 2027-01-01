@@ -2209,12 +2209,15 @@ async fn advisory_crud_auth_and_osv_shape() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{}", json);
+    let year = chrono::Utc::now().format("%Y");
+    let expected_first = format!("MARACA-{year}-0001");
+    let expected_second = format!("MARACA-{year}-0002");
     let advisory_id = json["advisory"]["id"].as_str().unwrap().to_string();
     assert!(
-        advisory_id.starts_with("MARACA-") && advisory_id.len() == "MARACA-2026-0001".len(),
+        advisory_id.starts_with("MARACA-") && advisory_id.len() == expected_first.len(),
         "unexpected id: {advisory_id}"
     );
-    assert_eq!(advisory_id, "MARACA-2026-0001");
+    assert_eq!(advisory_id, expected_first);
     assert_eq!(json["advisory"]["status"], "active");
     assert_eq!(json["advisory"]["published_by"], "admin");
     assert_eq!(json["advisory"]["seed_name"], "advisory_lib");
@@ -2235,7 +2238,7 @@ async fn advisory_crud_auth_and_osv_shape() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED);
-    assert_eq!(json["advisory"]["id"], "MARACA-2026-0002");
+    assert_eq!(json["advisory"]["id"], expected_second);
 
     // --- non-owner user POST for the official seed -> 403 ---
     let bob = register_session(app.clone(), "bob").await;
@@ -2371,7 +2374,7 @@ async fn advisory_crud_auth_and_osv_shape() {
     // Withdrawn advisory is hidden by default, visible with include_withdrawn=true.
     let (_, json) = get_json(app.clone(), "/api/v1/seeds/advisory_lib/advisories").await;
     assert_eq!(json["advisories"].as_array().unwrap().len(), 1);
-    assert_eq!(json["advisories"][0]["id"], "MARACA-2026-0002");
+    assert_eq!(json["advisories"][0]["id"], expected_second);
 
     let (_, json) = get_json(
         app.clone(),
