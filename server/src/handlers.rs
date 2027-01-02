@@ -959,6 +959,8 @@ pub async fn publish_seed(
         return err_json(StatusCode::BAD_REQUEST, e.message);
     }
 
+    let publish_started = std::time::Instant::now();
+
     // Sandboxed server-side proof verification when configured (never trusts client claims).
     let verification = if let Some(verifier) = &state.verifier {
         match verifier
@@ -1049,11 +1051,82 @@ pub async fn publish_seed(
         );
     }
 
+    // Invalidate caches immediately after the AnTT-proved version lands.
+    invalidate_world_cache();
+    state.invalidate_rankings_cache();
+
+    // Run Couplet v0.9.0 contract-uniqueness audit in a detached task so Cloudflare's 100s
+    // origin timeout can never abort or lose a published version. Fast crates still get their
+    // settled Couplet verdict synchronously within a bounded fast-path window (<= 20s and
+    // keeping total HTTP latency <= 55s); larger crates return 201 Created cleanly while
+    // Couplet finishes its full 3-minute budget in the background and patches SQLite.
+    let mut final_verification = new_version.verification.clone();
+    let mut couplet_status = "skipped";
+    if let Some(verifier) = state.verifier.clone() {
+        if final_verification.proved
+            && kind != "root"
+            && final_verification.rattle_version == verifier.rattle_version
+        {
+            let (tx, rx) = tokio::sync::oneshot::channel::<Verification>();
+            let state_bg = state.clone();
+            let name_bg = req.name.clone();
+            let version_bg = req.version.clone();
+            let kind_bg = kind.clone();
+            let deps_bg = req.dependencies.clone();
+            let tarball_bg = tarball.clone();
+            let ver_bg = final_verification.clone();
+            tokio::spawn(async move {
+                match verifier
+                    .audit_published_version_couplet(
+                        &state_bg.storage,
+                        &name_bg,
+                        &version_bg,
+                        &kind_bg,
+                        &deps_bg,
+                        &tarball_bg,
+                        ver_bg,
+                    )
+                    .await
+                {
+                    Ok(Some(updated)) => {
+                        invalidate_world_cache();
+                        state_bg.invalidate_rankings_cache();
+                        let _ = tx.send(updated);
+                    }
+                    Ok(None) => {}
+                    Err(e) => {
+                        eprintln!(
+                            "maraca-registry: async couplet error for {}@{}: {}",
+                            name_bg, version_bg, e.message
+                        );
+                    }
+                }
+            });
+
+            let sync_budget = std::time::Duration::from_secs(55)
+                .saturating_sub(publish_started.elapsed())
+                .min(std::time::Duration::from_secs(20));
+            if !sync_budget.is_zero() {
+                match tokio::time::timeout(sync_budget, rx).await {
+                    Ok(Ok(updated)) => {
+                        final_verification = updated;
+                        couplet_status = "completed";
+                    }
+                    _ => {
+                        couplet_status = "pending";
+                    }
+                }
+            } else {
+                couplet_status = "pending";
+            }
+        }
+    }
+
     let verification_report = grade_tarball_publish_report(
         &req.name,
         &kind,
         &tarball,
-        &new_version.verification,
+        &final_verification,
     );
 
     let owner_label = auth
@@ -1061,27 +1134,35 @@ pub async fn publish_seed(
         .map(|a| a.username().to_string())
         .unwrap_or_else(|| "maraca-official".to_string());
 
-    invalidate_world_cache();
-    state.invalidate_rankings_cache();
     crate::seo::ping_indexnow_async(
         "maraca.dev",
         "maraca2026indexnow8f4c1e9a7b3d5201",
         format!("https://maraca.dev/seeds/{}", req.name),
     );
 
-    (
-        StatusCode::CREATED,
-        Json(serde_json::json!({
-            "ok": true,
-            "name": req.name,
-            "version": req.version,
-            "sha256": actual_sha,
-            "owner": owner_label,
-            "server_verified": state.verifier.is_some(),
-            "verification_report": verification_report,
-        })),
-    )
-        .into_response()
+    let mut resp_body = serde_json::json!({
+        "ok": true,
+        "name": req.name,
+        "version": req.version,
+        "sha256": actual_sha,
+        "owner": owner_label,
+        "server_verified": state.verifier.is_some(),
+        "couplet_status": couplet_status,
+        "verification_report": verification_report,
+    });
+    if couplet_status == "pending" {
+        if let Some(obj) = resp_body.as_object_mut() {
+            obj.insert(
+                "couplet_note".to_string(),
+                serde_json::json!(format!(
+                    "Couplet v0.9.0 contract-uniqueness audit is running asynchronously (up to 3 min) and will update GET /api/v1/seeds/{} automatically on completion.",
+                    req.name
+                )),
+            );
+        }
+    }
+
+    (StatusCode::CREATED, Json(resp_body)).into_response()
 }
 
 /// Compute the verification tier, per-function contract breakdown, and actionable

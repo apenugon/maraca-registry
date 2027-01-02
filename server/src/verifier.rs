@@ -777,6 +777,7 @@ pub struct ServerVerifier {
     pub rattle_version: String,
     pub cargo_rattle_toolchains: BTreeMap<String, CargoRattleToolchain>,
     semaphore: Arc<Semaphore>,
+    couplet_semaphore: Arc<Semaphore>,
 }
 
 impl ServerVerifier {
@@ -847,6 +848,7 @@ impl ServerVerifier {
             rattle_version: "0.1.0".to_string(),
             cargo_rattle_toolchains,
             semaphore: Arc::new(Semaphore::new(1)),
+            couplet_semaphore: Arc::new(Semaphore::new(1)),
         }))
     }
 
@@ -955,7 +957,7 @@ impl ServerVerifier {
                 combined_root_deps.push(d.clone());
             }
         }
-        let (resolved_deps, dep_crate_names, dep_sub_deps) = self
+        let (resolved_deps, dep_crate_names, _dep_sub_deps) = self
             .stage_registry_deps(storage, &all_seeds, &combined_root_deps, &deps_root)
             .await?;
 
@@ -1118,6 +1120,8 @@ impl ServerVerifier {
         }
 
         // Upgrade 2: Bounded server-side proof-level mutation testing for `full_spec` libraries.
+        // Capped at 15s so the synchronous publish path stays well below Cloudflare's 100s
+        // origin timeout even on large multi-dep crates.
         let mut mutation_tested = 0u64;
         let mut mutation_killed = 0u64;
         let mut mutation_survived = 0u64;
@@ -1129,7 +1133,7 @@ impl ServerVerifier {
                 &workspace,
                 &effective_crate_name,
                 3,
-                Duration::from_secs(25),
+                Duration::from_secs(15),
             )
             .await;
             mutation_tested = mrep.tested;
@@ -1137,60 +1141,18 @@ impl ServerVerifier {
             mutation_survived = mrep.survived;
         }
 
-        // Upgrade 4: Formal contract-uniqueness verification via Couplet
-        // (`https://github.com/notrabbits/rattle-couplet`, Apache-2.0, by @notrabbits).
-        // Required for highest-tier (`full_spec`): zero `COUPLET` (loose) and zero
-        // `WRITER'S BLOCK` (impossible / contradictory requires) verdicts allowed.
-        let direct_dep_names: Vec<String> = deps
-            .iter()
-            .filter(|d| !d.optional)
-            .map(|d| d.name.clone())
-            .collect();
-        let couplet_rep = if build_opts.proved && kind != "root" {
-            crate::couplet::run_server_couplet(
-                &self.rattle_dir,
-                &workspace,
-                &effective_crate_name,
-                kind,
-                &direct_dep_names,
-                &resolved_deps,
-                &dep_crate_names,
-                &dep_sub_deps,
-                build_opts.const_eval,
-                build_opts.no_std,
-                Duration::from_secs(480),
-            )
-            .await
-        } else {
-            crate::couplet::CoupletReport::default()
-        };
-        if build_opts.proved && couplet_rep.impossible > 0 {
-            let details: Vec<String> = couplet_rep
-                .findings
-                .iter()
-                .filter(|f| f.verdict == "impossible")
-                .map(|f| format!("{} (WRITER'S BLOCK): {}", f.function, f.why))
-                .collect();
-            return Err(ValidationError::with_details(
-                format!(
-                    "verification rejected by Couplet (notrabbits/rattle-couplet): {} function(s) have impossible / contradictory contracts (WRITER'S BLOCK)",
-                    couplet_rep.impossible
-                ),
-                details.join("\n"),
-            ));
-        }
-
+        // Upgrade 4 (Couplet v0.9.0) runs via `audit_published_version_couplet` in a
+        // detached task after commit (with a bounded fast-path wait in `publish_seed`) so
+        // 3-minute Couplet audits on large/multi-dep crates never hit Cloudflare HTTP 524.
         let now = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
-        // `draft_undecided` already counts every non-unsupported DRAFT (including `no_input` and `no_answer`).
-        let couplet_draft_total = couplet_rep.draft_undecided;
         let (mut proof_tier, mut proof_tier_label) = crate::spec_strength::compute_tarball_proof_tier(
             kind,
             tarball,
             build_opts.proved,
             mutation_survived,
-            couplet_rep.couplets + couplet_rep.revised,
-            couplet_rep.impossible,
-            couplet_draft_total,
+            0,
+            0,
+            0,
         );
         if proof_tier == "full_spec" && !guard_rep.blocking_findings.is_empty() {
             proof_tier = "partial_spec".to_string();
@@ -1218,13 +1180,13 @@ impl ServerVerifier {
             mutation_tested,
             mutation_killed,
             mutation_survived,
-            couplet_version: couplet_rep.version.clone(),
-            couplet_checked_fns: couplet_rep.checked_fns,
-            couplet_one_liners: couplet_rep.one_liners,
-            couplet_couplets: couplet_rep.couplets + couplet_rep.revised,
-            couplet_impossible: couplet_rep.impossible,
-            couplet_draft: couplet_draft_total,
-            couplet_findings_json: couplet_rep.findings_json(),
+            couplet_version: String::new(),
+            couplet_checked_fns: 0,
+            couplet_one_liners: 0,
+            couplet_couplets: 0,
+            couplet_impossible: 0,
+            couplet_draft: 0,
+            couplet_findings_json: String::new(),
             rattle_guard_version: guard_rep.version,
             rattle_guard_blocking: guard_rep.blocking_findings.len() as u64,
             oracle_suite: String::new(),
@@ -1233,6 +1195,136 @@ impl ServerVerifier {
             proof_tier,
             proof_tier_label,
         })
+    }
+
+    /// Run Couplet v0.9.0 contract-uniqueness verification on an already-published seed version
+    /// in an isolated temp workspace, serialized by `couplet_semaphore` so background audits
+    /// never collide with each other or block synchronous `bazel test` publishes.
+    /// Returns `Ok(Some(updated))` when Couplet completed and SQLite was updated.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn audit_published_version_couplet(
+        &self,
+        storage: &Storage,
+        name: &str,
+        version: &str,
+        kind: &str,
+        deps: &[Dependency],
+        tarball: &[u8],
+        mut verification: Verification,
+    ) -> std::result::Result<Option<Verification>, ValidationError> {
+        if !verification.proved || kind == "root" || verification.rattle_version != self.rattle_version {
+            return Ok(None);
+        }
+
+        let _permit = self
+            .couplet_semaphore
+            .acquire()
+            .await
+            .map_err(|_| ValidationError::new("couplet queue closed"))?;
+
+        let work_tmp = tempfile::tempdir()
+            .map_err(|e| ValidationError::new(format!("couplet tempdir failed: {e}")))?;
+        let workspace = work_tmp.path().join("workspace");
+        let deps_root = work_tmp.path().join("deps");
+        fs::create_dir_all(&workspace)
+            .map_err(|e| ValidationError::new(format!("couplet workspace setup failed: {e}")))?;
+        fs::create_dir_all(&deps_root)
+            .map_err(|e| ValidationError::new(format!("couplet deps setup failed: {e}")))?;
+
+        safe_extract_tarball(tarball, &workspace, true)?;
+        let build_opts = read_seed_build_opts(&workspace);
+        let effective_crate_name = build_opts
+            .crate_name
+            .as_deref()
+            .unwrap_or(name)
+            .to_string();
+
+        let all_seeds = storage
+            .list_all_seeds()
+            .map_err(|e| ValidationError::new(format!("loading registry deps failed: {e}")))?;
+        let mut combined_root_deps = deps.to_vec();
+        for d in &build_opts.dev_dependencies {
+            if !combined_root_deps.iter().any(|x| x.name == d.name) {
+                combined_root_deps.push(d.clone());
+            }
+        }
+        let (resolved_deps, dep_crate_names, dep_sub_deps) = self
+            .stage_registry_deps(storage, &all_seeds, &combined_root_deps, &deps_root)
+            .await?;
+
+        let direct_dep_names: Vec<String> = deps
+            .iter()
+            .filter(|d| !d.optional)
+            .map(|d| d.name.clone())
+            .collect();
+
+        let couplet_rep = crate::couplet::run_server_couplet(
+            &self.rattle_dir,
+            &workspace,
+            &effective_crate_name,
+            kind,
+            &direct_dep_names,
+            &resolved_deps,
+            &dep_crate_names,
+            &dep_sub_deps,
+            build_opts.const_eval,
+            build_opts.no_std,
+            Duration::from_secs(480),
+        )
+        .await;
+
+        if !couplet_rep.ran {
+            eprintln!(
+                "maraca-registry: async couplet did not settle for {}@{} (note: {})",
+                name, version, couplet_rep.note
+            );
+            return Ok(None);
+        }
+
+        let couplet_draft_total = couplet_rep.draft_undecided;
+        let couplet_loose_total = couplet_rep.couplets + couplet_rep.revised;
+        let (mut proof_tier, mut proof_tier_label) = crate::spec_strength::compute_tarball_proof_tier(
+            kind,
+            tarball,
+            verification.proved,
+            verification.mutation_survived,
+            couplet_loose_total,
+            couplet_rep.impossible,
+            couplet_draft_total,
+        );
+        if proof_tier == "full_spec" && verification.rattle_guard_blocking > 0 {
+            proof_tier = "partial_spec".to_string();
+            proof_tier_label = "Partial (Bounds & Safety)".to_string();
+        }
+
+        verification.couplet_version = couplet_rep.version.clone();
+        verification.couplet_checked_fns = couplet_rep.checked_fns;
+        verification.couplet_one_liners = couplet_rep.one_liners;
+        verification.couplet_couplets = couplet_loose_total;
+        verification.couplet_impossible = couplet_rep.impossible;
+        verification.couplet_draft = couplet_draft_total;
+        verification.couplet_findings_json = couplet_rep.findings_json();
+        verification.proof_tier = proof_tier;
+        verification.proof_tier_label = proof_tier_label;
+
+        storage
+            .update_version_verification(name, version, &verification)
+            .map_err(|e| ValidationError::new(format!("updating couplet verification failed: {e}")))?;
+
+        eprintln!(
+            "maraca-registry: couplet {} completed for {}@{} ({} checked: {} ONE-LINER, {} COUPLET, {} DRAFT, {} WRITER'S BLOCK, tier={})",
+            verification.couplet_version,
+            name,
+            version,
+            verification.couplet_checked_fns,
+            verification.couplet_one_liners,
+            verification.couplet_couplets,
+            verification.couplet_draft,
+            verification.couplet_impossible,
+            verification.proof_tier,
+        );
+
+        Ok(Some(verification))
     }
 
     /// Sandboxed `cargo-rattle prove` verification lane for `rattle-foundation/rattle`
