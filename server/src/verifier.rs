@@ -2690,6 +2690,71 @@ axiom real_cheat : Nat
         assert!(!ver.compiler_sha256.is_empty());
         assert_ne!(ver.compiler_sha256, verifier.compiler_sha256);
     }
+
+    #[tokio::test]
+    async fn cargo_rattle_v010_foundation_lane_proves_tarball_offline() {
+        let rattle_dir = PathBuf::from("/home/akul/.maraca/toolchains/rattle-0.1.0-x86_64-linux");
+        let ga_dir = PathBuf::from(
+            "/home/akul/.maraca/toolchains/rattle-0.1.0-foundation-x86_64-linux/rattle-x86_64-linux",
+        );
+        if !rattle_dir.join("build/rattle").is_file() || !ga_dir.join("cargo-rattle").is_file() {
+            return;
+        }
+        let work = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let storage = Storage::new(data.path().to_path_buf());
+        storage.load().await.unwrap();
+
+        let verifier = ServerVerifier::new_with_toolchains(
+            rattle_dir,
+            PathBuf::from("bazel"),
+            work.path().to_path_buf(),
+            60,
+            &[("0.1.0-foundation".to_string(), ga_dir)],
+        )
+        .unwrap();
+
+        let mut tar_buf = Vec::new();
+        {
+            let enc = flate2::write::GzEncoder::new(&mut tar_buf, flate2::Compression::default());
+            let mut builder = tar::Builder::new(enc);
+            let files: &[(&str, &str)] = &[
+                (
+                    "maraca.toml",
+                    "[seed]\nname = \"cr_ga_unit\"\nversion = \"0.1.0\"\n\n[toolchain]\nrattle = \"0.1.0-foundation\"\n",
+                ),
+                (
+                    "src/lib.rt",
+                    "pub fn double_small(x: u32) -> u32\nrequires { x < 1000 }\nensures { result ≡ x + x }\n{\n    x + x\n}\n",
+                ),
+                (
+                    "proofs/Lib.antt",
+                    "pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic\n",
+                ),
+            ];
+            for (path, body) in files {
+                let bytes = body.as_bytes();
+                let mut hdr = tar::Header::new_gnu();
+                hdr.set_size(bytes.len() as u64);
+                hdr.set_mode(0o644);
+                hdr.set_cksum();
+                builder.append_data(&mut hdr, path, bytes).unwrap();
+            }
+            builder.into_inner().unwrap().finish().unwrap();
+        }
+
+        let ver = verifier
+            .verify_publish(&storage, "cr_ga_unit", "0.1.0", "lib", &[], &tar_buf)
+            .await
+            .expect("0.1.0-foundation cargo-rattle lane should prove valid tarball");
+        assert!(ver.proved);
+        assert_eq!(ver.rattle_version, "0.1.0-foundation");
+        assert_eq!(ver.axioms, 0);
+        assert_eq!(ver.proof_holes, 0);
+        assert_eq!(ver.proof_tier, "full_spec");
+        assert!(!ver.compiler_sha256.is_empty());
+        assert_ne!(ver.compiler_sha256, verifier.compiler_sha256);
+    }
 }
 
 /// Cargo-compatible semver requirement matching (`*`, `=x.y.z`, `^x.y.z`, `~x.y.z`, bare `x.y.z`).

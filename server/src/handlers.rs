@@ -1576,30 +1576,56 @@ pub async fn list_toolchains(State(state): State<S>) -> Response {
             let is_wasm_llvm = t.target == "wasm32-llvm";
             let is_wasm_ygg = t.target == "wasm32-ygg";
             let (build_mode, source_repo, credit, caveat) = if is_rattle_foundation {
+                let is_v010_ga = t.version == "0.1.0-foundation";
                 let is_preview1 = t.version == "0.1.0-preview.1";
-                let notice: String = if is_preview1 {
-                    if t.target.contains("windows") {
-                        "Preview build — still contains known security bugs; only use on code you trust. Windows package ships without the proof kit (prove/).".to_string()
+                let (rf_credit, notice): (&str, String) = if is_v010_ga {
+                    let msg = if t.target.ends_with("-antt") {
+                        format!(
+                            "Official Rattle Foundation v0.1.0 GA standalone AnTT proof checker for {} (without the Rattle compiler; no outside security review).",
+                            t.target.trim_end_matches("-antt")
+                        )
+                    } else if t.target == "aarch64-darwin" {
+                        "Official Rattle Foundation v0.1.0 GA — first Apple Silicon preview (build, run, and test; nothing is proved on macOS yet; no outside security review) — installable directly with maraca toolchain install 0.1.0-foundation.".to_string()
+                    } else if t.target == "x86_64-windows-prove" {
+                        "Official Rattle Foundation v0.1.0 GA for Windows x86-64 with full proof kit (proves your program for x86-64 Linux, not the .exe; no outside security review) — installable directly with maraca toolchain install 0.1.0-foundation --target x86_64-windows-prove.".to_string()
+                    } else if t.target.contains("windows") {
+                        "Official Rattle Foundation v0.1.0 GA for Windows x86-64 (standard bundle without proof kit; use --target x86_64-windows-prove for proofs; no outside security review) — installable directly with maraca toolchain install 0.1.0-foundation.".to_string()
                     } else {
-                        "Preview build — still contains known security bugs; only use on code you trust. Includes rattle, cargo-rattle, std/, and prebuilt prove/ kit.".to_string()
-                    }
-                } else if t.target.contains("macos") && t.target.contains("antt") {
-                    "Early preview that nobody has audited; only use it on code you trust. Standalone AnTT proof checker for Apple Silicon (without the Rattle compiler).".to_string()
-                } else if t.target.contains("windows") {
-                    format!(
-                        "Early preview that nobody has audited; only use it on code you trust. Windows package ships without the proof kit (prove/) — installable directly with maraca toolchain install {}.",
-                        t.version
+                        "Official Rattle Foundation v0.1.0 GA (early release, no outside security review — only use on code you trust). Full x86-64 Linux bundle with rattle, cargo-rattle, antt, antt-core, lib/, std/, orm, provable web apps, 13 starters, and prebuilt prove/ kit — installable directly with maraca toolchain install 0.1.0-foundation.".to_string()
+                    };
+                    (
+                        "Official v0.1.0 GA release from Rattle Foundation (rattle-foundation/rattle; independent community project, not affiliated with Anthropic) — includes Rattle 0.1.x stability promise",
+                        msg,
                     )
                 } else {
-                    format!(
-                        "Early preview that nobody has audited; only use it on code you trust. Includes rattle, cargo-rattle, antt, antt-core, lib/, std/, and prebuilt prove/ kit — installable directly with maraca toolchain install {}.",
-                        t.version
+                    let msg = if is_preview1 {
+                        if t.target.contains("windows") {
+                            "Preview build — still contains known security bugs; only use on code you trust. Windows package ships without the proof kit (prove/).".to_string()
+                        } else {
+                            "Preview build — still contains known security bugs; only use on code you trust. Includes rattle, cargo-rattle, std/, and prebuilt prove/ kit.".to_string()
+                        }
+                    } else if t.target.contains("macos") && t.target.contains("antt") {
+                        "Early preview that nobody has audited; only use it on code you trust. Standalone AnTT proof checker for Apple Silicon (without the Rattle compiler).".to_string()
+                    } else if t.target.contains("windows") {
+                        format!(
+                            "Early preview that nobody has audited; only use it on code you trust. Windows package ships without the proof kit (prove/) — installable directly with maraca toolchain install {}.",
+                            t.version
+                        )
+                    } else {
+                        format!(
+                            "Early preview that nobody has audited; only use it on code you trust. Includes rattle, cargo-rattle, antt, antt-core, lib/, std/, and prebuilt prove/ kit — installable directly with maraca toolchain install {}.",
+                            t.version
+                        )
+                    };
+                    (
+                        "Community preview release from Rattle Foundation (rattle-foundation/rattle; independent community project, not affiliated with Anthropic)",
+                        msg,
                     )
                 };
                 (
                     "prebuilt",
                     "https://github.com/rattle-foundation/rattle".to_string(),
-                    "Community preview release from Rattle Foundation (rattle-foundation/rattle; independent community project, not affiliated with Anthropic)",
+                    rf_credit,
                     notice,
                 )
             } else if is_guizo {
@@ -1868,7 +1894,7 @@ pub async fn llms_txt(State(state): State<S>) -> Response {
         .map(|v| v.supported_toolchains())
         .unwrap_or_else(|| vec!["0.1.0".to_string()]);
     out.push_str(&format!(
-        "> Multi-Toolchain Verification: [{}] (default `0.1.0` Bazel lane; opt-in kernel-isolated `cargo-rattle prove` lane via `[toolchain] rattle = \"0.1.0-preview.4\"` in `maraca.toml` or `rattle_version` in `Rattle.json`)\n",
+        "> Multi-Toolchain Verification: [{}] (default `0.1.0` Bazel lane; opt-in kernel-isolated `cargo-rattle prove` lane via `[toolchain] rattle = \"0.1.0-foundation\"` or `\"0.1.0-preview.4\"` in `maraca.toml` or `rattle_version` in `Rattle.json`)\n",
         verified_toolchains.join(", ")
     ));
     out.push_str("> Independent Compiler Rebuilds: https://maraca.dev/toolchains · https://maraca.dev/api/v1/toolchains/rebuilds (byte-for-byte from-source SHA-256 verification of v0.1.0-preview.4)\n");
@@ -2076,10 +2102,10 @@ curl -fsSL https://maraca.dev/install.sh | sh
 # Windows x86-64 (PowerShell 5.1+ / 7+):
 irm https://maraca.dev/install.ps1 | iex
 
-# Install the latest Rattle + AnTT toolchain (0.1.0-preview.4, Linux/Windows/macOS arm64, or Wasm)
-maraca toolchain install latest
+# Install the latest Rattle + AnTT toolchain (0.1.0-foundation GA, Linux/macOS arm64/Windows/Windows-Prove, or Wasm)
+maraca toolchain install 0.1.0-foundation
 maraca toolchain install --target wasm      # wasm32-unknown-unknown compiler
-maraca toolchain install --target windows   # Windows x86-64 Preview 4
+maraca toolchain install 0.1.0-foundation --target x86_64-windows-prove  # Windows x86-64 GA + Prove kit
 
 # Or consume verified packages directly with upstream cargo-rattle (RFC 0000 index)
 # 3,420+ verified Rattle packages, 3,262+ zero-sorry proved, 3,090+ Couplet-audited
