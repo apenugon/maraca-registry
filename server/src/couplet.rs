@@ -33,6 +33,9 @@ pub struct CoupletFinding {
     pub name: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub strategy: String,
+    /// Couplet 0.9.0+: `exact` or `model` (on `ONE-LINER` verdicts).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub equality: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub reason: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -126,7 +129,7 @@ pub fn parse_couplet_json(raw: &str) -> Result<CoupletReport, String> {
         version: v
             .get("version")
             .and_then(|x| x.as_str())
-            .unwrap_or("0.8.0")
+            .unwrap_or("0.9.0")
             .to_string(),
         ..Default::default()
     };
@@ -177,6 +180,11 @@ pub fn parse_couplet_json(raw: &str) -> Result<CoupletReport, String> {
                 .to_string();
             let strategy = f
                 .get("strategy")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .to_string();
+            let equality = f
+                .get("equality")
                 .and_then(|x| x.as_str())
                 .unwrap_or("")
                 .to_string();
@@ -241,6 +249,7 @@ pub fn parse_couplet_json(raw: &str) -> Result<CoupletReport, String> {
                     verdict,
                     name,
                     strategy,
+                    equality,
                     reason,
                     why,
                     counterexample,
@@ -438,11 +447,16 @@ pub async fn run_server_couplet(
         return CoupletReport::default();
     }
 
+    // Couplet 0.9.0+ `--minutes N` budgets question-solving time and preserves
+    // completed verdicts on timeout, using up to ~2x N minutes for final builds.
+    let couplet_minutes = (timeout.as_secs() / 120).max(1);
     let mut cmd = TokioCommand::new("python3");
     cmd.arg(couplet_dir.join("couplet.py"))
         .arg("check")
         .arg("--json")
         .arg("--no-fail")
+        .arg("--minutes")
+        .arg(couplet_minutes.to_string())
         .arg(&stage_root)
         .current_dir(&couplet_dir)
         .env("COUPLET_LEDGER", stage_root.join(".maraca-server-ledger.json"))
@@ -453,7 +467,7 @@ pub async fn run_server_couplet(
             let stdout = String::from_utf8_lossy(&out.stdout).to_string();
             parse_couplet_json(&stdout).unwrap_or_else(|e| CoupletReport {
                 ran: true,
-                version: "0.8.0".to_string(),
+                version: "0.9.0".to_string(),
                 note: e,
                 ..Default::default()
             })
@@ -465,7 +479,7 @@ pub async fn run_server_couplet(
         },
         Err(_) => CoupletReport {
             ran: true,
-            version: "0.8.0".to_string(),
+            version: "0.9.0".to_string(),
             note: format!("couplet timed out after {}s", timeout.as_secs()),
             ..Default::default()
         },
@@ -674,5 +688,33 @@ mod tests {
         assert!(rendered.contains(
             "\"//playground/couplet/work/maraca_stage_rattle_jobs_sqlite/deps/rattle_tls_crypto:tls_crypto_mod\""
         ));
+    }
+
+    #[test]
+    fn parses_couplet_v0_9_equality_and_partial_timeout_verdicts() {
+        let sample = r#"{
+          "schema_version": 1,
+          "version": "0.9.0",
+          "exit_code": 0,
+          "crates": [{
+            "crate": "examples/partial_crate",
+            "unread_public": 0,
+            "functions": [
+              { "function": "exact_fn", "verdict": "tight", "name": "ONE-LINER", "strategy": "omega", "equality": "exact" },
+              { "function": "model_fn", "verdict": "tight", "name": "ONE-LINER", "strategy": "grind", "equality": "model" },
+              { "function": "slow_fn", "verdict": "unknown", "name": "DRAFT", "reason": "timeout", "why": "time limit reached" }
+            ]
+          }]
+        }"#;
+        let rep = parse_couplet_json(sample).unwrap();
+        assert_eq!(rep.version, "0.9.0");
+        assert_eq!(rep.one_liners, 2);
+        assert_eq!(rep.draft_undecided, 1);
+        assert_eq!(rep.checked_fns, 3);
+        assert!(rep.passes_highest_tier());
+        assert!(!rep.is_strict_couplet_pass());
+        assert_eq!(rep.findings[0].equality, "exact");
+        assert_eq!(rep.findings[1].equality, "model");
+        assert_eq!(rep.findings[2].reason, "timeout");
     }
 }
