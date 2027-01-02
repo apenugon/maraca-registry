@@ -1244,39 +1244,45 @@ fn grade_tarball_publish_report(
                 v.couplet_couplets
             ),
         )
-    } else if v.couplet_draft > 0 {
-        (
-            "partial_spec",
-            "Partial (Couplet: Not Settled)",
-            format!(
-                "Couplet (notrabbits/rattle-couplet) left {} function(s) as DRAFT (not settled); a DRAFT means Couplet could not determine uniqueness, not that the contract is wrong.",
-                v.couplet_draft
-            ),
-        )
     } else if pub_fn_count > 0
         && full_spec_fn_count == pub_fn_count
         && vacuous_fn_count == 0
         && v.mutation_survived == 0
     {
-        (
-            "full_spec",
-            "Fully Spec-Verified",
-            format!(
-                "Highest verification tier: all {}/{} public functions carry machine-checked, value-level AnTT specs (0 axioms, 0 proof holes{}{}).",
-                full_spec_fn_count,
-                pub_fn_count,
-                if v.mutation_tested > 0 {
-                    format!(", {}/{} proof mutants killed", v.mutation_killed, v.mutation_tested)
-                } else {
-                    String::new()
-                },
-                if v.couplet_one_liners > 0 {
-                    format!(", {} Couplet ONE-LINER uniqueness proof(s)", v.couplet_one_liners)
-                } else {
-                    String::new()
-                }
-            ),
-        )
+        if v.couplet_draft > 0 {
+            (
+                "full_spec",
+                "Full Functional Spec (Couplet: Partial)",
+                format!(
+                    "All {}/{} public functions carry machine-checked, value-level AnTT specs (0 axioms, 0 proof holes). Couplet settled {}/{} ONE-LINER and left {} DRAFT (not settled — solver could not decide uniqueness, not a refutation).",
+                    full_spec_fn_count,
+                    pub_fn_count,
+                    v.couplet_one_liners,
+                    v.couplet_checked_fns,
+                    v.couplet_draft
+                ),
+            )
+        } else {
+            (
+                "full_spec",
+                "Fully Spec-Verified",
+                format!(
+                    "Highest verification tier: all {}/{} public functions carry machine-checked, value-level AnTT specs (0 axioms, 0 proof holes{}{}).",
+                    full_spec_fn_count,
+                    pub_fn_count,
+                    if v.mutation_tested > 0 {
+                        format!(", {}/{} proof mutants killed", v.mutation_killed, v.mutation_tested)
+                    } else {
+                        String::new()
+                    },
+                    if v.couplet_one_liners > 0 {
+                        format!(", {} Couplet ONE-LINER uniqueness proof(s)", v.couplet_one_liners)
+                    } else {
+                        String::new()
+                    }
+                ),
+            )
+        }
     } else if v.mutation_survived > 0 {
         (
             "partial_spec",
@@ -2780,19 +2786,6 @@ pub async fn seed_interface(
                 latest.verification.couplet_couplets
             ),
         )
-    } else if latest.verification.couplet_draft > 0 {
-        not_proven.push(format!(
-            "Couplet (notrabbits/rattle-couplet) left {} function(s) as DRAFT (not settled); a DRAFT means Couplet could not determine uniqueness, not that the contract is wrong.",
-            latest.verification.couplet_draft
-        ));
-        (
-            "partial_spec",
-            "Partial (Couplet: Not Settled)",
-            format!(
-                "Couplet left {} function(s) as DRAFT (not settled — Couplet could not decide uniqueness).",
-                latest.verification.couplet_draft
-            ),
-        )
     } else if pub_fn_count > 0
         && full_spec_fn_count == pub_fn_count
         && vacuous_fn_count == 0
@@ -2803,15 +2796,34 @@ pub async fn seed_interface(
                 "OS/network syscalls inside #[unconfined] functions are trusted outside the AnTT kernel.".to_string(),
             );
         }
-        (
-            "full_spec",
-            "Fully Spec-Verified",
-            format!(
-                "Highest verification bar: all {} of {} public functions carry machine-checked, value-level AnTT specification contracts (not just lengths/bounds) with 0 axioms and 0 proof holes.",
-                full_spec_fn_count,
-                pub_fn_count
-            ),
-        )
+        if latest.verification.couplet_draft > 0 {
+            not_proven.push(format!(
+                "Couplet (notrabbits/rattle-couplet) left {} function(s) as DRAFT (not settled); a DRAFT means Couplet could not determine uniqueness, not that the contract is wrong.",
+                latest.verification.couplet_draft
+            ));
+            (
+                "full_spec",
+                "Full Functional Spec (Couplet: Partial)",
+                format!(
+                    "All {} of {} public functions carry machine-checked, value-level AnTT specification contracts with 0 axioms and 0 proof holes. Couplet settled {}/{} ONE-LINER and left {} DRAFT (not settled).",
+                    full_spec_fn_count,
+                    pub_fn_count,
+                    latest.verification.couplet_one_liners,
+                    latest.verification.couplet_checked_fns,
+                    latest.verification.couplet_draft
+                ),
+            )
+        } else {
+            (
+                "full_spec",
+                "Fully Spec-Verified",
+                format!(
+                    "Highest verification bar: all {} of {} public functions carry machine-checked, value-level AnTT specification contracts (not just lengths/bounds) with 0 axioms and 0 proof holes.",
+                    full_spec_fn_count,
+                    pub_fn_count
+                ),
+            )
+        }
     } else if latest.verification.mutation_survived > 0 {
         not_proven.push(format!(
             "{}/{} sabotaged proof mutant(s) survived server-side AnTT mutation testing. Strengthen ensures clauses so broken implementations cannot prove.",

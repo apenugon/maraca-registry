@@ -218,13 +218,20 @@ pub fn compute_seed_score(
     let couplet_pts: u8 = if let Some(v) = v {
         if !v.couplet_version.is_empty() && v.couplet_checked_fns > 0 {
             // ONE-LINER proves uniqueness. The verifier counts COUPLET and REVISED together.
+            // Confirmed refutations (IMPOSSIBLE / COUPLET) always score below clean DRAFT
+            // (solver-undecided with zero refutations), which scales monotonically with the
+            // fraction of settled ONE-LINERs (4..=8/10) and never claims 10/10.
             // Runs that timed out or checked 0 functions earn 0 points ("not checked").
-            if v.couplet_impossible == 0 && v.couplet_draft == 0 && v.couplet_couplets == 0 {
-                10
-            } else if v.couplet_impossible == 0 && v.couplet_draft == 0 {
-                7
-            } else {
+            if v.couplet_impossible > 0 {
+                2
+            } else if v.couplet_couplets > 0 {
                 4
+            } else if v.couplet_draft == 0 && v.couplet_one_liners == v.couplet_checked_fns {
+                10
+            } else {
+                let ratio_bonus =
+                    ((4 * v.couplet_one_liners) / v.couplet_checked_fns).min(4) as u8;
+                4 + ratio_bonus
             }
         } else {
             0
@@ -472,8 +479,8 @@ mod tests {
 
     #[test]
     fn couplet_audit_deducts_for_any_loose_contract() {
-        assert_eq!(audit_score_with_couplet(0, 2), 22);
-        assert_eq!(audit_score_with_couplet(1, 1), 22);
+        assert_eq!(audit_score_with_couplet(0, 2), 19);
+        assert_eq!(audit_score_with_couplet(1, 1), 19);
     }
 
     #[test]
@@ -503,7 +510,11 @@ mod tests {
         v.couplet_draft = 1;
         let closure = ClosureVerification::compute(&s, std::slice::from_ref(&s));
         let sc = compute_seed_score(&s, &closure, 3, true);
-        assert_eq!(sc.dimensions.audit.score, 19);
+        // 4/5 ONE-LINER + 1 clean DRAFT => 4 + (4*4)/5 = 7/10 couplet + 10 guard + 5 closure = 22
+        assert_eq!(sc.dimensions.audit.score, 22);
+        // Strictly below 100% ONE-LINER (25) and strictly above confirmed loose COUPLET (19)
+        assert!(sc.dimensions.audit.score < audit_score_with_couplet(5, 0));
+        assert!(sc.dimensions.audit.score > audit_score_with_couplet(4, 1));
     }
 
     #[test]

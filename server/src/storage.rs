@@ -822,7 +822,8 @@ impl Storage {
                 versions_by_seed.entry(seed_name).or_default().push(sv);
             }
             for s in &mut seeds {
-                if let Some(vs) = versions_by_seed.remove(&s.name) {
+                if let Some(mut vs) = versions_by_seed.remove(&s.name) {
+                    vs.sort_by(|a, b| compare_semver_versions(&a.version, &b.version));
                     s.versions = vs;
                 }
             }
@@ -2817,9 +2818,66 @@ impl Storage {
     }
 }
 
+/// Compare two seed version strings using SemVer ordering (`0.5.12 > 0.5.6`,
+/// `0.8.10 > 0.8.4`), falling back to lexical comparison if either string is
+/// not a valid SemVer version.
+pub(crate) fn compare_semver_versions(a: &str, b: &str) -> std::cmp::Ordering {
+    match (semver::Version::parse(a), semver::Version::parse(b)) {
+        (Ok(va), Ok(vb)) => va.cmp(&vb),
+        _ => a.cmp(b),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn list_all_seeds_sorts_versions_by_semver() {
+        let dir = std::env::temp_dir().join(format!(
+            "maraca-storage-semver-test-{}-{}",
+            std::process::id(),
+            random_hex(6)
+        ));
+        let storage = Storage::new(dir.clone());
+        let admin = AuthIdentity::StaticAdmin;
+        for v in ["0.8.4", "0.8.10", "0.8.2", "0.8.1", "0.8.9", "0.10.0"] {
+            let ver = SeedVersion {
+                version: v.to_string(),
+                edition: "2026".to_string(),
+                tarball_sha256: format!("sha-{v}"),
+                size_bytes: 10,
+                downloads: 0,
+                published_at: now_rfc3339(),
+                dependencies: vec![],
+                verification: Verification::default(),
+            };
+            storage
+                .publish_seed_version(
+                    "rattle_async_core",
+                    "lib",
+                    "async core",
+                    "MIT",
+                    "https://github.com/example/rattle-async",
+                    &[],
+                    "",
+                    &ver,
+                    Some(&admin),
+                )
+                .expect("db ok")
+                .expect("publish ok");
+        }
+        let seeds = storage.list_all_seeds().expect("list ok");
+        let seed = seeds
+            .iter()
+            .find(|s| s.name == "rattle_async_core")
+            .expect("seed present");
+        let got: Vec<&str> = seed.versions.iter().map(|v| v.version.as_str()).collect();
+        assert_eq!(got, vec!["0.8.1", "0.8.2", "0.8.4", "0.8.9", "0.8.10", "0.10.0"]);
+        assert_eq!(seed.versions.last().unwrap().version, "0.10.0");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn repo_lock_survives_yank_of_last_version() {

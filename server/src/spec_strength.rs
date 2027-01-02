@@ -1593,17 +1593,19 @@ pub fn compute_tarball_proof_tier(
             "partial_spec".to_string(),
             "Partial (Couplet: Non-Unique Spec)".to_string(),
         )
-    } else if couplet_draft > 0 {
-        (
-            "partial_spec".to_string(),
-            "Partial (Couplet: Not Settled)".to_string(),
-        )
     } else if pub_fn_count > 0
         && full_spec_fn_count == pub_fn_count
         && vacuous_fn_count == 0
         && mutation_survived == 0
     {
-        ("full_spec".to_string(), "Fully Spec-Verified".to_string())
+        if couplet_draft > 0 {
+            (
+                "full_spec".to_string(),
+                "Full Functional Spec (Couplet: Partial)".to_string(),
+            )
+        } else {
+            ("full_spec".to_string(), "Fully Spec-Verified".to_string())
+        }
     } else if mutation_survived > 0 {
         (
             "partial_spec".to_string(),
