@@ -447,9 +447,11 @@ pub async fn run_server_couplet(
         return CoupletReport::default();
     }
 
-    // Couplet 0.9.0+ `--minutes N` budgets question-solving time and preserves
-    // completed verdicts on timeout, using up to ~2x N minutes for final builds.
-    let couplet_minutes = (timeout.as_secs() / 120).max(1);
+    // Couplet 0.9.0+ `--minutes N` budgets question-solving time (`CRATE_LIMIT = N*60`)
+    // and grants up to a second `CRATE_LIMIT` for `last=True` confirmation builds
+    // (`2*N*60` total). Reserve 120s of outer headroom for Bazel setup, SIGINT grace,
+    // and JSON output so the outer timeout never truncates completed verdicts.
+    let couplet_minutes = (timeout.as_secs().saturating_sub(120) / 120).max(1);
     let mut cmd = TokioCommand::new("python3");
     cmd.arg(couplet_dir.join("couplet.py"))
         .arg("check")
@@ -478,7 +480,7 @@ pub async fn run_server_couplet(
             ..Default::default()
         },
         Err(_) => CoupletReport {
-            ran: true,
+            ran: false,
             version: "0.9.0".to_string(),
             note: format!("couplet timed out after {}s", timeout.as_secs()),
             ..Default::default()

@@ -1158,7 +1158,7 @@ impl ServerVerifier {
                 &dep_sub_deps,
                 build_opts.const_eval,
                 build_opts.no_std,
-                Duration::from_secs(360),
+                Duration::from_secs(480),
             )
             .await
         } else {

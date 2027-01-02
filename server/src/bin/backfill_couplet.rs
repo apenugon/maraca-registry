@@ -175,7 +175,7 @@ async fn main() -> anyhow::Result<()> {
             &dep_sub_deps,
             root_opts.const_eval,
             root_opts.no_std,
-            Duration::from_secs(360),
+            Duration::from_secs(480),
         )
         .await;
 
